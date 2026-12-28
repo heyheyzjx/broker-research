@@ -1,0 +1,88 @@
+name: Research
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: server/ai-research
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      cache:
+        image: redis:7-alpine
+        ports:
+          - 6379/tcp
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 3s --health-timeout 4s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@0a5c61591373683505ea898e09a3ea4f39ef2b9c
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: python -m pip install --disable-pip-version-check -r backend/requirements.txt -r ../../tools/ai-render/requirements.txt
+      - name: Run isolated backend regression tests
+        env:
+          RECOVERY_TEST_REDIS: "redis://127.0.0.1:${{ job.services.cache.ports['6379'] }}/0"
+          REDIS_URL: "redis://127.0.0.1:${{ job.services.cache.ports['6379'] }}/1"
+        run: python -B backend/run_tests.py
+      - name: Run all desktop and mobile scenarios against local data
+        run: |
+          mkdir -p "$RUNNER_TEMP/browser"
+          ln -s "$(command -v google-chrome)" "$RUNNER_TEMP/browser/chromium"
+          PATH="$RUNNER_TEMP/browser:$PATH" python -B scripts/test_browser.py
+
+  configuration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@0a5c61591373683505ea898e09a3ea4f39ef2b9c
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Check the renderer and the trading terminal
+        run: |
+          python -m pip install --disable-pip-version-check -r ../../tools/ai-render/requirements.txt
+          python -B -m unittest discover -s ../../tools/ai-render -p 'test_*.py' -v
+          node --test frontend/tests/broker-terminal.test.mjs
+      - name: Build the isolated site with generated credentials
+        run: |
+          python scripts/init_env.py
+          docker compose config --quiet
+          docker compose build backend frontend
+          docker compose up --no-build -d
+      - name: Verify sign-in, feature catalog, session expiry and repeatability
+        run: |
+          curl -fsS -o /dev/null --retry 10 --retry-all-errors --retry-delay 2 http://127.0.0.1:8090/api/health
+          python scripts/smoke.py
+          ADMIN_PASSWORD="$(openssl rand -hex 32)" docker compose run -T --rm --no-deps setup
+          python scripts/smoke.py
+          docker compose exec -T db psql -U demo -d research_demo -Atc 'select count(*) from users' | grep -qx 1
+      - name: Service state
+        if: failure()
+        run: docker compose ps -a
+      - name: Stop this job's disposable stack
+        if: always() && hashFiles('server/ai-research/.env') != ''
+        run: docker compose down --volumes

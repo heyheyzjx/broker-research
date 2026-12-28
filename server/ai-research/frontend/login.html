@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>登录 · 券商研究</title>
+<link rel="stylesheet" href="/assets/theme.css?v=2130">
+<style>
+    body { display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+    .login-wrap { width: 340px; max-width: 92vw; }
+    .login-brand { text-align: center; margin-bottom: 36px; }
+    body {background: url(/assets/ridges.svg) center 75% / 110% auto no-repeat, radial-gradient(ellipse at 50% 75%,#dddfff,transparent 65%),var(--bg)}
+    .login-brand img {display:block;margin:0 auto 15px}
+    .login-card.card {box-shadow:0 18px 65px #292b7212;border-radius:18px}
+    .login-card .login-btn {height:44px;border-radius:9px;font-size:15px}
+    @media (max-width:640px){body{background-size:200% auto,cover}}
+    .login-brand h1 { font-family: var(--serif); font-size: 26px; font-weight: 600; letter-spacing: .22em; text-indent: .22em; }
+    .login-brand .sub { font-size: 11px; color: var(--text-faint); letter-spacing: .30em; margin-top: 8px; text-indent: .30em; }
+    .login-card { padding: 26px 26px 22px; }
+    .login-card label { display: block; font-size: 13px; color: var(--text-dim); margin: 14px 0 5px; }
+    .login-card label:first-child { margin-top: 0; }
+    .login-card input {
+        width: 100%; border: 1px solid var(--border); border-radius: var(--radius-sm);
+        background: var(--bg); padding: 11px 12px; font-size: 16px; font-family: inherit; color: var(--text);
+        transition: border-color .15s, box-shadow .15s;
+    }
+    .login-card input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .login-btn { width: 100%; margin-top: 22px; padding: 9px 0; font-size: 13px; }
+    .login-err { font-size: 12px; color: var(--bull); margin-top: 10px; min-height: 17px; }
+    .login-foot { text-align: center; font-size: 10.5px; color: var(--text-faint); margin-top: 26px; letter-spacing: .1em; }
+</style>
+</head>
+<body>
+
+<div class="login-wrap">
+    <div class="login-brand">
+        <img src="/assets/research.svg" alt="" width="54" height="54">
+        <h1>券商研究</h1>
+        <div class="sub">同业动态与交易终端</div>
+    </div>
+    <div class="login-card card">
+        <form id="login-form">
+            <label for="username">用户名</label>
+            <input id="username" autocomplete="username" autofocus>
+            <label for="password">密码</label>
+            <input id="password" type="password" autocomplete="current-password">
+            <button class="btn-primary login-btn" type="submit" id="login-btn">登 录</button>
+            <div class="login-err" id="login-err"></div>
+        </form>
+    </div>
+    <div class="login-foot">BROKER RESEARCH　<button id="login-diagnostics" type="button" class="bt-ghost">访问诊断</button></div>
+</div>
+
+<script src="/assets/layout.js?v=5b0dfe98038f"></script>
+<script>
+(function () {
+    "use strict";
+    /* 登录后回到来源页（?from=/broker.html）；无来源时按该用户菜单权限跳到第一个可见页面 */
+    function targetPage(me) {
+        const from = new URLSearchParams(location.search).get("from");
+        const paths = me.menus.map(m => m.path).filter(p => /^\/[a-z0-9-]+\.html$/.test(p) && p !== "/login.html");
+        if (paths.includes("/broker-feed.html")) paths.push("/broker-research.html");
+        if (paths.includes(from)) return from;
+        if (!me.user.is_admin && paths.includes("/broker-feed.html")) return "/broker-feed.html";
+        return paths[0] || "/briefdesk.html";
+    }
+
+    let submitted = false;
+    App.identity().then(me => {
+        if (!submitted) location.replace(targetPage(me));
+    }).catch(error => {
+        if (!submitted && error.status !== 401)
+            document.getElementById("login-err").textContent = "登录服务暂时不可用，请稍后重试。";
+    });
+
+    document.getElementById("login-form").addEventListener("submit", async ev => {
+        ev.preventDefault();
+        submitted = true;
+        const btn = document.getElementById("login-btn");
+        const err = document.getElementById("login-err");
+        err.textContent = "";
+        btn.disabled = true; btn.textContent = "登录中…";
+        try {
+            const me = await App.fetchJson("/api/auth/login", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    username: document.getElementById("username").value.trim(),
+                    password: document.getElementById("password").value,
+                }),
+            });
+            // POST 已返回菜单；再验证浏览器能带回登录 cookie，避免循环跳转。
+            try {
+                const confirmed = await App.fetchJson("/api/auth/me");
+                if (confirmed.user.id !== me.user.id) throw new Error("登录账号已变化，请刷新页面");
+                location.replace(targetPage(confirmed));
+            } catch (error) {
+                if (error.status === 401) throw new Error("未能保存登录状态，请检查浏览器 Cookie 或 HTTPS 设置");
+                throw error;
+            }
+        } catch (e) {
+            err.textContent = e.message;
+            btn.disabled = false; btn.textContent = "登 录";
+        }
+    });
+})();
+</script>
+</body>
+</html>

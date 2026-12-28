@@ -1,0 +1,426 @@
+{
+  "groups": [
+    {
+      "key": "company",
+      "name": "机构",
+      "blurb": "按券商、金融科技服务商与海外同行追踪新做法、新产品和系统建设"
+    },
+    {
+      "key": "field",
+      "name": "业务与技术方向",
+      "blurb": "按财富管理、融资融券、金融科技及客户服务、内部赋能等方向浏览"
+    },
+    {
+      "key": "genre",
+      "name": "内容形态",
+      "blurb": "按 APP 功能、政策监管与观点复盘浏览"
+    }
+  ],
+  "topics": [
+    {
+      "slug": "citic",
+      "name": "中信证券",
+      "group": "company",
+      "entityId": "CITIC",
+      "aliases": ["CITIC", "信e投"],
+      "definition": "中信证券的财富管理、两融系统、信e投与客户服务实践。"
+    },
+    {
+      "slug": "gtht",
+      "name": "国泰海通",
+      "group": "company",
+      "entityId": "GTHT",
+      "aliases": ["GTHT", "国泰君安", "海通证券", "国泰海通君弘"],
+      "definition": "国泰海通及原国泰君安、海通体系的财富平台、两融服务与 APP 功能。"
+    },
+    {
+      "slug": "gfsec",
+      "name": "广发证券",
+      "group": "company",
+      "entityId": "GFSEC",
+      "aliases": ["GFSEC", "广发易淘金"],
+      "definition": "广发证券的买方投顾、易淘金、信用业务与客户经营实践。"
+    },
+    {
+      "slug": "htsc",
+      "name": "华泰证券",
+      "group": "company",
+      "entityId": "HTSC",
+      "aliases": ["HTSC", "涨乐财富通", "涨乐省心投"],
+      "definition": "华泰证券的涨乐财富通、基金投顾、智能工具与内部系统建设。"
+    },
+    {
+      "slug": "cms",
+      "name": "招商证券",
+      "group": "company",
+      "entityId": "CMS",
+      "aliases": ["CMS", "智远理财", "E招投"],
+      "definition": "招商证券的智远理财、E招投、融资融券专区与数字化服务。"
+    },
+    {
+      "slug": "cicc",
+      "name": "中金公司",
+      "group": "company",
+      "entityId": "CICC",
+      "aliases": ["CICC", "中金财富"],
+      "definition": "中金公司与中金财富的买方投顾、财富账户、APP 服务和平台实践。"
+    },
+    {
+      "slug": "cgs",
+      "name": "中国银河",
+      "group": "company",
+      "entityId": "CGS",
+      "aliases": ["CGS", "中国银河证券", "银河证券"],
+      "definition": "中国银河证券的财富星投顾、证券金融业务与账户服务工具。"
+    },
+    {
+      "slug": "csc",
+      "name": "中信建投",
+      "group": "company",
+      "entityId": "CSC",
+      "aliases": ["CSC", "中信建投证券", "蜻蜓点金"],
+      "definition": "中信建投的蜻蜓点金、基金投顾、信用业务与在线顾问服务。"
+    },
+    {
+      "slug": "swhy",
+      "name": "申万宏源",
+      "group": "company",
+      "entityId": "SWHY",
+      "aliases": ["SWHY", "申万宏源证券", "申万宏源大赢家"],
+      "definition": "申万宏源的大赢家、财富管理、两融操作与员工服务实践。"
+    },
+    {
+      "slug": "gxzq",
+      "name": "国信证券",
+      "group": "company",
+      "entityId": "GXZQ",
+      "aliases": ["GXZQ", "国信金太阳", "金太阳"],
+      "definition": "国信证券的金太阳、鑫投顾、易融术与线上客户服务。"
+    },
+    {
+      "slug": "emsec",
+      "name": "东方财富证券",
+      "group": "company",
+      "entityId": "EMSEC",
+      "aliases": ["EMSEC", "东方财富"],
+      "definition": "东方财富证券的两融数据服务、账户工具与东方财富 APP 实践。"
+    },
+    {
+      "slug": "dfzq",
+      "name": "东方证券",
+      "group": "company",
+      "entityId": "DFZQ",
+      "aliases": ["DFZQ", "东方赢家", "融在东方"],
+      "definition": "东方证券的东方赢家、财富管理、融在东方与移动功能更新。"
+    },
+    {
+      "slug": "ztzq",
+      "name": "中泰证券",
+      "group": "company",
+      "entityId": "ZTZQ",
+      "aliases": ["ZTZQ", "中泰齐富通", "齐富通"],
+      "definition": "中泰证券的齐富通、信用业务、两融计算器与风控参数服务。"
+    },
+    {
+      "slug": "cjzq",
+      "name": "长江证券",
+      "group": "company",
+      "entityId": "CJZQ",
+      "aliases": ["CJZQ", "长江e号"],
+      "definition": "长江证券的长江 e 号、财富管理、信用业务流程与两融工具。"
+    },
+    {
+      "slug": "fzzq",
+      "name": "方正证券",
+      "group": "company",
+      "entityId": "FZZQ",
+      "aliases": ["FZZQ", "方正证券小方", "小方"],
+      "definition": "方正证券的小方、客户陪伴、信用业务与线上服务流程。"
+    },
+    {
+      "slug": "xyzq",
+      "name": "兴业证券",
+      "group": "company",
+      "entityId": "XYZQ",
+      "aliases": ["XYZQ", "知己理财", "优理宝"],
+      "definition": "兴业证券的知己理财、优理宝、兴融内容与财富服务实践。"
+    },
+    {
+      "slug": "ebscn",
+      "name": "光大证券",
+      "group": "company",
+      "entityId": "EBSCN",
+      "aliases": ["EBSCN", "金阳光", "光大证券微资讯"],
+      "definition": "光大证券的金阳光、基金投顾、信用业务与数字金融服务。"
+    },
+    {
+      "slug": "dwzq",
+      "name": "东吴证券",
+      "group": "company",
+      "entityId": "DWZQ",
+      "aliases": ["DWZQ", "东吴秀财"],
+      "definition": "东吴证券的东吴秀财、账户分析、投顾内容与两融业务办理。"
+    },
+    {
+      "slug": "zszq",
+      "name": "浙商证券",
+      "group": "company",
+      "entityId": "ZSZQ",
+      "aliases": ["ZSZQ", "浙商汇金谷", "汇金谷"],
+      "definition": "浙商证券的汇金谷、融资融券操作、账户服务与财富管理。"
+    },
+    {
+      "slug": "gjzq",
+      "name": "国金证券",
+      "group": "company",
+      "entityId": "GJZQ",
+      "aliases": ["GJZQ", "佣金宝"],
+      "definition": "国金证券的佣金宝、AI 投顾、融券交易与线上财富管理。"
+    },
+    {
+      "slug": "hundsun",
+      "name": "恒生电子",
+      "group": "company",
+      "entityId": "HUNDSUN",
+      "aliases": ["HUNDSUN", "投资赢家"],
+      "definition": "恒生电子的财富管理、经纪两融、核心交易与投资赢家产品实践。"
+    },
+    {
+      "slug": "ths",
+      "name": "同花顺",
+      "group": "company",
+      "entityId": "THS",
+      "aliases": ["THS", "同花顺财经", "iFinD", "问财"],
+      "definition": "同花顺的交易终端、iFinD、问财、账户分析与智能投顾工具。"
+    },
+    {
+      "slug": "kingdom",
+      "name": "金证股份",
+      "group": "company",
+      "entityId": "KINGDOM",
+      "aliases": ["KINGDOM", "金证科技"],
+      "definition": "金证股份的核心交易、财富科技、投资科技与信创系统建设。"
+    },
+    {
+      "slug": "tdx",
+      "name": "财富趋势（通达信）",
+      "group": "company",
+      "entityId": "TDX",
+      "aliases": ["TDX", "通达信"],
+      "definition": "财富趋势与通达信的行情交易软件、终端功能和券商技术服务。"
+    },
+    {
+      "slug": "apex",
+      "name": "顶点软件",
+      "group": "company",
+      "entityId": "APEX",
+      "aliases": ["APEX", "WealthONE"],
+      "definition": "顶点软件的核心交易、财富管理、资管系统与机构服务实践。"
+    },
+    {
+      "slug": "yss",
+      "name": "赢时胜",
+      "group": "company",
+      "entityId": "YSS",
+      "aliases": ["YSS", "赢时胜信息"],
+      "definition": "赢时胜的资管、托管估值核算、AI 智能体与信创实践。"
+    },
+    {
+      "slug": "rohon",
+      "name": "融航信息",
+      "group": "company",
+      "entityId": "ROHON",
+      "aliases": ["ROHON", "融航AMS", "随心易"],
+      "definition": "融航信息的 PB 机构投资、资管平台、交易终端与风控工具。"
+    },
+    {
+      "slug": "thinktrader",
+      "name": "迅投 ThinkTrader",
+      "group": "company",
+      "entityId": "THINKTRADER",
+      "aliases": ["THINKTRADER", "QMT", "睿智融科"],
+      "definition": "迅投的 QMT、PB 系统、量化交易终端与开放交易生态。"
+    },
+    {
+      "slug": "schwab",
+      "name": "Charles Schwab",
+      "group": "company",
+      "entityId": "schwab",
+      "aliases": ["Schwab", "嘉信理财", "thinkorswim"],
+      "definition": "嘉信理财的财富管理、投顾服务、thinkorswim 与客户体验实践。"
+    },
+    {
+      "slug": "fidelity",
+      "name": "Fidelity",
+      "group": "company",
+      "entityId": "fidelity",
+      "aliases": ["Fidelity Investments", "富达投资"],
+      "definition": "Fidelity 的财富管理、数字投顾、账户工具与客户服务创新。"
+    },
+    {
+      "slug": "morgan-stanley",
+      "name": "Morgan Stanley",
+      "group": "company",
+      "entityId": "morgan-stanley",
+      "aliases": ["摩根士丹利", "E*TRADE"],
+      "definition": "Morgan Stanley 的财富管理、投顾赋能、E*TRADE 与数字化平台。"
+    },
+    {
+      "slug": "goldman-sachs",
+      "name": "Goldman Sachs",
+      "group": "company",
+      "entityId": "goldman-sachs",
+      "aliases": ["高盛"],
+      "definition": "Goldman Sachs 的财富与资产管理、机构平台及金融科技实践。"
+    },
+    {
+      "slug": "jpmorgan",
+      "name": "J.P. Morgan",
+      "group": "company",
+      "entityId": "jpmorgan",
+      "aliases": ["JPMorgan", "摩根大通"],
+      "definition": "J.P. Morgan 的财富管理、数字账户、投顾工具与内部技术实践。"
+    },
+    {
+      "slug": "ibkr",
+      "name": "Interactive Brokers",
+      "group": "company",
+      "entityId": "IBKR",
+      "aliases": ["IBKR", "盈透证券"],
+      "definition": "Interactive Brokers 的交易平台、开放 API、保证金融资与客户工具。"
+    },
+    {
+      "slug": "robinhood",
+      "name": "Robinhood",
+      "group": "company",
+      "entityId": "robinhood",
+      "aliases": ["Robinhood Markets"],
+      "definition": "Robinhood 的移动交易、账户功能、订阅服务与产品体验。"
+    },
+    {
+      "slug": "blackrock",
+      "name": "BlackRock",
+      "group": "company",
+      "entityId": "blackrock",
+      "aliases": ["贝莱德", "Aladdin", "iShares"],
+      "definition": "BlackRock 的 Aladdin、iShares、财富管理技术与投顾赋能。"
+    },
+    {
+      "slug": "vanguard",
+      "name": "Vanguard",
+      "group": "company",
+      "entityId": "vanguard",
+      "aliases": ["先锋领航", "领航投资"],
+      "definition": "Vanguard 的投顾服务、资产配置、客户账户与低成本财富实践。"
+    },
+    {
+      "slug": "envestnet",
+      "name": "Envestnet",
+      "group": "company",
+      "entityId": "envestnet",
+      "aliases": ["Tamarac"],
+      "definition": "Envestnet 的投顾工作台、财富数据、组合管理与顾问赋能平台。"
+    },
+    {
+      "slug": "plaid",
+      "name": "Plaid",
+      "group": "company",
+      "entityId": "plaid",
+      "aliases": ["Plaid Exchange"],
+      "definition": "Plaid 的账户连接、开放金融数据、身份核验与金融科技基础设施。"
+    },
+    {
+      "slug": "betterment",
+      "name": "Betterment",
+      "group": "company",
+      "entityId": "betterment",
+      "aliases": ["Betterment at Work"],
+      "definition": "Betterment 的数字投顾、自动化组合、账户服务与顾问解决方案。"
+    },
+    {
+      "slug": "wealthfront",
+      "name": "Wealthfront",
+      "group": "company",
+      "entityId": "wealthfront",
+      "aliases": ["Wealthfront Advisers"],
+      "definition": "Wealthfront 的自动化投资、现金账户、理财工具与数字客户体验。"
+    },
+    {
+      "slug": "wealth",
+      "name": "财富管理",
+      "group": "field",
+      "tags": ["财富管理", "基金投顾", "客户陪伴"],
+      "definition": "投顾与基金投顾、客户分层经营、资产配置、财富账户、产品体系与客户陪伴。"
+    },
+    {
+      "slug": "margin",
+      "name": "融资融券",
+      "group": "field",
+      "tags": ["融资融券", "两融业务", "信用账户", "担保品/风控"],
+      "definition": "融资融券与证券金融业务：信用账户、担保品、风控、标的证券、转融通及两融工具。"
+    },
+    {
+      "slug": "fintech",
+      "name": "金融科技",
+      "group": "field",
+      "tags": ["金融科技", "交易系统", "数据中台", "AI应用", "开放API", "信创/鸿蒙", "合规科技"],
+      "definition": "券商与服务商的交易系统、数据中台、AI 应用、开放 API、信创鸿蒙与合规科技。"
+    },
+    {
+      "slug": "cross",
+      "name": "交叉实践",
+      "group": "field",
+      "tags": ["交叉实践"],
+      "definition": "同时服务财富管理、融资融券、金融科技中两个以上板块的具体产品、流程与系统实践。"
+    },
+    {
+      "slug": "client-service",
+      "name": "客户服务",
+      "group": "field",
+      "tags": ["客户服务", "适当性管理", "智能客服", "客户陪伴"],
+      "definition": "面向投资者的功能、工具、服务流程、适当性管理、智能客服与陪伴机制。"
+    },
+    {
+      "slug": "internal-enablement",
+      "name": "内部赋能",
+      "group": "field",
+      "tags": ["内部赋能", "投顾赋能", "运营效率"],
+      "definition": "面向员工、投顾、运营与风控的工作台、数据、流程自动化和管理效率提升。"
+    },
+    {
+      "slug": "system-building",
+      "name": "系统建设",
+      "group": "field",
+      "tags": ["系统建设", "交易系统", "数据中台"],
+      "definition": "内部与客户侧系统、平台和中台的建设、重大升级及可复用技术实践。"
+    },
+    {
+      "slug": "app-features",
+      "name": "APP 功能",
+      "group": "field",
+      "tags": ["APP功能", "账户诊断"],
+      "definition": "券商 APP、客户端与交易终端的新功能、新工具和账户诊断能力。"
+    },
+    {
+      "slug": "app-releases",
+      "name": "APP 新功能",
+      "group": "genre",
+      "tags": ["APP功能"],
+      "definition": "APP、客户端和交易终端的新功能、新工具与可用性变化。"
+    },
+    {
+      "slug": "policy",
+      "name": "政策监管",
+      "group": "genre",
+      "tags": ["政策/监管"],
+      "definition": "影响财富管理、融资融券与金融科技的监管、自律规则和业务规范变化。"
+    },
+    {
+      "slug": "insights",
+      "name": "观点复盘",
+      "group": "genre",
+      "tags": ["研究/复盘"],
+      "definition": "行业趋势判断、同行案例复盘与有具体依据的业务思考。"
+    }
+  ]
+}

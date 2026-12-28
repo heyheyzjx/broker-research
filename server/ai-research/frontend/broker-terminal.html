@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>交易终端 · 券商动态 · 券商研究</title>
+<link rel="stylesheet" href="/assets/theme.css?v=2130">
+<link rel="stylesheet" href="/assets/broker-terminal.css?v=b8831d0ba5ac">
+<script src="/assets/layout.js?v=5b0dfe98038f"></script>
+<script src="/assets/broker-terminal.js?v=ba1083f51406"></script>
+<script defer src="/assets/app-archive.js?v=36a381b3abe1"></script>
+</head>
+<body>
+<main class="content">
+    <header class="page-head">
+        <div>
+            <h1>交易终端</h1>
+        </div>
+        <div class="head-meta"><span id="clock-date"></span><b id="clock-time">--:--:--</b></div>
+    </header>
+
+    <nav class="terminal-tabs" role="tablist" aria-label="交易终端视图">
+        <button type="button" role="tab" data-tab="watch" aria-controls="panel-watch">我的关注</button>
+        <button type="button" role="tab" data-tab="archive" aria-controls="panel-archive">两融档案</button>
+        <button type="button" role="tab" data-tab="versions" aria-controls="panel-versions">版本演进</button>
+        <button type="button" role="tab" data-tab="evolution" aria-controls="panel-evolution">功能演进</button>
+        <button type="button" role="tab" data-tab="matrix" aria-controls="panel-matrix">功能矩阵</button>
+        <button type="button" role="tab" data-tab="compare" aria-controls="panel-compare">功能对比</button>
+    </nav>
+
+    <div id="follow-error" role="status" hidden>关注列表暂不可用 <button type="button" id="retry-follows">重试</button></div>
+    <div id="terminal-error" class="error-box" role="alert" hidden></div>
+
+    <section id="panel-archive" class="terminal-panel" role="tabpanel" aria-label="两融档案" hidden>
+        <div class="arc-bar">
+            <label>研究功能 <select class="bt-sel" id="arc-topic" aria-label="研究功能"></select></label>
+            <label>券商名称 <select class="bt-sel" id="arc-broker"></select></label>
+            <label>APP 名称 <select class="bt-sel" id="arc-app" aria-label="选择交易终端"></select></label>
+            <button id="arc-export" disabled>导出公开对比</button>
+            <button id="arc-new" class="arc-blue" hidden>＋ 记录体验</button>
+        </div>
+        <p class="terminal-note" id="arc-status" role="status"></p>
+        <div id="arc-public" hidden>
+            <div class="arc-box">
+                <div class="arc-bar"><h3 id="arc-heading"></h3>
+                    <label><input type="checkbox" id="arc-disclosed"> 只看商店有披露</label>
+                </div>
+                <p id="arc-count" class="terminal-note" role="status"></p>
+                <div class="arc-scroll arc-grid"><table><thead><tr><th>券商名称</th><th>APP 名称</th><th>苹果商店</th><th>小米商店</th><th>公众号线索</th></tr></thead><tbody id="arc-matrix"></tbody></table></div>
+                <button id="arc-more-apps" type="button" hidden>显示更多 APP</button>
+                <p class="terminal-note">各商店分开统计。披露不能确认当前账户可用，应用宝仅核对版本号。</p>
+            </div>
+            <div class="arc-box" id="arc-personal" hidden>
+                <h3>我的体验记录 <small>仅本人可见 · 不进入公开对比和导出</small></h3>
+                <p class="terminal-note" id="arc-private-status"></p>
+                <div id="arc-list"></div>
+            </div>
+            <div class="arc-box">
+                <div class="arc-bar"><h3>功能时间线</h3>
+                    <label>查看来源 <select id="arc-source" class="bt-sel">
+                        <option value="">全部</option><option value="app_store">苹果商店</option>
+                        <option value="xiaomi">小米商店</option><option value="wechat">公众号</option>
+                    </select></label>
+                    <button type="button" id="arc-reset">重置筛选</button>
+                </div>
+                <p class="terminal-note">按发布日期排列，缺失时用发现日。公众号稿仅匹配标题里的单一版本号，日期接近不能确认上线。导出包含完整对比和当前来源的全部时间线。</p>
+                <div id="arc-events"></div>
+                <button type="button" id="arc-more" hidden>显示更多材料</button>
+            </div>
+            <details id="arc-details" class="arc-box"><summary>商店版本数据质量</summary>
+                <p class="terminal-note">按已入库版本统计。“可读”指通过文案规则且不重复，不能证明功能或全量采集。最近观察日是台账同步时间。</p>
+                <div class="arc-scroll"><table><thead><tr><th>券商名称</th><th>APP 名称</th><th>来源</th><th>可读 / 总数</th><th>缺发布日期</th><th>缺商店 ID</th><th>最近观察</th></tr></thead><tbody id="arc-audit"></tbody></table></div>
+            </details>
+        </div>
+        <dialog id="arc-editor" aria-labelledby="arc-title">
+            <form id="arc-form">
+                <h3 id="arc-title">记录体验</h3>
+                <p class="terminal-note" id="arc-tip">只记录获准查看的功能和操作路径。请勿填写姓名、账号、持仓、资金或内部资料。</p>
+                <div class="arc-fields">
+                    <label>券商名称<select id="note-broker"></select></label>
+                    <label>APP 名称<select name="app_key" required></select></label>
+                    <label>业务功能<select name="topic" required></select></label>
+                    <label>体验日期<input type="date" name="observed_on" required></label>
+                    <label>平台<select name="platform"><option>未知</option><option>iOS</option><option>华为</option><option>其他安卓</option></select></label>
+                    <label>版本号（可留空）<input name="version" maxlength="60" placeholder="例如 5.2.1"></label>
+                    <label>观察结果<select name="finding"><option>看到入口</option><option>查看流程</option><option>未找到</option><option>待核实</option></select></label>
+                </div>
+                <label>体验与借鉴点<textarea name="note" required maxlength="1200" rows="5" placeholder="入口在哪里？看到了哪些步骤？哪些条件还需核实？"></textarea></label>
+                <p role="alert" id="arc-error"></p>
+                <div class="arc-bar"><button type="button" id="arc-cancel">取消</button><button id="arc-save" class="arc-blue">保存记录</button></div>
+            </form>
+        </dialog>
+    </section>
+    <section id="panel-watch" class="terminal-panel" role="tabpanel" aria-label="我的关注" hidden>
+        <div class="terminal-toolbar">
+            <div class="watch-switch" role="group" aria-label="关注视图">
+                <button type="button" aria-pressed="true" id="watch-apps">应用列表</button>
+                <button type="button" aria-pressed="false" id="watch-digest">更新速览</button>
+            </div>
+            <input type="search" class="bt-sel" id="watch-search" maxlength="100" placeholder="搜索券商、APP 或拼音首字母" aria-label="搜索应用">
+            <label class="terminal-check"><input type="checkbox" id="watch-only">只看关注</label>
+            <select class="bt-sel" id="watch-sort" aria-label="应用排序">
+                <option value="date">最近更新</option>
+                <option value="count">收录版本最多</option>
+                <option value="broker">券商名称</option>
+            </select>
+            <select class="bt-sel" id="watch-days" aria-label="更新时间" hidden>
+                <option value="7">近 7 天</option>
+                <option value="30" selected>近 30 天</option>
+                <option value="90">近 90 天</option>
+            </select>
+            <select class="bt-sel" id="watch-store" aria-label="更新来源" hidden>
+                <option value="app_store">苹果 App Store</option>
+                <option value="xiaomi">小米应用商店</option>
+                <option value="tencent">应用宝</option>
+                <option value="tracked">全部商店</option>
+            </select>
+            <label class="terminal-check" id="watch-margin-label" hidden><input type="checkbox" id="watch-margin">含两融关键词</label>
+            <input type="search" class="bt-sel" id="watch-keyword" maxlength="100" placeholder="搜索更新说明" aria-label="搜索更新说明" hidden>
+            <span id="watch-count" role="status"></span>
+        </div>
+        <div id="watch-list"></div>
+        <button type="button" id="watch-more" class="terminal-button" hidden>查看更多更新</button>
+    </section>
+
+    <section id="panel-matrix" hidden class="terminal-panel" role="tabpanel" aria-label="功能矩阵">
+        <div class="matrix-tools">
+            <div class="matrix-controls">
+                <input type="search" class="bt-sel" id="matrix-search" aria-label="筛选矩阵券商" placeholder="搜索券商或 APP">
+                <select class="bt-sel" id="matrix-feature" aria-label="按功能找有资料的 APP"><option value="">按功能找 APP</option></select>
+                <select id="matrix-sort" class="bt-sel" aria-label="矩阵排序">
+                    <option value="research">两融资料优先</option>
+                    <option value="catalog">目录顺序</option>
+                    <option value="covered-desc">已覆盖从多到少</option>
+                    <option value="covered-asc">已覆盖从少到多</option>
+                </select>
+                <label class="terminal-check"><input id="matrix-margin-only" type="checkbox"> 只看两融</label>
+                <label class="terminal-check"><input id="matrix-material" type="checkbox"> 本组有资料</label>
+                <button class="terminal-button" type="button" id="matrix-export" disabled>导出矩阵</button>
+            </div>
+            <div class="matrix-nav">
+                <span id="matrix-summary" role="status"></span>
+                <div class="group-nav">
+                    <button class="terminal-button" id="matrix-prev" hidden>上一组</button>
+                    <select class="bt-sel" id="matrix-jump" aria-label="跳转应用分组" hidden></select>
+                    <button class="terminal-button" id="matrix-next" hidden>下一组</button>
+                </div>
+                <button class="terminal-button" type="button" id="matrix-compare" hidden>对比本组</button>
+            </div>
+            <div class="matrix-picks" id="matrix-picks" hidden>
+                <span id="picks-count" role="status"></span>
+                <div id="picks-apps"></div>
+                <button type="button" class="terminal-button" id="picks-clear">清空</button>
+                <button type="button" class="terminal-button" id="picks-compare" disabled>开始对比</button>
+            </div>
+        </div>
+        <div class="terminal-legend" aria-label="矩阵证据说明">
+            <span><i class="legend-dot covered"></i>已覆盖：有功能证据</span>
+            <span><i class="legend-dot absent"></i>未覆盖：人工核实没有</span>
+            <span><i class="legend-dot lead"></i>待核实：有原文线索</span>
+            <span><i class="legend-dot unknown"></i>未披露：暂无可确认证据</span>
+        </div>
+        <div id="matrix-content" aria-live="polite"><div class="loading">正在读取功能矩阵…</div></div>
+    </section>
+
+    <section id="panel-compare" class="terminal-panel" role="tabpanel" aria-label="功能对比" hidden>
+        <div class="compare-controls">
+            <div class="pick-box">
+                <div class="pick-title"><h3>已选应用 <small id="selected-total"></small></h3>
+                    <button id="compare-run" class="terminal-button" type="button">清空选择</button>
+                    <button id="compare-start" class="terminal-button" type="button">开始对比</button>
+                </div>
+                <div id="compare-selected"></div>
+            </div>
+            <div class="pick-box" id="add-box">
+                <div class="pick-title"><h3>添加应用</h3>
+                    <label class="terminal-check"><input type="checkbox" id="compare-only">只看关注</label>
+                    <input type="search" class="bt-sel" id="compare-search" aria-label="搜索对比应用" placeholder="搜索券商、APP 或拼音首字母" autocomplete="off">
+                </div>
+                <div id="compare-app-picker"></div>
+            </div>
+            <div class="terminal-toolbar" id="result-tools" hidden>
+                <button id="compare-export" disabled class="terminal-button" type="button">导出 CSV</button>
+                <select class="bt-sel" id="compare-scope" aria-label="筛选对比结果">
+                    <option value="all">全部功能</option>
+                    <option value="material">有证据或线索</option>
+                    <option value="multiple">至少两款有资料</option>
+                    <option value="status">覆盖状态不同</option>
+                    <option value="disclosure">证据表述不同</option>
+                    <option value="gap">部分待核实或未披露</option>
+                    <option value="leads">仅有待核线索</option>
+                    <option value="unknown">均未披露且无线索</option>
+                    <option value="same">覆盖状态相同</option>
+                </select>
+                <select id="compare-feature" class="bt-sel" aria-label="仅比较指定功能"><option value="">全部对比项</option></select>
+                <label class="terminal-check"><input id="compare-margin-only" type="checkbox"> 只看两融</label>
+                <span id="compare-summary" class="terminal-note"></span>
+            </div>
+        </div>
+        <div id="compare-content" aria-live="polite"><div class="empty">选择 2 至 4 款 APP 进行对比</div></div>
+    </section>
+
+    <section id="panel-evolution" class="terminal-panel" role="tabpanel" aria-label="功能演进" hidden>
+        <div class="terminal-toolbar">
+            <label class="terminal-field">具体功能
+                <select id="evolution-feature" class="bt-sel terminal-feature-select"></select>
+            </label>
+            <label class="terminal-field">时间范围
+                <select id="evolution-days" class="bt-sel">
+                    <option value="365">近 1 年</option>
+                    <option value="1095">近 3 年</option>
+                    <option value="0">全部</option>
+                </select>
+            </label>
+            <label class="terminal-field">筛选应用
+                <select id="evolution-app" class="bt-sel"><option value="">全部 APP</option></select>
+            </label>
+            <span id="evolution-app-filter" class="filter-chip" hidden>
+                <span id="evolution-app-name"></span>
+                <button id="evolution-app-clear" type="button" aria-label="清除 APP 筛选">×</button>
+            </span>
+            <span id="evolution-summary" class="terminal-note"></span>
+        </div>
+        <div class="version-stats" id="evo-stats"></div>
+        <div class="terminal-toolbar evolution-tools" id="evolution-tools" hidden>
+            <input type="search" id="evolution-search" class="bt-sel" maxlength="100" aria-label="搜索演进证据" placeholder="搜券商、版本或原文">
+            <select id="evolution-source" class="bt-sel" aria-label="按证据来源筛选">
+                <option value="all">全部来源</option>
+                <option value="version">已确认版本</option>
+                <option value="store">商店原文 · 待核实</option>
+                <option value="wechat">公众号 · 待核实</option>
+            </select>
+            <label class="terminal-check"><input id="evolution-distinct" type="checkbox" checked> 合并同一 APP 的相同原文</label>
+            <button type="button" class="terminal-button" id="evolution-export">导出明细</button>
+        </div>
+        <div id="evolution-content" aria-live="polite"><div class="empty">选择功能后查看版本演进</div></div>
+        <section id="store-clues" hidden></section>
+        <section id="wechat-clues" hidden></section>
+        <div class="evolution-tail" id="evolution-tail" hidden>
+            <button type="button" class="terminal-button" id="evolution-more">显示更多</button>
+        </div>
+    </section>
+
+    <section id="panel-versions" class="terminal-panel" role="tabpanel" aria-label="版本演进" hidden>
+        <div class="version-filters">
+            <label class="terminal-field">券商名称
+                <select id="version-broker" class="bt-sel"></select>
+            </label>
+            <label class="terminal-field">APP 名称
+                <select id="version-app" class="bt-sel"><option value="">全部 APP</option></select>
+            </label>
+            <label class="terminal-field">应用商店
+                <select id="version-store" class="bt-sel">
+                    <option value="app_store">Apple App Store</option>
+                    <option value="all">三店汇总</option>
+                    <option value="xiaomi">小米应用商店</option>
+                    <option value="tencent">应用宝</option>
+                </select>
+            </label>
+            <label class="terminal-field">说明质量
+                <select id="version-quality" class="bt-sel">
+                    <option value="">全部质量</option>
+                    <option value="valid">有说明 · 待核实</option>
+                    <option value="vague">笼统说明</option>
+                    <option value="duplicate">重复说明</option>
+                    <option value="undisclosed">未披露</option>
+                </select>
+            </label>
+            <label class="terminal-field">功能标签
+                <select id="version-feature" class="bt-sel terminal-feature-select"><option value="">全部进阶功能</option></select>
+            </label>
+        </div>
+        <div class="version-stats" id="version-stats"></div>
+        <div class="terminal-toolbar">
+            <input type="search" id="version-search" class="bt-sel" aria-label="搜索版本或说明" placeholder="搜更新说明，或输入 v5.2 精确定位" maxlength="100">
+            <label class="terminal-check"><input type="checkbox" id="version-distinct"> 合并相同说明</label>
+            <label><input type="checkbox" id="show-logs" checked> 更新日志</label>
+            <label><input type="checkbox" id="show-evidence" checked> 功能引文</label>
+            <button type="button" class="terminal-button" id="read-channels" hidden>各店对读</button>
+            <button type="button" class="terminal-button" id="compare-versions" disabled>版本对比</button>
+            <button type="button" class="terminal-button" id="version-export" disabled
+                    title="按当前筛选导出所有匹配版本，保留同文不同版的更新说明">导出逐版 CSV</button>
+            <span id="version-total" role="status"></span>
+        </div>
+        <dialog id="channel-dialog" aria-labelledby="channel-title">
+            <header><h3 id="channel-title">各店最新收录</h3><form method="dialog"><button class="terminal-button">关闭</button></form></header>
+            <div id="channel-body" aria-live="polite"></div>
+        </dialog>
+        <dialog id="diff-dialog"><form method="dialog"><button class="terminal-button">关闭</button></form>
+            <h3>版本对比</h3><div id="diff-text"></div></dialog>
+        <div id="versions-content" aria-live="polite"><div class="empty">选择筛选条件后查看版本记录</div></div>
+        <div class="terminal-toolbar"><button id="more-versions" class="terminal-button" hidden>加载更多</button></div>
+    </section>
+</main>
+</body>
+</html>

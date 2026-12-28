@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>管理后台 · 券商研究</title>
+<link rel="stylesheet" href="/assets/theme.css?v=2130">
+<script src="/assets/layout.js?v=5b0dfe98038f"></script>
+<link rel="stylesheet" href="/assets/operations.css?v=3f036c44d4fb">
+<script src="/assets/operations.js?v=49b916611d13"></script>
+<link rel="stylesheet" href="/assets/source-review.css?v=2310">
+<script src="/assets/source-review.js?v=2310"></script>
+<link rel="stylesheet" href="/assets/history-coverage.css?v=06f872aaa571">
+<script src="/assets/series-coverage.js?v=a7bc5529949a"></script>
+<script src="/assets/history-coverage.js?v=d4b1c09ebac2"></script>
+<style>
+    /* ══════════ 管理后台专属样式 ══════════ */
+    .admin-tabs { display: inline-flex; gap: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 99px; padding: 3px; box-shadow: var(--shadow-sm); margin-bottom: var(--sp4); }
+    .admin-tabs button { background: none; border: none; border-radius: 99px; font-size: 12px; color: var(--text-dim); padding: 5px 16px; cursor: pointer; transition: background .18s var(--ease), color .18s; }
+    .admin-tabs button.active { background: var(--accent); color: #fff; font-weight: 600; }
+
+    .adm-table { width: 100%; border-collapse: collapse; }
+    .adm-table th { font-size: 11px; font-weight: 500; color: var(--text-faint); text-align: left; padding: 0 10px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    .adm-table td { padding: 10px; border-bottom: 1px solid var(--border); font-size: 12px; vertical-align: middle; }
+    .adm-table tbody tr { transition: background .12s; }
+    .adm-table tbody tr:hover { background: var(--bg-soft); }
+    .adm-table tr.off .nm, .adm-table tr.off .u { opacity: .45; }
+    .adm-table .nm { font-weight: 600; }
+    .adm-table .u { font-size: 11px; color: var(--text-faint); max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .adm-table .tier { font-family: var(--mono); font-size: 11px; color: var(--gold); }
+    .adm-table .num-in { width: 52px; }
+    .adm-table .meta { font-size: 11px; color: var(--text-faint); }
+
+
+    .row-actions { display: flex; gap: 6px; }
+    .mini-btn { background: none; border: 1px solid var(--border); border-radius: var(--radius-sm); color: var(--text-dim); font-size: 11px; padding: 3px 10px; cursor: pointer; transition: all .15s; white-space: nowrap; }
+    .mini-btn:hover { border-color: var(--accent-mid); color: var(--accent); background: var(--accent-soft); }
+    .mini-btn.danger:hover { border-color: rgba(214,48,58,.35); color: var(--bull); background: rgba(214,48,58,.06); }
+
+    .panel { padding: var(--sp5); }
+    .add-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp2) var(--sp3); }
+    .add-grid .full { grid-column: 1 / -1; }
+    .add-grid label { font-size: 11px; color: var(--text-faint); display: block; margin-bottom: 3px; }
+    .add-grid .bt-sel, .add-grid .bt-input { width: 100%; }
+    .form-actions { margin-top: var(--sp4); display: flex; gap: var(--sp2); align-items: center; }
+    .form-title { font-family: var(--serif); font-size: 14px; letter-spacing: .08em; margin-bottom: var(--sp4); }
+
+    .role-checks { display: flex; gap: var(--sp3) var(--sp5); flex-wrap: wrap; }
+    .role-checks label { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-dim); cursor: pointer; }
+    .menu-tree .mg { font-family: var(--serif); font-size: 12.5px; font-weight: 600; letter-spacing: .08em; margin: 10px 0 5px; }
+    .menu-tree .mg-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+    .menu-tree .mg-hint { font-size: 11px; color: var(--text-faint); font-weight: 400; }
+    .menu-tree .mg:first-child { margin-top: 0; }
+    .menu-tree .mi { display: flex; gap: var(--sp3) var(--sp5); flex-wrap: wrap; }
+    .menu-tree .mi label { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-dim); cursor: pointer; }
+
+    .role-block { border-bottom: 1px dashed var(--border); padding: var(--sp3) 0; }
+    .role-block:last-child { border-bottom: 0; }
+    .role-head { display: flex; align-items: center; gap: var(--sp2); }
+    .role-head .rn { font-weight: 600; font-size: 12.5px; }
+    .role-head .rc { font-family: var(--mono); font-size: 11px; color: var(--text-faint); }
+    .role-head .spacer { flex: 1; }
+
+    /* ══════════ AIHOT 信源管理 ══════════ */
+    .src-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--sp3); margin-bottom: var(--sp4); }
+    .src-stat { padding: var(--sp4) var(--sp5); }
+    .src-stat .v { font-family: var(--mono); font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .src-stat .l { font-size: 11px; color: var(--text-faint); margin-top: 2px; }
+    .src-stat.failing .v { color: var(--bull); }
+    .src-stat.degraded .v { color: var(--warn); }
+    .src-search input { width: 100%; }
+    .src-mono { font-family: var(--mono); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+    .src-pager { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp3); padding: 10px 2px 0; font-size: 11.5px; color: var(--text-faint); }
+    .src-pager .mini-btn:disabled { opacity: .4; cursor: default; }
+
+    .hl { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+    .hl-ok { background: var(--bear-2); box-shadow: 0 0 0 3px rgba(15,159,138,.15); }
+    .hl-degraded { background: var(--warn); box-shadow: 0 0 0 3px rgba(217,119,6,.15); }
+    .hl-failing { background: var(--bull); box-shadow: 0 0 0 3px rgba(214,48,58,.15); }
+    .hl-paused { background: var(--neutral-hi); box-shadow: 0 0 0 3px rgba(201,147,39,.15); }
+    .hl-unknown { background: var(--text-faint); }
+
+    .switch { position: relative; display: inline-block; width: 30px; height: 17px; cursor: pointer; vertical-align: middle; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .switch .track { position: absolute; inset: 0; background: var(--panel-2); border: 1px solid var(--border-hi); border-radius: 99px; transition: background .18s; }
+    .switch .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .18s var(--ease); }
+    .switch input:checked + .track { background: var(--accent); border-color: var(--accent); }
+    .switch input:checked + .track::after { transform: translateX(13px); }
+    .switch input:disabled + .track { opacity: .45; }
+
+    .drawer-mask { position: fixed; inset: 0; background: rgba(0,0,0,.28); z-index: 300; }
+    .drawer { position: fixed; top: 0; right: 0; bottom: 0; width: min(600px, 94vw); background: var(--panel); border-left: 1px solid var(--border); box-shadow: var(--shadow-card-hover); z-index: 301; overflow-y: auto; padding: var(--sp5); }
+    .drawer-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp3); margin-bottom: var(--sp4); }
+    .drawer-head h3 { font-size: 15px; font-weight: 600; }
+    .drawer-head .meta { font-family: var(--mono); font-size: 11px; color: var(--text-faint); margin-top: 3px; }
+    .drawer-close { background: none; border: 1px solid var(--border); border-radius: 50%; width: 26px; height: 26px; color: var(--text-dim); cursor: pointer; font-size: 13px; flex: none; }
+    .drawer-close:hover { color: var(--text); border-color: var(--border-hi); }
+    .kv { display: grid; grid-template-columns: 110px 1fr; gap: 5px 12px; font-size: 12px; margin: 0; }
+    .kv dt { color: var(--text-faint); font-size: 11px; padding-top: 1px; }
+    .kv dd { margin: 0; word-break: break-all; }
+    .drawer-block { margin-top: var(--sp4); }
+    .drawer-block h4 { font-size: 12px; font-weight: 600; margin-bottom: 6px; letter-spacing: .03em; }
+    .drawer-actions { display: flex; gap: 8px; margin-top: var(--sp4); }
+    .run-row { display: flex; gap: 10px; align-items: baseline; padding: 5px 0; border-bottom: 1px dashed var(--border); font-size: 11.5px; flex-wrap: wrap; }
+    .item-row { padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: 12px; }
+    .item-row:last-child { border-bottom: 0; }
+    .item-row .it-title { font-weight: 600; }
+    .item-row .it-meta { font-size: 10.5px; color: var(--text-faint); margin-top: 1px; }
+    .preview-box { background: var(--bg-soft); border-radius: var(--radius-sm); padding: 10px 12px; font-size: 11.5px; max-height: 260px; overflow-y: auto; margin-top: 8px; }
+    .code-json { font-family: var(--mono); font-size: 11px; color: var(--text-dim); word-break: break-all; }
+
+    @media (max-width: 960px) { .add-grid { grid-template-columns: 1fr; } .adm-table .u { max-width: 140px; } .src-stats { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+
+<main class="content">
+
+    <header class="page-head">
+        <div>
+            <h1>管理后台</h1>
+            <div class="page-sub">运行概览 · AIHOT 信源 · 用户 · 角色权限</div>
+        </div>
+        <div class="head-meta">
+            <span id="clock-date"></span>
+            <b id="clock-time">--:--:--</b>
+        </div>
+    </header>
+
+    <div class="admin-tabs" id="admin-tabs">
+        <button data-tab="ops" class="active">运行概览</button>
+        <button data-tab="sources">信源管理</button>
+        <button data-tab="users">用户管理</button>
+        <button data-tab="roles">角色权限</button>
+    </div>
+
+    <div id="admin-error" class="error-box" style="display:none"></div>
+
+
+
+    <section id="tab-ops">
+        <div class="section-head">
+            <h2>主站运行概览</h2>
+            <div class="history-actions">
+                <button type="button" class="mini-btn" id="history-open">历史重评</button>
+                <button class="btn-primary" id="ops-refresh">刷新</button>
+            </div>
+        </div>
+        <p id="ops-stamp" role="status"></p>
+        <div id="ops-notice" role="alert" hidden></div>
+        <div class="ops-grid" id="ops-cards"></div>
+        <section class="card ops-block" id="ops-wechat" aria-label="公众号功能线索" hidden></section>
+        <section class="card ops-block" id="ops-model" aria-label="APP 文字抽取"></section>
+        <section class="card ops-block">
+            <h3>资讯反馈 · 近 30 天</h3>
+            <p>每人每篇只统计最后一次选择。不相关占比仅统计有用与不相关票。纠错单独统计。主动反馈无法代表全部资讯的分类准确率。</p>
+            <div id="ops-feedback"></div>
+        </section>
+        <section class="card ops-block">
+            <h3>投资数据日期</h3>
+            <div id="ops-dates"></div>
+            <p>日期为各表最新记录。标注“早于行情”的指标请结合交易日及更新周期核对。</p>
+        </section>
+        <section class="card ops-block">
+            <h3>定时任务</h3>
+            <p>今日按北京时间统计。成功率只计算成功与失败，跳过和上批运行中单列。时间均为北京时间。</p>
+            <div class="ops-scroll">
+                <table class="adm-table">
+                    <thead><tr><th>任务</th><th>最近状态</th><th>今日成功 / 执行</th><th>跳过 / 忙碌</th><th>最近结束</th><th>最近成功</th><th>上次成功结果</th></tr></thead>
+                    <tbody id="task-rows"></tbody>
+                </table>
+            </div>
+        </section>
+    </section>
+    <div id="tab-sources" style="display:none">
+        <div class="src-stats">
+            <div class="card src-stat"><div class="v" id="st-total">—</div><div class="l">全部信源</div></div>
+            <div class="card src-stat"><div class="v" id="st-enabled">—</div><div class="l">启用</div></div>
+            <div class="card src-stat failing"><div class="v" id="st-failing">—</div><div class="l">失败</div></div>
+            <div class="card src-stat degraded"><div class="v" id="st-degraded">—</div><div class="l">不稳定</div></div>
+        </div>
+
+        <section class="section" style="border-top:0; padding-top:0;">
+            <div class="section-head">
+                <h2>信源列表</h2>
+                <span class="sec-note">数据来自 AIHOT 服务；开关 / 试抓 / 采集立即生效</span>
+            </div>
+            <div class="bt-controls">
+                <div class="src-search" style="flex:1;max-width:300px;min-width:160px;">
+                    <input class="bt-input" id="src-q" placeholder="搜信源名称…" autocomplete="off">
+                </div>
+                <select class="bt-sel" id="src-kind">
+                    <option value="">全部类型</option>
+                    <option value="rss">rss</option>
+                    <option value="web_list">web_list</option>
+                    <option value="json_list">json_list</option>
+                    <option value="x_search">x_search</option>
+                    <option value="mp_account">mp_account</option>
+                    <option value="external">external</option>
+                </select>
+                <select class="bt-sel" id="src-health">
+                    <option value="">全部健康</option>
+                    <option value="ok">正常</option>
+                    <option value="degraded">不稳定</option>
+                    <option value="failing">失败</option>
+                    <option value="paused">已暂停</option>
+                    <option value="unknown">未知</option>
+                </select>
+                <select class="bt-sel" id="src-enabled">
+                    <option value="">全部状态</option>
+                    <option value="true">启用</option>
+                    <option value="false">停用</option>
+                </select>
+                <span style="flex:1"></span>
+                <button type="button" class="mini-btn" id="series-open">系列查漏</button>
+                <button type="button" class="mini-btn" id="src-review-open">扩源线索</button>
+                <button class="btn-primary" id="src-add-toggle">新建信源</button>
+            </div>
+            <div class="card" style="padding: var(--sp2) var(--sp4);">
+                <table class="adm-table">
+                    <thead><tr>
+                        <th>信源</th><th>类型</th><th>启用</th><th>健康</th><th>失败</th>
+                        <th>频率</th><th>上次成功</th><th>7天条目</th><th>30天精选</th><th>操作</th>
+                    </tr></thead>
+                    <tbody id="src-tbody"><tr><td colspan="10"><div class="loading">载入中…</div></td></tr></tbody>
+                </table>
+                <div class="src-pager">
+                    <button class="mini-btn" id="src-prev" disabled>‹ 上一页</button>
+                    <span id="src-page-label">第 1 页</span>
+                    <button class="mini-btn" id="src-next" disabled>下一页 ›</button>
+                </div>
+            </div>
+        </section>
+
+        <section class="section" id="src-add-panel" style="display:none">
+            <div class="card panel">
+                <div class="form-title">新建信源</div>
+                <div class="add-grid">
+                    <div><label>ID *（小写字母/数字/连字符）</label><input class="bt-input" id="sf-id" placeholder="如 rss-csrc-news" style="width:100%"></div>
+                    <div><label>名称 *</label><input class="bt-input" id="sf-name" style="width:100%"></div>
+                    <div><label>类型 *</label>
+                        <select class="bt-sel" id="sf-kind" style="width:100%">
+                            <option value="rss">rss</option>
+                            <option value="web_list">web_list</option>
+                            <option value="json_list">json_list</option>
+                            <option value="x_search">x_search</option>
+                            <option value="mp_account">mp_account</option>
+                            <option value="external">external</option>
+                        </select>
+                    </div>
+                    <div><label>采集频率（分钟）</label><input class="bt-input" id="sf-interval" type="number" min="1" style="width:100%"></div>
+                    <div><label>层级 tier</label><input class="bt-input" id="sf-tier" placeholder="如 T1 / T2" style="width:100%"></div>
+                    <div><label>参与模式</label><input class="bt-input" id="sf-mode" placeholder="如 isolated / editorial" style="width:100%"></div>
+                    <div class="full"><label>标签（逗号分隔）</label><input class="bt-input" id="sf-tags" style="width:100%"></div>
+                    <div class="full"><label>config（JSON 对象）</label><textarea class="bt-input" id="sf-config" rows="4" style="width:100%;font-family:var(--mono)" placeholder='{"feedUrl":"https://example.com/feed.xml"}'></textarea></div>
+                </div>
+                <div class="form-actions">
+                    <button class="btn-primary" id="sf-save">创建信源</button>
+                    <button class="mini-btn" id="sf-cancel">取消</button>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- ══════════ 用户管理 ══════════ -->
+    <div id="tab-users" style="display:none">
+        <section class="section" style="border-top:0; padding-top:0;">
+            <div class="section-head"><h2>用户列表</h2><span class="sec-note">外部账号在此创建与授权</span></div>
+            <div class="card" style="padding: var(--sp2) var(--sp4);">
+                <table class="adm-table">
+                    <thead><tr><th>用户</th><th>角色</th><th>状态</th><th>最后登录</th><th>操作</th></tr></thead>
+                    <tbody id="user-tbody"><tr><td colspan="5"><div class="loading">载入中…</div></td></tr></tbody>
+                </table>
+            </div>
+        </section>
+        <section class="section">
+            <div class="card panel">
+                <div class="form-title" id="user-form-title">新建用户</div>
+                <div class="add-grid">
+                    <div><label>用户名 *</label><input class="bt-input" id="uf-username" autocomplete="off"></div>
+                    <div><label>显示名</label><input class="bt-input" id="uf-display"></div>
+                    <div><label id="uf-pwd-label">初始密码 *</label><input class="bt-input" id="uf-password" type="password" autocomplete="new-password"></div>
+                    <div><label>状态</label>
+                        <select class="bt-sel" id="uf-status"><option value="active">正常</option><option value="disabled">禁用</option></select>
+                    </div>
+                    <div class="full"><label>角色（勾选）</label><div class="role-checks" id="uf-roles"></div></div>
+                </div>
+                <div class="form-actions">
+                    <button class="btn-primary" id="uf-save">保存用户</button>
+                    <button class="mini-btn" id="uf-cancel" style="display:none">取消编辑</button>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- ══════════ 角色权限 ══════════ -->
+    <div id="tab-roles" style="display:none">
+        <section class="section" style="border-top:0; padding-top:0;">
+            <div class="section-head"><h2>角色与菜单权限</h2><span class="sec-note">普通成员仅可读券商动态。业务分类共享资讯池，菜单不隔离单篇内容。</span></div>
+            <div class="card panel" id="role-list"><div class="loading">载入中…</div></div>
+        </section>
+        <section class="section">
+            <div class="card panel">
+                <div class="form-title">新建角色</div>
+                <div class="add-grid">
+                    <div><label>角色代码 *（英文）</label><input class="bt-input" id="rf-code" placeholder="如 viewer"></div>
+                    <div><label>角色名称 *</label><input class="bt-input" id="rf-name" placeholder="如 只读访客"></div>
+                </div>
+                <div class="form-actions"><button class="btn-primary" id="rf-save">创建角色</button></div>
+            </div>
+        </section>
+    </div>
+
+    <!-- ══════════ 信源详情抽屉（各 tab 共用浮层） ══════════ -->
+    <div id="src-drawer-mask" class="drawer-mask" style="display:none"></div>
+    <aside id="src-drawer" class="drawer" style="display:none"></aside>
+
+</main>
+
+<dialog id="history-review" aria-labelledby="history-title">
+    <div class="review-head">
+        <h2 id="history-title">历史重评</h2>
+        <button type="button" class="mini-btn" id="history-reload">重新核对</button>
+        <button type="button" class="mini-btn" id="history-close">关闭</button>
+    </div>
+    <p id="history-stamp" role="status"></p>
+    <section id="history-summary" hidden>
+        <div id="history-metrics"></div>
+        <details id="history-usage">
+            <summary></summary>
+            <p></p>
+        </details>
+    </section>
+    <section id="history-filters" hidden>
+        <div class="review-controls">
+            <input type="search" class="bt-input" id="history-query" placeholder="查找信源" aria-label="历史信源名称">
+            <select class="bt-sel" id="history-kind" aria-label="信源类型"><option value="">全部来源</option></select>
+            <select class="bt-sel" id="history-route" aria-label="处理建议"><option value="">全部建议</option></select>
+            <button type="button" class="mini-btn" id="history-reset">清空筛选</button>
+        </div>
+        <p>按待处理稿件的标题筛查两融和 APP 关键词。命中仅供排查，补采还需核对身份、原文和发布权限。</p>
+    </section>
+    <div id="history-list"></div>
+    <div class="review-foot" id="history-footer" hidden>
+        <span role="status" id="history-count"></span>
+        <button type="button" id="history-export" class="mini-btn">导出筛选结果</button>
+    </div>
+</dialog>
+
+<dialog id="series-review" aria-labelledby="series-title">
+    <div class="review-head">
+        <h2 id="series-title">公众号系列查漏</h2>
+        <button type="button" class="mini-btn" id="series-reload">刷新</button>
+        <button type="button" class="mini-btn" id="series-close">关闭</button>
+    </div>
+    <p id="series-stamp" role="status"></p>
+    <div class="review-controls" id="series-filters" hidden>
+        <input type="search" class="bt-input" id="series-query" placeholder="按券商、信源或栏目查找" aria-label="查找系列">
+        <select class="bt-sel" id="series-kind" aria-label="系列方向">
+            <option value="">全部方向</option><option>融资融券</option><option>APP 功能</option>
+        </select>
+        <select class="bt-sel" id="series-issue" aria-label="待核事项">
+            <option value="">全部栏目</option>
+            <option>区间内缺号待核实</option><option>已收录但无可用正文</option>
+            <option>已收录但未公开入池</option><option>同号多稿</option>
+            <option>入池但仅搜索</option><option>入池但限制原文</option>
+            <option value="unmatched">未识别出栏目的信源</option>
+        </select>
+        <button type="button" class="mini-btn" id="series-export">导出 CSV</button>
+    </div>
+    <div id="series-count" aria-live="polite"></div>
+    <div id="series-list"></div>
+    <p>仅核对融资融券与 APP 功能。每个信源、栏目、期号只计一次。区间缺号需对照原目录，最早收录期之前的内容另核。入池且已选不保证独占展示位。</p>
+</dialog>
+
+<dialog id="src-review" aria-labelledby="src-review-title">
+    <div class="review-head">
+        <h2 id="src-review-title">扩源线索</h2>
+        <button class="mini-btn" type="button" id="review-close">关闭</button>
+    </div>
+    <div class="review-tabs">
+        <button type="button" data-review-tab="sites" aria-pressed="true">发行方网站</button>
+        <button type="button" data-review-tab="accounts" aria-pressed="false">公众号</button>
+    </div>
+    <div class="review-controls">
+        <input type="search" class="bt-input" id="review-query" placeholder="机构、APP、域名或功能" aria-label="查找扩源线索">
+        <select class="bt-sel" id="review-filter" aria-label="筛选扩源线索"></select>
+    </div>
+    <p class="review-summary" id="review-summary" role="status"></p>
+    <div id="review-list"></div>
+    <div class="review-foot">
+        <p id="review-note"></p>
+        <button class="mini-btn" type="button" id="review-more" hidden>更多</button>
+    </div>
+</dialog>
+
+
+<script>
+(function () {
+    "use strict";
+    App.startClock("clock-time", "clock-date");
+
+    function showError(msg) {
+        const box = document.getElementById("admin-error");
+        box.style.display = ""; box.textContent = msg;
+        clearTimeout(showError.t);
+        showError.t = setTimeout(() => { box.style.display = "none"; }, 5000);
+    }
+
+    /* ── tab 切换 ── */
+    document.getElementById("admin-tabs").addEventListener("click", ev => {
+        const b = ev.target.closest("button"); if (!b) return;
+        document.querySelectorAll("#admin-tabs button").forEach(x => x.classList.toggle("active", x === b));
+        ["ops", "sources", "users", "roles"].forEach(t => {
+            document.getElementById("tab-" + t).style.display = t === b.dataset.tab ? "" : "none";
+        });
+        if (b.dataset.tab === "ops") Operations.load();
+        if (b.dataset.tab === "sources") loadSources();
+        if (b.dataset.tab === "users") loadUsers();
+        if (b.dataset.tab === "roles") loadRoles();
+    });
+
+    /* ══════════ AIHOT 信源管理 ══════════ */
+    const KIND_LABEL = { rss: "RSS", web_list: "网页列表", json_list: "JSON 列表",
+                         x_search: "X 搜索", mp_account: "公众号", external: "外部" };
+    const HL_CLASS = { ok: "hl-ok", degraded: "hl-degraded", failing: "hl-failing",
+                       paused: "hl-paused", unknown: "hl-unknown" };
+    const HL_LABEL = { ok: "正常", degraded: "不稳定", failing: "失败",
+                       paused: "已暂停", unknown: "未知" };
+    let srcRows = [], srcPage = 1, srcDetail = null;
+
+    function showSource(name) {
+        document.getElementById("src-q").value = name;
+        for (const id of ["src-health", "src-kind", "src-enabled"]) document.getElementById(id).value = "";
+        srcPage = 1;
+        const button = document.querySelector('#admin-tabs [data-tab="sources"]');
+        if (button.classList.contains("active")) loadSources();
+        else button.click();
+        document.getElementById("src-q").focus();
+    }
+    window.SourceReview?.(showSource);
+    window.HistoryCoverage?.(showSource);
+    window.SeriesCoverage?.(showSource);
+
+    function healthHtml(h) {
+        return `<span class="hl ${HL_CLASS[h] || HL_CLASS.unknown}"></span>${HL_LABEL[h] || h || "未知"}`;
+    }
+
+    function fmtTime(v) {
+        return v ? App.esc(String(v).slice(0, 16).replace("T", " ")) : "—";
+    }
+
+    function filterParams() {
+        const p = new URLSearchParams();
+        const q = document.getElementById("src-q").value.trim();
+        const kind = document.getElementById("src-kind").value;
+        const health = document.getElementById("src-health").value;
+        const enabled = document.getElementById("src-enabled").value;
+        if (q) p.set("q", q);
+        if (kind) p.set("kind", kind);
+        if (health) p.set("health", health);
+        if (enabled) p.set("enabled", enabled);
+        p.set("page", srcPage);
+        return p.toString();
+    }
+
+    let sourceRequest = 0;
+    async function loadSources() {
+        const request = ++sourceRequest;
+        const tbody = document.getElementById("src-tbody");
+        try {
+            const d = await App.fetchJson("/api/admin/aihot/sources?" + filterParams());
+            if (request !== sourceRequest) return;
+            srcRows = d.rows || [];
+            const t = d.totals || {};
+            document.getElementById("st-total").textContent = t.total ?? "—";
+            document.getElementById("st-enabled").textContent = t.enabled ?? "—";
+            document.getElementById("st-failing").textContent = t.failing ?? "—";
+            document.getElementById("st-degraded").textContent = t.degraded ?? "—";
+            document.getElementById("src-page-label").textContent = "第 " + (d.page || srcPage) + " 页";
+            document.getElementById("src-prev").disabled = srcPage <= 1;
+            document.getElementById("src-next").disabled = !srcRows.length;
+            tbody.innerHTML = srcRows.length ? srcRows.map(r => `<tr data-id="${App.esc(r.id)}">
+                <td><div class="nm">${App.esc(r.name)}</div><div class="meta">${App.esc(r.id)}</div></td>
+                <td class="meta">${App.esc(KIND_LABEL[r.kind] || r.kind)}</td>
+                <td><label class="switch" title="启用 / 停用"><input type="checkbox" data-act="toggle" ${r.enabled ? "checked" : ""}><span class="track"></span></label></td>
+                <td style="white-space:nowrap">${healthHtml(r.health)}</td>
+                <td class="src-mono">${r.fail_count ?? 0}</td>
+                <td class="src-mono">${r.interval_minutes ?? "—"} 分</td>
+                <td class="meta">${fmtTime(r.last_ok_at)}</td>
+                <td class="src-mono">${r.items_7d ?? 0}</td>
+                <td class="src-mono">${r.selected_30d ?? 0}</td>
+                <td><div class="row-actions">
+                    <button class="mini-btn" data-act="preview">试抓</button>
+                    <button class="mini-btn" data-act="detail">详情</button>
+                </div></td>
+            </tr>`).join("") : '<tr><td colspan="10"><div class="empty">没有符合条件的信源</div></td></tr>';
+        } catch (e) {
+            if (request !== sourceRequest) return;
+            tbody.innerHTML = '<tr><td colspan="10"><div class="empty">列表加载失败</div></td></tr>';
+            showError("信源列表加载失败：" + e.message);
+        }
+    }
+
+    /* rows 不带 updated_at：先取详情拿 version 再 PATCH；乐观锁冲突自动重取重试一次 */
+    async function patchWithVersion(sid, patch) {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            const detail = await App.fetchJson(`/api/admin/aihot/sources/${sid}`);
+            const src = detail.source || {};
+            const version = src.updated_at || src.version;
+            if (!version) throw new Error("详情缺少 updated_at，无法提交");
+            try {
+                return await App.fetchJson(`/api/admin/aihot/sources/${sid}`, {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ patch, version }),
+                });
+            } catch (e) {
+                if (attempt === 1) throw e;
+                /* 可能是版本过期：重取详情再试一次 */
+            }
+        }
+    }
+
+    document.getElementById("src-tbody").addEventListener("change", async ev => {
+        const input = ev.target.closest("input[data-act=toggle]");
+        if (!input) return;
+        const sid = ev.target.closest("tr").dataset.id;
+        input.disabled = true;
+        try {
+            await patchWithVersion(sid, { enabled: input.checked });
+            App.toast(input.checked ? "已启用" : "已停用");
+            await loadSources();
+        } catch (e) {
+            input.checked = !input.checked;
+            input.disabled = false;
+            App.toast("切换失败：" + e.message);
+        }
+    });
+
+    document.getElementById("src-tbody").addEventListener("click", async ev => {
+        const btn = ev.target.closest("button"); if (!btn) return;
+        const sid = ev.target.closest("tr").dataset.id;
+        if (btn.dataset.act === "detail") await openDrawer(sid);
+        else if (btn.dataset.act === "preview") { await openDrawer(sid); runPreview(sid); }
+    });
+
+    /* ── 筛选与分页 ── */
+    document.getElementById("src-q").addEventListener("keydown", ev => {
+        if (ev.key === "Enter") { srcPage = 1; loadSources(); }
+    });
+    ["src-kind", "src-health", "src-enabled"].forEach(id => {
+        document.getElementById(id).addEventListener("change", () => { srcPage = 1; loadSources(); });
+    });
+    document.getElementById("src-prev").addEventListener("click", () => {
+        if (srcPage > 1) { srcPage -= 1; loadSources(); }
+    });
+    document.getElementById("src-next").addEventListener("click", () => {
+        srcPage += 1; loadSources();
+    });
+
+    /* ── 详情抽屉 ── */
+    function closeDrawer() {
+        document.getElementById("src-drawer").style.display = "none";
+        document.getElementById("src-drawer-mask").style.display = "none";
+        srcDetail = null;
+    }
+
+    async function openDrawer(sid) {
+        const drawer = document.getElementById("src-drawer");
+        drawer.style.display = "";
+        document.getElementById("src-drawer-mask").style.display = "";
+        drawer.innerHTML = '<div class="loading">载入详情…</div>';
+        try {
+            srcDetail = await App.fetchJson(`/api/admin/aihot/sources/${sid}`);
+            renderDrawer();
+        } catch (e) {
+            drawer.innerHTML = `<div class="empty">详情加载失败：${App.esc(e.message)}</div>`;
+        }
+    }
+
+    function jsonText(v) {
+        if (v === null || v === undefined || v === "") return "—";
+        if (typeof v === "string") return App.esc(v);
+        return `<span class="code-json">${App.esc(JSON.stringify(v))}</span>`;
+    }
+
+    function kvHtml(pairs) {
+        return `<dl class="kv">` + pairs.map(([k, v]) =>
+            `<dt>${App.esc(k)}</dt><dd>${v}</dd>`).join("") + `</dl>`;
+    }
+
+    function runRow(r) {
+        const st = r.status === "ok" || r.status === "success" ? '<span class="badge bear">成功</span>'
+            : r.status === "partial" ? '<span class="badge warn">部分成功</span>'
+            : r.status === "failed" || r.status === "error" ? '<span class="badge bull">失败</span>'
+            : `<span class="badge acc">${App.esc(r.status || "—")}</span>`;
+        const err = r.error ? `<span style="color:var(--warn)">${App.esc(String(r.error).slice(0, 100))}</span>` : "";
+        return `<div class="run-row">${st}<span>${fmtTime(r.started_at || r.run_at)}</span>
+            <span>发现 ${r.found ?? "—"}</span><span>新建 ${r.created ?? "—"}</span>${err}</div>`;
+    }
+
+    function itemRow(it) {
+        const t = fmtTime(it.publishedAt || it.published_at || it.collected_at);
+        const link = it.url ? ` · <a href="${App.esc(it.url)}" target="_blank" rel="noopener" style="color:var(--accent)">原文</a>` : "";
+        return `<div class="item-row">
+            <div class="it-title">${App.esc(it.title || "(无标题)")}</div>
+            <div class="it-meta">${t}${link}</div>
+            ${it.excerpt ? `<div class="it-meta">${App.esc(String(it.excerpt).slice(0, 140))}</div>` : ""}
+        </div>`;
+    }
+
+    function renderDrawer() {
+        const s = srcDetail.source || {};
+        const runs = srcDetail.runs || [];
+        const items = srcDetail.items || [];
+        const stats = srcDetail.stats;
+        const pairs = [
+            ["ID", App.esc(s.id || "—")],
+            ["名称", App.esc(s.name || "—")],
+            ["类型", App.esc(KIND_LABEL[s.kind] || s.kind || "—")],
+            ["层级 / 精选", jsonText(s.tier) + " / " + jsonText(s.selection_class)],
+            ["参与模式", jsonText(s.participation_mode)],
+            ["用途 uses", jsonText(s.uses)],
+            ["标签", jsonText(s.tags)],
+            ["启用", s.enabled ? "是" : "否"],
+            ["采集频率", s.interval_minutes != null ? s.interval_minutes + " 分钟" : "—"],
+            ["健康", healthHtml(s.health)],
+            ["失败次数", String(s.fail_count ?? 0)],
+            ["上次成功", fmtTime(s.last_ok_at)],
+            ["上次采集", fmtTime(s.last_fetch_at)],
+            ["下次计划", fmtTime(s.next_fetch_at)],
+            ["7天条目 / 30天精选", `${s.items_7d ?? "—"} / ${s.selected_30d ?? "—"}`],
+            ["config", jsonText(s.config)],
+            ["最后错误", s.last_error ? `<span style="color:var(--warn)">${App.esc(String(s.last_error).slice(0, 200))}</span>` : "—"],
+            ["版本 version", App.esc(s.updated_at || "—")],
+        ];
+        document.getElementById("src-drawer").innerHTML = `
+            <div class="drawer-head">
+                <div>
+                    <h3>${App.esc(s.name || s.id)}</h3>
+                    <div class="meta">${App.esc(s.id)} · ${App.esc(s.kind || "")}</div>
+                </div>
+                <button class="drawer-close" id="drawer-close" title="关闭">✕</button>
+            </div>
+            ${kvHtml(pairs)}
+            ${stats && Object.keys(stats).length ? `<div class="drawer-block"><h4>统计</h4><span class="code-json">${App.esc(JSON.stringify(stats))}</span></div>` : ""}
+            <div class="drawer-block">
+                <h4>最近采集 runs（${runs.length}）</h4>
+                ${runs.length ? runs.map(runRow).join("") : '<div class="meta">暂无记录</div>'}
+            </div>
+            <div class="drawer-block">
+                <h4>最近条目（${items.length}）</h4>
+                ${items.length ? items.map(itemRow).join("") : '<div class="meta">暂无条目</div>'}
+            </div>
+            <div id="drawer-preview-box" class="preview-box" style="display:none"></div>
+            <div class="drawer-actions">
+                <button class="btn-primary" id="drawer-preview">试抓</button>
+                <button class="mini-btn" id="drawer-fetch">手动采集</button>
+            </div>`;
+    }
+
+    async function runPreview(sid) {
+        const box = document.getElementById("drawer-preview-box");
+        if (!box) return;
+        box.style.display = "";
+        box.innerHTML = '<div class="loading">试抓中…</div>';
+        try {
+            const d = await App.fetchJson(`/api/admin/aihot/sources/${sid}/preview`, { method: "POST" });
+            const items = d.items || [];
+            box.innerHTML = `<div style="margin-bottom:6px">试抓完成：${d.count ?? items.length} 条，耗时 ${d.ms ?? "—"}ms</div>` +
+                (items.length ? items.map(itemRow).join("") : '<div class="meta">没有抓到条目</div>');
+        } catch (e) {
+            box.innerHTML = `<div style="color:var(--bull)">试抓失败：${App.esc(e.message)}</div>`;
+        }
+    }
+
+    async function runFetch(sid) {
+        try {
+            const d = await App.fetchJson(`/api/admin/aihot/sources/${sid}/fetch`, { method: "POST" });
+            App.toast("采集任务已提交" + (d.jobId ? `：${d.jobId}` : ""));
+        } catch (e) { App.toast("提交失败：" + e.message); }
+    }
+
+    document.getElementById("src-drawer").addEventListener("click", ev => {
+        const btn = ev.target.closest("button"); if (!btn) return;
+        const sid = srcDetail && (srcDetail.source || {}).id;
+        if (btn.id === "drawer-close") closeDrawer();
+        else if (btn.id === "drawer-preview" && sid) runPreview(sid);
+        else if (btn.id === "drawer-fetch" && sid) runFetch(sid);
+    });
+    document.getElementById("src-drawer-mask").addEventListener("click", closeDrawer);
+
+    /* ── 新建信源 ── */
+    document.getElementById("src-add-toggle").addEventListener("click", () => {
+        const p = document.getElementById("src-add-panel");
+        p.style.display = p.style.display === "none" ? "" : "none";
+        if (p.style.display !== "none") p.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    document.getElementById("sf-cancel").addEventListener("click", () => {
+        document.getElementById("src-add-panel").style.display = "none";
+    });
+
+    document.getElementById("sf-save").addEventListener("click", async () => {
+        const id = document.getElementById("sf-id").value.trim();
+        const name = document.getElementById("sf-name").value.trim();
+        const kind = document.getElementById("sf-kind").value;
+        if (!id || !name) { App.toast("ID 和名称必填"); return; }
+        if (!/^[a-z0-9][a-z0-9-]{2,79}$/.test(id)) { App.toast("ID 只能是小写字母/数字/连字符（3-80 位）"); return; }
+        const cfgText = document.getElementById("sf-config").value.trim();
+        let config = {};
+        if (cfgText) {
+            try { config = JSON.parse(cfgText); }
+            catch (e) { App.toast("config 不是合法 JSON：" + e.message); return; }
+            if (typeof config !== "object" || Array.isArray(config) || config === null) {
+                App.toast("config 必须是 JSON 对象"); return;
+            }
+        }
+        const body = { id, name, kind, config };
+        const intervalRaw = document.getElementById("sf-interval").value.trim();
+        const interval = Number(intervalRaw);
+        if (intervalRaw && interval >= 1) body.interval_minutes = interval;
+        const tags = document.getElementById("sf-tags").value.split(/[,，]/).map(x => x.trim()).filter(Boolean);
+        if (tags.length) body.tags = tags;
+        const tier = document.getElementById("sf-tier").value.trim();
+        if (tier) body.tier = tier;
+        const mode = document.getElementById("sf-mode").value.trim();
+        if (mode) body.participation_mode = mode;
+        try {
+            await App.fetchJson("/api/admin/aihot/sources", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body),
+            });
+            App.toast("信源已创建");
+            ["sf-id", "sf-name", "sf-tags", "sf-config", "sf-tier", "sf-mode", "sf-interval"].forEach(x => {
+                document.getElementById(x).value = "";
+            });
+            document.getElementById("src-add-panel").style.display = "none";
+            srcPage = 1; loadSources();
+        } catch (e) { App.toast("创建失败：" + e.message); }
+    });
+
+    /* ══════════ 用户管理 ══════════ */
+    let users = [], roles = [], userEditingId = null;
+
+    async function loadRolesForChecks() {
+        if (roles.length) return roles;
+        roles = await App.fetchJson("/api/admin/roles");
+        return roles;
+    }
+
+    async function loadUsers() {
+        try {
+            users = await App.fetchJson("/api/admin/users");
+            const tbody = document.getElementById("user-tbody");
+            tbody.innerHTML = users.length ? users.map(u => `<tr data-id="${u.id}">
+                <td><div class="nm">${App.esc(u.display_name || u.username)}</div><div class="meta">${App.esc(u.username)}</div></td>
+                <td class="meta">${(u.roles || []).map(r => App.esc(r.name || r.code)).join("、") || "—"}</td>
+                <td>${u.status === "disabled" ? '<span class="badge warn">禁用</span>' : '<span class="badge bear">正常</span>'}</td>
+                <td class="meta">${App.esc((u.last_login_at || "").slice(0, 16).replace("T", " ") || "从未登录")}</td>
+                <td><div class="row-actions">
+                    <button class="mini-btn" data-act="edit">编辑</button>
+                    <button class="mini-btn danger" data-act="delete">删除</button>
+                </div></td>
+            </tr>`).join("") : '<tr><td colspan="5"><div class="empty">暂无用户</div></td></tr>';
+        } catch (e) { showError("用户列表加载失败：" + e.message); }
+        try {
+            const rs = await loadRolesForChecks();
+            document.getElementById("uf-roles").innerHTML = rs.map(r =>
+                `<label><input type="checkbox" value="${r.id}"> ${App.esc(r.name || r.code)}</label>`).join("");
+        } catch (e) { /* 角色加载失败时提示 */ showError("角色列表加载失败：" + e.message); }
+    }
+
+    function resetUserForm() {
+        userEditingId = null;
+        document.getElementById("user-form-title").textContent = "新建用户";
+        document.getElementById("uf-save").textContent = "保存用户";
+        document.getElementById("uf-cancel").style.display = "none";
+        document.getElementById("uf-pwd-label").textContent = "初始密码 *";
+        ["uf-username", "uf-display", "uf-password"].forEach(id => document.getElementById(id).value = "");
+        document.getElementById("uf-username").disabled = false;
+        document.getElementById("uf-status").value = "active";
+        document.querySelectorAll("#uf-roles input").forEach(c => c.checked = false);
+    }
+
+    document.getElementById("user-tbody").addEventListener("click", async ev => {
+        const btn = ev.target.closest("button"); if (!btn) return;
+        const tr = ev.target.closest("tr");
+        const u = users.find(x => String(x.id) === String(tr.dataset.id));
+        if (!u) return;
+        if (btn.dataset.act === "edit") {
+            userEditingId = u.id;
+            document.getElementById("user-form-title").textContent = `编辑用户：${u.username}`;
+            document.getElementById("uf-save").textContent = "保存修改";
+            document.getElementById("uf-cancel").style.display = "";
+            document.getElementById("uf-pwd-label").textContent = "重置密码（留空不改）";
+            document.getElementById("uf-username").value = u.username;
+            document.getElementById("uf-username").disabled = true;
+            document.getElementById("uf-display").value = u.display_name || "";
+            document.getElementById("uf-status").value = u.status || "active";
+            const rids = (u.roles || []).map(r => r.id);
+            document.querySelectorAll("#uf-roles input").forEach(c => c.checked = rids.includes(Number(c.value)));
+            document.getElementById("uf-display").scrollIntoView({ behavior: "smooth", block: "center" });
+        } else if (btn.dataset.act === "delete") {
+            if (!confirm(`确定删除用户「${u.username}」？`)) return;
+            try {
+                await App.fetchJson(`/api/admin/users/${u.id}`, { method: "DELETE" });
+                App.toast("已删除"); loadUsers();
+            } catch (e) { App.toast("删除失败：" + e.message); }
+        }
+    });
+
+    document.getElementById("uf-cancel").addEventListener("click", resetUserForm);
+    document.getElementById("uf-save").addEventListener("click", async () => {
+        const pwd = document.getElementById("uf-password").value;
+        const body = {
+            username: document.getElementById("uf-username").value.trim(),
+            display_name: document.getElementById("uf-display").value.trim(),
+            status: document.getElementById("uf-status").value,
+            role_ids: [...document.querySelectorAll("#uf-roles input:checked")].map(c => Number(c.value)),
+        };
+        if (pwd) body.password = pwd;
+        if (!userEditingId && (!body.username || !pwd)) { App.toast("用户名和初始密码必填"); return; }
+        try {
+            await App.fetchJson(userEditingId ? `/api/admin/users/${userEditingId}` : "/api/admin/users", {
+                method: userEditingId ? "PUT" : "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(body),
+            });
+            App.toast(userEditingId ? "修改已保存" : "用户已创建");
+            resetUserForm(); loadUsers();
+        } catch (e) { App.toast("保存失败：" + e.message); }
+    });
+
+    /* ══════════ 角色权限 ══════════ */
+    let menus = [];
+
+    function menuTreeHtml(role) {
+        const owned = new Set(role.menu_ids || []);
+        const groups = {};
+        (menus || []).forEach(m => {
+            const g = m.parent_id ? (menus.find(x => x.id === m.parent_id) || {}).name : m.name;
+            if (!m.parent_id) return;
+            (groups[g] = groups[g] || []).push(m);
+        });
+        return `<div class="menu-tree">` + Object.keys(groups).map(g => {
+            const allOwned = groups[g].every(m => owned.has(m.id));
+            return `<div class="mg"><label class="mg-check"><input type="checkbox" class="mg-toggle" ${allOwned ? "checked" : ""}> <b>${App.esc(g)}</b><span class="mg-hint">（全选/全不选）</span></label></div><div class="mi">` + groups[g].map(m =>
+                `<label><input type="checkbox" data-role="${role.id}" value="${m.id}" ${owned.has(m.id) ? "checked" : ""}> ${App.esc(m.name)}</label>`
+            ).join("") + `</div>`;
+        }).join("") + `</div>`;
+    }
+
+    async function loadRoles() {
+        try {
+            if (!menus.length) menus = await App.fetchJson("/api/admin/menus");
+            const rs = await App.fetchJson("/api/admin/roles");
+            roles = rs;
+            document.getElementById("role-list").innerHTML = rs.map(r => `
+                <div class="role-block" data-id="${r.id}">
+                    <div class="role-head">
+                        <span class="rn">${App.esc(r.name || r.code)}</span>
+                        <span class="rc">${App.esc(r.code)}</span>
+                        <span class="spacer"></span>
+                        <button class="mini-btn" data-act="save">保存权限</button>
+                        ${r.code === "admin" ? "" : '<button class="mini-btn danger" data-act="delete">删除角色</button>'}
+                    </div>
+                    ${menuTreeHtml(r)}
+                </div>`).join("") || '<div class="empty">暂无角色</div>';
+        } catch (e) { showError("角色加载失败：" + e.message); }
+    }
+
+    document.getElementById("role-list").addEventListener("click", async ev => {
+        const btn = ev.target.closest("button"); if (!btn) return;
+        const block = ev.target.closest(".role-block");
+        const rid = block.dataset.id;
+        if (btn.dataset.act === "save") {
+            const menu_ids = [...block.querySelectorAll("input:checked")].map(c => Number(c.value));
+            try {
+                await App.fetchJson(`/api/admin/roles/${rid}`, {
+                    method: "PUT", headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ menu_ids }),
+                });
+                App.toast("权限已保存，相关用户下次刷新生效");
+            } catch (e) { App.toast("保存失败：" + e.message); }
+        } else if (btn.dataset.act === "delete") {
+            if (!confirm("确定删除该角色？已关联的用户将失去此角色。")) return;
+            try {
+                await App.fetchJson(`/api/admin/roles/${rid}`, { method: "DELETE" });
+                App.toast("已删除"); loadRoles();
+            } catch (e) { App.toast("删除失败：" + e.message); }
+        }
+    });
+
+    /* 大菜单勾选级联：父组勾选 → 全部子菜单勾选/取消；子菜单变化时同步父组状态 */
+    document.getElementById("role-list").addEventListener("change", ev => {
+        const t = ev.target;
+        if (t.classList.contains("mg-toggle")) {
+            const mi = t.closest(".mg")?.nextElementSibling;
+            if (mi) mi.querySelectorAll("input[type=checkbox]").forEach(c => { c.checked = t.checked; });
+        } else if (t.matches("input[type=checkbox][data-role]")) {
+            const mg = t.closest(".mi")?.previousElementSibling;
+            if (mg) {
+                const toggle = mg.querySelector(".mg-toggle");
+                const siblings = t.closest(".mi").querySelectorAll("input[type=checkbox]");
+                toggle.checked = [...siblings].every(c => c.checked);
+            }
+        }
+    });
+
+    document.getElementById("rf-save").addEventListener("click", async () => {
+        const code = document.getElementById("rf-code").value.trim();
+        const name = document.getElementById("rf-name").value.trim();
+        if (!code || !name) { App.toast("角色代码和名称必填"); return; }
+        try {
+            await App.fetchJson("/api/admin/roles", {
+                method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ code, name, menu_ids: [] }),
+            });
+            App.toast("角色已创建，勾选权限后保存");
+            document.getElementById("rf-code").value = "";
+            document.getElementById("rf-name").value = "";
+            loadRoles();
+        } catch (e) { App.toast("创建失败：" + e.message); }
+    });
+
+    document.getElementById("ops-refresh").addEventListener("click", Operations.load);
+    Operations.load();
+})();
+</script>
+</body>
+</html>

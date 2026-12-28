@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>投资信号工作台 · 券商研究</title>
+<link rel="stylesheet" href="/assets/theme.css?v=2130">
+<script src="/assets/layout.js?v=5b0dfe98038f"></script>
+<style>
+    /* ══════════ 投资信号工作台专属样式（token/通用控件见 theme.css） ══════════ */
+
+    /* ── 市场状态条：四个刻度，横排如卷首题跋 ── */
+    .strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .strip-item {
+        padding: var(--sp4) var(--sp4) var(--sp3);
+        border-left: 1px solid var(--border);
+        cursor: pointer; transition: background .15s;
+    }
+    .strip-item:first-child { border-left: 0; }
+    .strip-item:hover { background: var(--bg-soft); }
+    .strip-label { font-family: var(--serif); font-size: 12px; letter-spacing: .12em; color: var(--text-dim); }
+    .strip-value { font-family: var(--mono); font-size: 21px; font-weight: 600; margin-top: 3px; font-variant-numeric: tabular-nums; }
+    .strip-note { font-size: 11px; color: var(--text-faint); margin-top: 2px; }
+    .state-bull { color: var(--bull); }
+    .state-bear { color: var(--bear-2); }
+    .state-warn { color: var(--warn); }
+    .state-neutral { color: var(--text); }
+
+    /* ── 信号变动列表 ── */
+    .change-list { display: flex; flex-direction: column; }
+    .change-item {
+        display: flex; gap: var(--sp3); align-items: baseline;
+        padding: 8px var(--sp2); border-bottom: 1px dashed var(--border);
+        font-size: 12.5px;
+    }
+    .change-item:last-child { border-bottom: 0; }
+    .change-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; transform: translateY(-1px); }
+    .change-dot.bull { background: var(--bull); }
+    .change-dot.bear { background: var(--bear-2); }
+    .change-dot.warn { background: var(--warn); }
+    .change-dot.neutral { background: var(--neutral); }
+
+    /* ── 行业快照 ── */
+    .ind-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: var(--sp5); }
+    .ind-col-h { font-size: 11px; color: var(--text-faint); margin-bottom: 6px; }
+    .ind-row {
+        display: flex; align-items: baseline; gap: var(--sp2);
+        padding: 5px var(--sp2); border-radius: var(--radius-sm);
+        font-size: 12px; cursor: pointer; transition: background .15s;
+    }
+    .ind-row:hover { background: var(--bg-soft); }
+    .ind-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ind-row .tp { font-family: var(--mono); font-size: 11.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+    .stage-row { display: flex; align-items: center; gap: var(--sp2); padding: 4px var(--sp2); font-size: 12px; }
+    .stage-row .st { width: 56px; flex: none; color: var(--text-dim); }
+    .stage-track { flex: 1; height: 5px; background: var(--bg-soft); border-radius: 3px; overflow: hidden; }
+    .stage-fill { height: 100%; border-radius: 3px; background: var(--accent); }
+    .stage-row .ct { font-family: var(--mono); font-size: 11px; color: var(--text-faint); width: 22px; text-align: right; }
+    .stance-nums { display: flex; gap: var(--sp5); margin-top: var(--sp2); }
+    .stance-num .v { font-family: var(--mono); font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .stance-num .l { font-size: 10.5px; color: var(--text-faint); margin-top: 1px; }
+
+    @media (max-width: 960px) {
+        .strip { grid-template-columns: 1fr 1fr; }
+        .strip-item:nth-child(3) { border-left: 0; }
+        .strip-item:nth-child(n+3) { border-top: 1px solid var(--border); }
+        .ind-grid { grid-template-columns: 1fr; }
+    }
+</style>
+</head>
+<body>
+
+<main class="content">
+
+    <header class="page-head">
+        <div>
+            <h1>投资信号</h1>
+            <div class="page-sub">市场状态 · 信号变动 · 行业轮动</div>
+        </div>
+        <div class="head-meta">
+            <span id="clock-date"></span>
+            <b id="clock-time">--:--:--</b>
+        </div>
+    </header>
+
+    <div id="brief-error" class="error-box" style="display:none"></div>
+
+    <p class="page-sub" id="source-dates"></p>
+    <!-- 市场状态条 -->
+    <section class="section" style="border-top:0; padding-top:0;">
+        <div class="strip" id="market-strip">
+            <div class="strip-item" style="cursor:default"><div class="strip-label">载入中</div><div class="strip-value state-neutral">…</div></div>
+        </div>
+    </section>
+
+    <!-- 最近信号变动 -->
+    <section class="section">
+        <div class="section-head">
+            <h2>最近信号变动</h2>
+            <a class="sec-more" href="/signals.html">指标信号</a>
+        </div>
+        <div class="change-list" id="signal-changes"></div>
+    </section>
+
+    <!-- 行业轮动快照 -->
+    <section class="section">
+        <div class="section-head">
+            <h2>行业轮动快照</h2>
+            <a class="sec-more" href="/industry.html">行业轮动</a>
+        </div>
+        <div class="ind-grid">
+            <div>
+                <div class="ind-col-h">情绪最热</div>
+                <div id="ind-top"></div>
+            </div>
+            <div>
+                <div class="ind-col-h">情绪最冷</div>
+                <div id="ind-bottom"></div>
+            </div>
+            <div>
+                <div class="ind-col-h">阶段分布 · 参与建议</div>
+                <div id="ind-stages"></div>
+                <div class="stance-nums" id="ind-stance"></div>
+            </div>
+        </div>
+    </section>
+
+    <section class="section">
+        <div class="section-head"><h2>个人复盘</h2>
+            <button type="button" id="save-review" class="btn-primary" disabled>下载观察快照</button>
+        </div>
+        <textarea id="review" aria-label="投资观察记录" rows="4" maxlength="6000" autocomplete="off"
+            style="width:100%;padding:14px;font:inherit;border:1px solid var(--border-hi);border-radius:12px"
+            placeholder="本次判断依据是什么？哪些信号互相矛盾？下次准备验证什么？"></textarea>
+        <p class="footnote">笔记只随当前页面数据下载到本机，不上传或自动保存。离开页面前请先下载。</p>
+    </section>
+    <p class="footnote" style="margin-top:24px">
+        数据来自指标信号、行业轮动模块的日度更新；本页为规则化汇总，不含 AI 生成内容。
+    </p>
+
+</main>
+
+<script>
+(function () {
+    "use strict";
+    App.startClock("clock-time", "clock-date");
+
+    const STATE_CLASS = { bull: "state-bull", bear: "state-bear", warn: "state-warn", neutral: "state-neutral" };
+
+    function renderStrip(items) {
+        const el = document.getElementById("market-strip");
+        if (!items || !items.length) {
+            el.innerHTML = '<div class="strip-item" style="cursor:default"><div class="strip-label">暂无数据</div><div class="strip-note">指标任务尚未产出</div></div>';
+            return;
+        }
+        el.innerHTML = items.map(it => `
+            <div class="strip-item" onclick="location.href='/signals.html'">
+                <div class="strip-label">${App.esc(it.label)}</div>
+                <div class="strip-value ${STATE_CLASS[it.state] || "state-neutral"}">${App.esc(it.value ?? "—")}</div>
+                <div class="strip-note">${App.esc(it.note || "")}</div>
+            </div>`).join("");
+    }
+
+    function renderChanges(list, incomplete = true) {
+        const el = document.getElementById("signal-changes");
+        if (!list || !list.length) {
+            el.textContent = incomplete ? "数据不完整，暂无法判断变化" : "最近两期可比数据未发现状态变动";
+            return;
+        }
+        el.innerHTML = list.map(c => `
+            <div class="change-item">
+                <span class="change-dot ${App.esc(c.tone || "neutral")}"></span>
+                <span>${App.esc(c.text)}</span>
+            </div>`).join("");
+    }
+
+    function indRow(it) {
+        return `<div class="ind-row" onclick="location.href='/industry.html'">
+            <span class="nm">${App.esc(it.name)}</span>
+            <span class="tp">${it.temp == null ? "—" : Number(it.temp).toFixed(1)}</span>
+        </div>`;
+    }
+
+    function renderIndustry(ind) {
+        document.getElementById("ind-top").innerHTML =
+            (ind.top5 && ind.top5.length) ? ind.top5.map(indRow).join("") : '<div class="empty">暂无数据</div>';
+        document.getElementById("ind-bottom").innerHTML =
+            (ind.bottom5 && ind.bottom5.length) ? ind.bottom5.map(indRow).join("") : '<div class="empty">暂无数据</div>';
+
+        const stages = ind.stage_dist || [];
+        const max = Math.max(1, ...stages.map(s => s.count || 0));
+        document.getElementById("ind-stages").innerHTML = stages.length ? stages.map(s => `
+            <div class="stage-row">
+                <span class="st">${App.esc(s.stage)}</span>
+                <span class="stage-track"><span class="stage-fill" style="width:${Math.round((s.count || 0) / max * 100)}%"></span></span>
+                <span class="ct">${s.count || 0}</span>
+            </div>`).join("") : '<div class="empty">暂无数据</div>';
+
+        const st = ind.stance || {};
+        document.getElementById("ind-stance").innerHTML = `
+            <div class="stance-num"><div class="v state-bear" style="color:var(--bear-2)">${st.ok ?? "—"}</div><div class="l">可参与</div></div>
+            <div class="stance-num"><div class="v" style="color:var(--warn)">${st.caution ?? "—"}</div><div class="l">谨慎</div></div>
+            <div class="stance-num"><div class="v" style="color:var(--bull)">${st.avoid ?? "—"}</div><div class="l">回避</div></div>`;
+    }
+
+    async function load() {
+        try {
+            const d = await App.fetchJson("/api/invest/brief");
+            const observed = new Date().toISOString();
+            const save = document.getElementById("save-review");
+            save.disabled = false;
+            save.onclick = () => {
+                const review = {observed_at: observed, snapshot: d, note: document.getElementById("review").value};
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(new Blob([JSON.stringify(review, null, 2)], {type: "application/json"}));
+                link.download = "投资观察-" + d.date + ".json";
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            };
+            renderStrip(d.market_strip);
+            const dates = Object.entries(d.source_dates || {});
+            document.getElementById("source-dates").textContent = "数据截至 · " +
+                dates.map(([label, date]) => label + " " + (date || "暂无")).join(" ｜ ");
+            if (d.errors?.length) {
+                const box = document.getElementById("brief-error");
+                box.style.display = "";
+                box.textContent = d.errors.join("、") + "读取失败，请稍后重试";
+            }
+            const missing = d.incomplete_signals || [];
+            if (missing.length) {
+                document.getElementById("source-dates").textContent +=
+                    "。近两期数据不完整：" + missing.join("、");
+            }
+            renderChanges(d.signal_changes, d.errors?.includes("信号变动") || !dates.length || missing.length);
+            renderIndustry(d.industry || {});
+        } catch (e) {
+            const box = document.getElementById("brief-error");
+            box.style.display = "";
+            box.textContent = "汇总数据加载失败：" + e.message;
+            renderStrip([]); renderChanges([]); renderIndustry({});
+        }
+    }
+    App.ready.then(me => { if (me?.user.is_admin) load(); });
+})();
+</script>
+</body>
+</html>

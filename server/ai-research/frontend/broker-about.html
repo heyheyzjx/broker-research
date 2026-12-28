@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>简介 · 券商动态 · 券商研究</title>
+<link rel="stylesheet" href="/assets/theme.css?v=2130">
+<script src="/assets/layout.js?v=5b0dfe98038f"></script>
+<script src="/assets/signal-river.js"></script>
+<style>
+    .ab-eyebrow { font-size: 12px; letter-spacing: .18em; color: var(--accent); font-weight: 600; margin-bottom: 18px; }
+    .ab-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 320px); gap: clamp(18px, 4vw, 72px); align-items: end; padding: var(--sp2) 0 var(--sp3); }
+    .ab-hero h2 { font-size: 34px; line-height: 1.35; font-weight: 800; margin: 0 0 12px; letter-spacing: .01em; }
+    .ab-hero h2 em { color: var(--accent); font-style: normal; }
+    .ab-hero p { font-size: 14px; color: var(--text-dim); line-height: 1.7; max-width: 720px; }
+    .ab-hero p b { color: var(--text); font-family: var(--mono); }
+    .ab-actions { display: flex; gap: 12px; margin-top: 16px; }
+    .ab-btn { display: inline-flex; align-items: center; gap: 8px; border-radius: 99px; padding: 10px 20px; font-size: 13px; text-decoration: none; border: 1px solid var(--border); color: var(--text-dim); }
+    .ab-btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .ab-btn:hover { box-shadow: 0 4px 14px rgba(0,0,0,.08); }
+
+    .ab-flow { margin-top: var(--sp3); position: relative; }
+    .river-wrap { position: relative; width: 100%; height: 400px; }
+    .ab-flow-note { font-size: 12px; color: var(--text-faint); margin-top: 2px; }
+    .ab-guide { display: grid; gap: 12px; padding: 2px 0 4px 16px; border-left: 2px solid var(--accent-mid); }
+    .ab-guide div { min-width: 0; font-size: 12px; line-height: 1.5; color: var(--text-dim); }
+    .ab-guide strong { display: block; color: var(--text); font-size: 12px; margin-bottom: 2px; }
+    .ab-guide a { color: var(--accent); text-decoration: none; }
+    .ab-guide a:hover { text-decoration: underline; }
+    .ab-guide a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    @media (max-width: 980px) { .ab-hero { grid-template-columns: 1fr; } .ab-guide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 12px 0; border-left: 0; border-top: 1px solid var(--border); } }
+    @media (max-width: 760px) { .river-wrap { height: 310px; } .ab-guide { grid-template-columns: 1fr; } }
+    .ab-latest { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); max-width: 220px; background: var(--panel,#fff); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; box-shadow: 0 6px 20px rgba(0,0,0,.06); }
+    .ab-latest-label { font-size: 12px; color: var(--accent); font-weight: 600; margin-bottom: 8px; }
+    .ab-latest-title { font-size: 14px; font-weight: 700; line-height: 1.5; }
+    .ab-latest-src { font-size: 12px; color: var(--text-faint); margin-top: 6px; }
+
+    .ab-steps { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 0; border-top: 1px solid var(--border); margin-top: var(--sp4); }
+    .ab-step { padding: 18px 22px; border-right: 1px solid var(--border); }
+    .ab-step:last-child { border-right: 0; }
+    .ab-step h4 { margin: 0 0 8px; font-size: 14px; }
+    .ab-step h4 .no { font-family: var(--mono); color: var(--accent); margin-right: 8px; }
+    .ab-step b { font-family: var(--mono); font-size: 26px; display: block; margin-bottom: 4px; }
+    .ab-step span { font-size: 12px; color: var(--text-faint); }
+    .ab-step p { font-size: 12px; color: var(--text-dim); line-height: 1.7; margin-top: 8px; }
+    @media (max-width: 1100px) { .ab-steps { grid-template-columns: repeat(2, minmax(0,1fr)); } .ab-step:nth-child(2n) { border-right: 0; } }
+    @media (max-width: 700px) { .ab-steps { grid-template-columns: 1fr; } .ab-step { border-right: 0; border-bottom: 1px solid var(--border); } .ab-latest { right: 0; max-width: 150px; padding: 10px; } }
+</style>
+</head>
+<body>
+
+<main class="content">
+
+    <header class="page-head">
+        <div>
+            <h1>简介</h1>
+        </div>
+        <div class="head-meta">
+            <span id="clock-date"></span>
+            <b id="clock-time">--:--:--</b>
+        </div>
+    </header>
+
+    <section class="ab-hero">
+        <div class="ab-hero-main">
+            <div class="ab-eyebrow">— 关于券商动态</div>
+            <h2>券商圈每天都有新动静，<br><em>把值得看的留下来。</em></h2>
+            <p>券商动态替你盯着 <b id="ab-sources-num">—</b> 个信源：券商公众号、交易 APP、交易所与监管、国内财经媒体。
+                内容按业务主归属和子类整理；APP 全量版本独立建账，功能矩阵的每项证据都可追溯。</p>
+            <div class="ab-actions">
+                <a class="ab-btn primary" href="/broker-margin.html">看两融动态 →</a>
+                <a class="ab-btn" href="/broker-feed.html">读最新动态</a>
+                <a class="ab-btn" href="/broker-research.html">找同业做法 →</a>
+            </div>
+        </div>
+        <nav class="ab-guide" aria-label="券商动态使用路径">
+            <div><strong>跟踪两融变化</strong>从<a href="/broker-margin.html">融资融券</a>查看规则、标的、额度利率与产品功能。</div>
+            <div><strong>关注财富打法</strong>从<a href="/broker-wealth.html">财富管理</a>对照产品货架、投顾配置与客群经营。</div>
+            <div><strong>查看 APP 功能</strong>在<a href="/broker-terminal.html">交易终端</a>使用功能矩阵、对比和两个演进视图。</div>
+        </nav>
+    </section>
+
+    <section class="ab-flow">
+        <div id="river" class="river-wrap"></div>
+        <div id="ab-latest-wrap"></div>
+        <div class="ab-flow-note">示意图：信源汇入归组与筛选；悬停细丝查看来源。图形不代表实时采集量或实际入选比例。</div>
+    </section>
+
+    <section class="ab-steps">
+        <div class="ab-step">
+            <h4><span class="no">01</span>采集</h4>
+            <b id="ab-s1">—</b><span>个信源</span>
+            <p>券商公众号、交易 APP、交易所与监管、国内财经媒体；来源数量以当前统计为准。</p>
+        </div>
+        <div class="ab-step">
+            <h4><span class="no">02</span>收录</h4>
+            <b id="ab-s2">—</b><span>条内容</span>
+            <p>从来源保存可用条目；存档与 APP 版本各有不同的数据口径。</p>
+        </div>
+        <div class="ab-step">
+            <h4><span class="no">03</span>精选</h4>
+            <b id="ab-s3">—</b><span>条精选</span>
+            <p>经过相关性、评分和归组；APP 更新不因来源而自动精选。</p>
+        </div>
+        <div class="ab-step">
+            <h4><span class="no">04</span>成线</h4>
+            <b>事件线</b><span>归组 + 聚类 + 功能抽取</span>
+            <p>同一事件跨源聚合，APP 功能演进拆成功能点。</p>
+        </div>
+    </section>
+
+</main>
+
+<script>
+(function () {
+    "use strict";
+    App.startClock("clock-time", "clock-date");
+
+    let latestItems = [], latestIdx = 0, latestSwitchAt = 0;
+
+    // 最新精选卡片（图右侧）
+    function latestCard(it) {
+        if (!it) return "";
+        return `<div class="ab-latest">
+            <div class="ab-latest-label">最新精选</div>
+            <div class="ab-latest-title">${App.esc(it.title || "")}</div>
+            <div class="ab-latest-src">${App.esc((it.source || {}).name || "")}</div>
+        </div>`;
+    }
+    function showLatest() {
+        document.getElementById("ab-latest-wrap").innerHTML = latestCard(latestItems[latestIdx] || null);
+    }
+
+    Promise.all([
+        App.fetchJson("/api/broker/about-flow").catch(() => ({ sources: [] })),
+        App.fetchJson("/api/broker/timeline?limit=5").catch(() => null),
+    ]).then(([flow, tl]) => {
+        latestItems = (tl && tl.cards || []).map(c => c.item).filter(Boolean);
+        showLatest();
+        const sources = (flow.sources || []).filter(s => s.name);
+        // AIHOT SignalRiver：信源细丝 → 归并成束 → 精选闸门 → 报纸
+        SignalRiver.init(document.getElementById("river"), {
+            sources,
+            onArrive() {
+                // 精选卡片 3 秒才允许切换一次（脉冲到达频繁时节流）
+                const now = Date.now();
+                if (now - (latestSwitchAt || 0) < 3000) return;
+                latestSwitchAt = now;
+                if (latestItems.length > 1) latestIdx = (latestIdx + 1) % latestItems.length;
+                showLatest();
+            },
+        });
+    }).catch(() => {
+        document.getElementById("river").innerHTML = '<div class="loading">信源流加载失败</div>';
+    });
+
+    App.fetchJson("/api/broker/about").then(d => {
+        document.getElementById("ab-sources-num").textContent = d.sources ?? "—";
+        document.getElementById("ab-s1").textContent = d.sources ?? "—";
+        document.getElementById("ab-s2").textContent = d.items ?? "—";
+        document.getElementById("ab-s3").textContent = d.selected ?? "—";
+    }).catch(() => {});
+
+})();
+</script>
+</body>
+</html>

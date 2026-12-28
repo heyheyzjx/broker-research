@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>融资融券 · 券商动态 · 券商研究</title>
+<link rel="stylesheet" href="/assets/theme.css?v=2130">
+<link rel="stylesheet" href="/assets/broker-list.css?v=aa31d0cced5b">
+<script src="/assets/layout.js?v=5b0dfe98038f"></script>
+<script src="/assets/broker-list.js?v=705c546e92db"></script>
+</head>
+<body>
+<main class="content">
+    <header class="page-head">
+        <div>
+            <h1>融资融券</h1>
+            <div class="page-sub">跟踪额度利率、规则标的、产品功能与同业实践</div>
+        </div>
+        <div class="head-meta"><span id="clock-date"></span><b id="clock-time">--:--:--</b></div>
+    </header>
+    <div id="broker-list"></div>
+</main>
+<script>
+App.startClock("clock-time", "clock-date");
+BrokerList.mount(document.getElementById("broker-list"), {
+    businessLine: "margin",
+    allowSelected: true,
+    subTopics: [
+        ["quota_rate", "额度与利率"],
+        ["rules_targets", "规则与标的"],
+        ["product_feature", "产品与功能"],
+        ["peer_data", "同业数据"],
+        ["education_marketing", "投教营销"],
+        ["other", "其他"],
+    ],
+});
+</script>
+</body>
+</html>

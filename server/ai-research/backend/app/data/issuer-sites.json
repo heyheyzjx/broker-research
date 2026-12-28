@@ -1,0 +1,25 @@
+{
+  "format": "publisher-origin-v1",
+  "observed": "2026-01-01",
+  "sites": {
+    "app-demo-a": {
+      "track": "810000001",
+      "publisher": "901000001",
+      "artist": "示例发行方1",
+      "seller": "示例发行方1",
+      "bundle": "invalid.example.base1",
+      "title": "云舟演示版",
+      "issuer_site": null
+    },
+    "app-demo-b": {
+      "track": "810000002",
+      "publisher": "901000002",
+      "artist": "示例发行方2",
+      "seller": "示例发行方2",
+      "bundle": "invalid.example.base2",
+      "title": "星港演示版",
+      "issuer_site": null
+    }
+  },
+  "accounts": []
+}

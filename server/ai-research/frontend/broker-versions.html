@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>版本记录 · 券商动态 · 券商研究</title>
+<link rel="stylesheet" href="/assets/theme.css?v=2130">
+<script src="/assets/layout.js?v=5b0dfe98038f"></script>
+<style>
+    .ver-intro { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: var(--sp4); margin: var(--sp2) 0 var(--sp5); }
+    .ver-latest, .ver-scheme { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 22px; box-shadow: var(--shadow-card); }
+    .ver-eyebrow { color: var(--accent); font-size: 11px; font-weight: 600; letter-spacing: .12em; }
+    .ver-latest h2 { margin-top: 8px; font-size: 24px; line-height: 1.35; }
+    .ver-latest h2 span { font-family: var(--mono); color: var(--accent); margin-right: 10px; }
+    .ver-latest p { color: var(--text-dim); line-height: 1.75; margin-top: 8px; max-width: 720px; }
+    .ver-latest-meta { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 12px; color: var(--text-faint); }
+    .ver-status { display: inline-flex; align-items: center; border-radius: 99px; padding: 2px 9px; font-size: 11px; font-weight: 600; color: var(--bear-2); background: rgba(47,125,92,.09); }
+    .ver-status.pending { color: var(--warn); background: rgba(217,119,6,.10); }
+    .ver-scheme h3 { font-size: 13px; margin-bottom: 10px; }
+    .ver-rule { display: grid; grid-template-columns: 74px 1fr; gap: 10px; padding: 6px 0; font-size: 12px; line-height: 1.6; }
+    .ver-rule b { font-family: var(--mono); color: var(--text-dim); }
+    .ver-rule span { color: var(--text-faint); }
+    .ver-scheme-note { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 10px; color: var(--text-faint); font-size: 11px; line-height: 1.7; }
+
+    .ver-list-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 2px 10px; border-bottom: 1px solid var(--border); }
+    .ver-list-head h2 { font-size: 15px; }
+    .ver-list-head span { color: var(--text-faint); font-size: 11px; }
+    .ver-card { position: relative; padding: 24px 0 26px 26px; border-bottom: 1px solid var(--border); }
+    .ver-card::before { content: ""; position: absolute; left: 3px; top: 33px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+    .ver-card::after { content: ""; position: absolute; left: 6px; top: 47px; bottom: -1px; width: 1px; background: var(--accent-mid); }
+    .ver-card:last-child::after { display: none; }
+    .ver-card-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .ver-number { font-family: var(--mono); font-size: 21px; font-weight: 700; letter-spacing: -.03em; }
+    .ver-date { color: var(--text-faint); font-family: var(--mono); font-size: 11px; }
+    .ver-card-title { margin-top: 7px; font-size: 16px; font-weight: 650; }
+    .ver-card-summary { margin-top: 4px; color: var(--text-dim); font-size: 12.5px; line-height: 1.7; }
+    .ver-changes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; gap: var(--sp4); margin-top: 18px; }
+    @media(min-width: 1300px) {
+        .ver-changes:has(> :nth-child(2):last-child):has(> :first-child li:nth-child(5)) { grid-template-columns: 2fr 1fr; }
+        .ver-change ul:has(li:nth-child(5)) { columns: 310px 2; column-gap: 28px; }
+        .ver-change li { break-inside: avoid; }
+    }
+    .ver-change { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+    .ver-change h4 { display: flex; align-items: center; gap: 7px; font-size: 12px; margin-bottom: 8px; }
+    .ver-change h4::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+    .ver-change.optimize h4::before { background: var(--gold); }
+    .ver-change.fix h4::before { background: var(--text-faint); }
+    .ver-change li { margin: 6px 0 0 14px; padding-left: 2px; color: var(--text-dim); font-size: 12px; line-height: 1.75; }
+    .ver-change li::marker { color: var(--text-faint); }
+    .ver-error { margin-top: var(--sp4); }
+    @media (max-width: 1000px) { .ver-intro { grid-template-columns: 1fr; } .ver-changes { grid-template-columns: 1fr; } }
+    @media (max-width: 600px) { .ver-latest, .ver-scheme { padding: 16px; } .ver-latest h2 { font-size: 20px; } .ver-card { padding-left: 20px; } }
+</style>
+</head>
+<body>
+
+<main class="content">
+    <header class="page-head">
+        <div>
+            <h1>版本记录</h1>
+            <div class="page-sub">每次更新留痕，快速了解新增能力、体验优化与问题修复</div>
+        </div>
+        <div class="head-meta">
+            <span id="clock-date"></span>
+            <b id="clock-time">--:--:--</b>
+        </div>
+    </header>
+
+    <section class="ver-intro" aria-label="当前版本与编号规则">
+        <div class="ver-latest" id="ver-latest">
+            <div class="ver-eyebrow">CURRENT RELEASE</div>
+            <h2>正在读取版本…</h2>
+        </div>
+        <div class="ver-scheme">
+            <h3>版本号规则 · MAJOR.MINOR.PATCH</h3>
+            <div class="ver-rule"><b>主版本</b><span>重大架构调整或不兼容变更</span></div>
+            <div class="ver-rule"><b>次版本</b><span>新增页面、功能或独立业务能力</span></div>
+            <div class="ver-rule"><b>修订号</b><span>问题修复、文案与体验优化</span></div>
+            <div class="ver-scheme-note">每次生产发布对应一个版本。变更先归入「待发布」，实际上线后再确认日期并标记「已上线」；Git 标签使用同名 <span class="num">vX.Y.Z</span>。</div>
+        </div>
+    </section>
+
+    <section aria-label="历史版本">
+        <div class="ver-list-head"><h2>更新历史</h2><span id="ver-count"></span></div>
+        <div id="ver-error" class="error-box ver-error" style="display:none"></div>
+        <div id="ver-list"><div class="loading">载入中…</div></div>
+    </section>
+</main>
+
+<script>
+(function () {
+    "use strict";
+    App.startClock("clock-time", "clock-date");
+
+    function statusHtml(status) {
+        return `<span class="ver-status ${status === "待发布" ? "pending" : ""}">${App.esc(status)}</span>`;
+    }
+
+    function changeClass(type) {
+        return type === "优化" ? "optimize" : type === "修复" ? "fix" : "feature";
+    }
+
+    function changeHtml(group) {
+        return `<div class="ver-change ${changeClass(group.type)}">
+            <h4>${App.esc(group.type)}</h4>
+            <ul>${(group.items || []).map(item => `<li>${App.esc(item)}</li>`).join("")}</ul>
+        </div>`;
+    }
+
+    function releaseHtml(release) {
+        return `<article class="ver-card">
+            <div class="ver-card-head">
+                <span class="ver-number">${App.esc(release.version)}</span>
+                ${statusHtml(release.status)}
+                <time class="ver-date">${App.esc(release.date)}</time>
+            </div>
+            <div class="ver-card-title">${App.esc(release.title)}</div>
+            <p class="ver-card-summary">${App.esc(release.summary)}</p>
+            <div class="ver-changes">${(release.changes || []).map(changeHtml).join("")}</div>
+        </article>`;
+    }
+
+    function render(releases) {
+        if (!releases.length) {
+            document.getElementById("ver-latest").innerHTML = '<div class="empty">暂无版本记录</div>';
+            document.getElementById("ver-list").innerHTML = "";
+            return;
+        }
+        const latest = releases.find(r => r.status === "已上线") || releases[0];
+        document.getElementById("ver-latest").innerHTML = `
+            <div class="ver-eyebrow">CURRENT RELEASE</div>
+            <h2><span>${App.esc(latest.version)}</span>${App.esc(latest.title)}</h2>
+            <p>${App.esc(latest.summary)}</p>
+            <div class="ver-latest-meta">${statusHtml(latest.status)}<time>${App.esc(latest.date)}</time></div>`;
+        document.getElementById("ver-count").textContent = `共 ${releases.length} 个版本`;
+        document.getElementById("ver-list").innerHTML = releases.map(releaseHtml).join("");
+    }
+
+    App.fetchJson("/assets/releases.json").then(render).catch(e => {
+        document.getElementById("ver-latest").innerHTML = '<div class="ver-eyebrow">CURRENT RELEASE</div><h2>版本记录暂不可用</h2>';
+        document.getElementById("ver-list").innerHTML = "";
+        const err = document.getElementById("ver-error");
+        err.style.display = "block";
+        err.textContent = "版本记录加载失败：" + e.message;
+    });
+})();
+</script>
+</body>
+</html>
