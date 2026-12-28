@@ -35,7 +35,13 @@ def check(browser, width):
     data = SAMPLE.copy()
     retries, reviews, searches, coverage, local = [], [], [], [], []
     series = []
-    page.on("dialog", lambda dialog: dialog.accept())
+    prompts = []
+
+    def accept(dialog):
+        prompts.append(dialog.message)
+        dialog.accept()
+
+    page.on("dialog", accept)
 
     def fixture(route):
         url = urlsplit(route.request.url)
@@ -130,8 +136,18 @@ def check(browser, width):
     panel = page.locator("#ops-model")
     assert "连接异常 1" in panel.inner_text()
     assert "7 / 40" in panel.inner_text()
+    data["model"] = dict(data["model"], used=40)
+    page.click("#ops-refresh")
+    panel.get_by_text("今日额度已用完").wait_for()
+    assert panel.get_by_role("button").is_disabled()
+    data["model"] = dict(data["model"], limit=None, used=103)
+    page.click("#ops-refresh")
+    panel.get_by_text("不设每日上限", exact=False).wait_for()
+    assert "103 次" in panel.inner_text() and "null" not in panel.inner_text()
+    assert panel.get_by_role("button").is_enabled()
     panel.get_by_role("button").click()
     panel.get_by_text("已登记", exact=False).wait_for()
+    assert "最多重试 1 个失败版本" in prompts[-1]
     assert retries == [("POST", "confirm")]
     assert panel.get_by_role("button").is_disabled()
     data["model"] = dict(data["model"], gateway="offline")

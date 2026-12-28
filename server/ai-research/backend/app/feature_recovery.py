@@ -1,5 +1,6 @@
 """APP 文字抽取的网关探测、限额和补处理。仅 worker 执行探测。"""
 from datetime import datetime, timedelta, timezone
+import os
 
 import httpx
 from redis.exceptions import LockNotOwnedError
@@ -14,9 +15,20 @@ STATE = PREFIX + "gateway"
 LOCK = PREFIX + "lock"
 PAUSE = PREFIX + "pause"
 MANUAL = PREFIX + "manual"
-DAILY = 40
 SIZE = 4
 CHINA = timezone(timedelta(hours=8))
+
+
+def daily_limit(value):
+    """Only an explicit zero disables the daily cap. Keep accounting either way."""
+    if value == "0":
+        return None
+    if value and value.isascii() and value.isdecimal() and len(value) <= 9:
+        return int(value) or 40
+    return 40
+
+
+DAILY = daily_limit(os.getenv("APP_FEATURE_DAILY_LIMIT"))
 
 
 def now():
@@ -64,7 +76,8 @@ def snapshot():
 
 def request_retry():
     view = snapshot()
-    if view["gateway"] != "online" or view["pause"] or view["busy"] or view["used"] >= DAILY:
+    if view["gateway"] != "online" or view["pause"] or view["busy"] or (
+            DAILY is not None and view["used"] >= DAILY):
         return False
     return bool(redis_client.set(MANUAL, "1", ex=900, nx=True))
 
@@ -98,7 +111,7 @@ class Batch:
             return False
         # 在发起请求前记账。Worker 意外退出也不会立即重放同一条。
         key = daily_key()
-        if int(redis_client.get(key) or 0) >= DAILY:
+        if DAILY is not None and int(redis_client.get(key) or 0) >= DAILY:
             self.exhausted = True
             return False
         with redis_client.pipeline() as pipe:
@@ -107,7 +120,7 @@ class Batch:
                 pipe.set(PREFIX + "retry_cursor", row.id, ex=7 * 86400)
             count = pipe.execute()[0]
         self.attempts += 1
-        return count <= DAILY
+        return DAILY is None or count <= DAILY
 
     def record(self, row):
         if row.features_status == "failed":
@@ -134,7 +147,7 @@ def recover():
             return {"skipped": True, "reason": gateway}
         if redis_client.exists(PAUSE):
             return {"skipped": True, "reason": "backoff"}
-        if int(redis_client.get(daily_key()) or 0) >= DAILY:
+        if DAILY is not None and int(redis_client.get(daily_key()) or 0) >= DAILY:
             return {"skipped": True, "reason": "daily_limit"}
         batch = Batch(bool(redis_client.getdel(MANUAL)))
         with SessionLocal() as db:

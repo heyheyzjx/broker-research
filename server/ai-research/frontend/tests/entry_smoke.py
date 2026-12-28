@@ -3,7 +3,7 @@ from collections import Counter
 from hashlib import sha256
 from pathlib import Path
 from shutil import which
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 from playwright.sync_api import sync_playwright, expect
 
 root = Path(__file__).resolve().parents[1]
@@ -32,6 +32,17 @@ def serve(route):
     if path == "/api/auth/login":
         assert route.request.method == "POST"
         return route.fulfill(json=identity)
+    if path == "/api/broker/apps/catalog":
+        return route.fulfill(json={
+            "apps": [{"app_key": key, "app_name": key} for key in ("demo-1", "demo-2")],
+            "domains": [{"key": "margin", "label": "两融"}],
+            "features": [{"feature_key": "margin_contract", "domain": "margin", "label": "合约"}],
+        })
+    if path == "/api/broker/apps/follows":
+        return route.fulfill(json=[])
+    if path == "/api/broker/practices":
+        return route.fulfill(json={"records": [], "scenes": [], "brokers": [],
+                                   "sources": {"news": "ok", "app": "ok"}})
     if path == brief:
         return route.fulfill(json={"date":"2026-12-01","source_dates":{},"industry":{}})
     if path.startswith("/api/"):
@@ -139,6 +150,55 @@ with sync_playwright() as pw:
         page.wait_for_url("**/login.html?from=%2Fbroker-versions.html")
         page.wait_for_load_state("networkidle")
         assert calls[me] == 8 and not failures[me]
+        # 首次从完整链接进入。登录请求不携带筛选词，刷新后仍能恢复原有的两款应用和功能。
+        identity = {**reader, "menus": [*reader["menus"], {"path": "/broker-terminal.html"}]}
+        failures = {me: [401, 401], "/api/broker/apps/catalog": [401]}
+        compare = "/broker-terminal.html?tab=compare&appKeys=demo-2%2Cdemo-1&featureKey=margin_contract&margin=1"
+        page.goto(origin + compare + "&unexpected=discard")
+        page.wait_for_url("**/login.html*")
+        page.wait_for_load_state("networkidle")
+        assert urlsplit(page.url).query == "from=%2Fbroker-terminal.html" and "discard" not in page.url
+        failures = {me: [401]}
+        page.reload()
+        page.wait_for_load_state("networkidle")
+        page.fill("#username", "test")
+        page.fill("#password", "local-demo-only")
+        page.click("#login-btn")
+        page.wait_for_url("**/broker-terminal.html*")
+        page.wait_for_selector("#compare-margin-only:checked", state="attached")
+        assert page.input_value("#compare-feature") == "margin_contract"
+        assert parse_qs(urlsplit(page.url).query) == parse_qs(urlsplit(compare).query)
+        assert page.is_visible("#panel-compare")
+
+        # 页面载入后才过期，恢复当前地址而非接口参数。登录页检测到有效会话后也能返回。
+        identity = reader
+        filters = {"workspace": "practices", "scene": "order", "days": "90", "source": "news",
+                   "q": "两融 A+B & 费率#1", "brokers": "示例甲,示例乙"}
+        query = urlencode(filters)
+        page.goto(origin + "/broker-research.html")
+        page.wait_for_selector(".jump-trigger")
+        page.evaluate("q => history.replaceState(null, '', '?' + q)", query)
+        failures = {"/api/broker/apps": [401], me: [401]}
+        page.evaluate("App.fetchJson('/api/broker/apps?private=discard').catch(() => {})")
+        page.wait_for_url("**/login.html*")
+        page.wait_for_load_state("networkidle")
+        assert urlsplit(page.url).query == "from=%2Fbroker-research.html" and "discard" not in page.url
+        page.reload()
+        page.wait_for_url("**/broker-research.html*")
+        expect(page.get_by_label("检索所有业务场景")).to_have_value(filters["q"])
+        assert page.get_by_label("时间范围").input_value() == "90"
+        assert page.is_visible("#practice-room")
+        assert parse_qs(urlsplit(page.url).query) == parse_qs(query)
+        # 兼容完整的旧式 from，但只能回到当前账号获准的本站页面。
+        def login_link(path):
+            return origin + "/login.html?" + urlencode({"from": path})
+
+        page.goto(login_link("/broker-research.html?workspace=practices&days=30&token=discard"))
+        page.wait_for_url("**/broker-research.html?workspace=practices&days=30")
+        for denied in (compare, "/admin.html", "/login.html", "//example.invalid", "/\\example.invalid",
+                       "https://example.invalid/broker-feed.html", "/admin.html/../broker-feed.html?view=selected"):
+            page.goto(login_link(denied))
+            page.wait_for_url(origin + "/broker-feed.html")
         assert not errors, errors
         print("入口、菜单、故障恢复与权限边界通过",width)
         page.close()
