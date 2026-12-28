@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/assets/theme.css?v=2130">
 <link rel="stylesheet" href="/assets/broker-terminal.css?v=b8831d0ba5ac">
 <script src="/assets/layout.js?v=e26ffea59fa0"></script>
-<script src="/assets/broker-terminal.js?v=ba1083f51406"></script>
+<script src="/assets/broker-terminal.js?v=41b8d6d5f9e2"></script>
 <script defer src="/assets/app-archive.js?v=36a381b3abe1"></script>
 </head>
 <body>
@@ -135,6 +135,7 @@
                     <option value="covered-asc">已覆盖从少到多</option>
                 </select>
                 <label class="terminal-check"><input id="matrix-margin-only" type="checkbox"> 只看两融</label>
+                <label class="terminal-check" title="按小米新版特性核对，应用宝用于核实产品与版本"><input id="matrix-android" type="checkbox"> 安卓两融</label>
                 <label class="terminal-check"><input id="matrix-material" type="checkbox"> 本组有资料</label>
                 <button class="terminal-button" type="button" id="matrix-export" disabled>导出矩阵</button>
             </div>
@@ -194,6 +195,7 @@
                 </select>
                 <select id="compare-feature" class="bt-sel" aria-label="仅比较指定功能"><option value="">全部对比项</option></select>
                 <label class="terminal-check"><input id="compare-margin-only" type="checkbox"> 只看两融</label>
+                <label class="terminal-check" title="按小米新版特性核对，应用宝用于核实产品与版本"><input id="compare-android" type="checkbox"> 安卓两融</label>
                 <span id="compare-summary" class="terminal-note"></span>
             </div>
         </div>

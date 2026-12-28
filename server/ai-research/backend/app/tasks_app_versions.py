@@ -27,13 +27,22 @@ def sync_app_versions():
             result["updated"] += page["updated"]
             result["pages"] += 1
         db.commit()
-        return {"status": "ok", **result}
     except Exception as exc:
         db.rollback()
         logger.exception("APP 全量版本同步失败")
         return {"status": "failed", "pages_rolled_back": result["pages"]}
     finally:
         db.close()
+
+    # 现有任务每 15 分钟运行一次。安卓核对独立提交，外部商店故障不回滚已同步的版本。
+    if os.getenv("APP_ANDROID_RELEASES") == "1":
+        try:
+            from app.android_sync import tick
+            result["android"] = tick()
+        except Exception as exc:
+            result["android"] = {"status": "error"}
+            logger.warning("安卓版本核对未完成 %s", type(exc).__name__)
+    return {"status": "ok", **result}
 
 
 @celery_app.task(name="app.tasks_app_versions.sync_icons", soft_time_limit=45, time_limit=55)

@@ -71,7 +71,7 @@ class DistributionTests(unittest.TestCase):
         issuers = read_json(DATA / "issuer-sites.json")
         self.assertFalse(issuers["accounts"])
         self.assertTrue(all(x["issuer_site"] is None for x in issuers["sites"].values()))
-        self.assertEqual(len(read_json(DATA / "app_feature_catalog.json")["features"]), 48)
+        self.assertEqual(len(read_json(DATA / "app_feature_catalog.json")["features"]), 49)
         rows = read_json(DATA / "app_catalog.json")
         self.assertEqual({a["source_id"] for a in rows}, {"app-demo-a", "app-demo-b"})
         for item in rows:

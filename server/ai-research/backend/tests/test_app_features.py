@@ -315,7 +315,10 @@ class AppFeatureTests(unittest.TestCase):
         from app.models import InfoItem
         from app.app_features import feature_catalog_map
         from app.credit_language import STORE_RULES, REFERENCE_PATTERNS
-        self.assertEqual(set(STORE_RULES), set(feature_catalog_map()))
+        catalog = feature_catalog_map()
+        android_only = {k for k, v in catalog.items() if v.get("android_only")}
+        self.assertEqual(android_only, {"margin_vote"})
+        self.assertEqual(set(STORE_RULES), set(catalog) - android_only)
         self.assertEqual(set(RULES), set(STORE_RULES) - set(REFERENCE_PATTERNS))
         row = self.version()
         def add(title, path, day=1, source="长江证券财富管理", featured=1):
@@ -482,7 +485,7 @@ class AppFeatureTests(unittest.TestCase):
         for compact in (False, True):
             data = feature_matrix(self.db, days=0, compact=compact)
             self.assertEqual(data["feature_count"], 0)
-            self.assertEqual(len(data["cells"]), 48)
+            self.assertEqual(len(data["cells"]), 49)
             self.assertNotIn("trade_ipo", data["cells"])
         self.assertEqual(feature_timeline(self.db, days=0)["items"], [])
         self.assertEqual(self.db.query(AppFeature).count(), 1)

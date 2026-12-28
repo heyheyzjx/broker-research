@@ -39,11 +39,11 @@ def main():
     if not request("auth/me")["user"]["is_admin"]:
         raise RuntimeError("Admin session unavailable")
     data = request("broker/apps/catalog?lite=true")
-    if {a["app_key"] for a in data["apps"]} != {"app-demo-a", "app-demo-b"} or len(data["features"]) != 48:
+    if {a["app_key"] for a in data["apps"]} != {"app-demo-a", "app-demo-b"} or len(data["features"]) != 49:
         raise RuntimeError("Unexpected product catalog")
     request("auth/logout", {})
     request("auth/me", status=401)
-    print("Demo health, access control, sign-in, 48 feature definitions and sign-out verified.")
+    print("Demo health, access control, sign-in, 49 feature definitions and sign-out verified.")
 
 
 if __name__ == "__main__":

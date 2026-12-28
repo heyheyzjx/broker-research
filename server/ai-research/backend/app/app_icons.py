@@ -30,7 +30,11 @@ def listings(db, catalog):
             for a in catalog}
     for row in listing_stats(db, catalog):
         app = apps.setdefault(row.canonical, dict(broker=row.broker, app_name=row.app_name))
+        if row.store in ("xiaomi", "tencent") and not app.get("trackId") and not app.get("version"):
+            app.update(version=row.version, latest_store=row.store,
+                       published_at=row.published_at.isoformat() if row.published_at else None)
         if row.store == "app_store":
+            app.pop("latest_store", None)
             app.update(version=row.version, published_at=row.published_at.isoformat() if row.published_at else None,
                        trackId=app.get("trackId") or row.store_app_id)
         if row.store in ("app_store", "appgallery", "xiaomi", "tencent"):

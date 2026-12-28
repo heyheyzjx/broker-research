@@ -111,12 +111,12 @@ test("同店披露对照按发布时间区分，跳过跨店、同日歧义和�
 test("目录只统计进阶能力，不再保留基础功能切换入口", () => {
     const catalog = require("../../backend/app/data/app_feature_catalog.json");
     const keys = new Set(catalog.features.map(f => f.feature_key));
-    assert.equal(keys.size, 48);
-    assert.equal(catalog.features.filter(f=>f.domain==="margin").length,24);
+    assert.equal(keys.size, 49);
+    assert.equal(catalog.features.filter(f=>f.domain==="margin").length,25);
     assert.equal(catalog.features.filter(f=>!f.rule_only).length,20);
     assert.deepEqual(catalog.features.filter(f=>f.rule_only).map(f=>f.feature_key).sort(),
         ["account_notice","account_online","account_pnl","account_report","account_risk","account_transfer","terminal_search","trade_batch","trade_fast","wealth_combo","wealth_contact","wealth_invest",
-         "ai_screen","ai_service","ai_watch","margin_after_hours","margin_bank","margin_beijing","margin_block","margin_conversion","margin_coupon","margin_entry","margin_fills","margin_service","margin_special","margin_subscription","margin_suitability","trade_split"].sort());
+         "ai_screen","ai_service","ai_watch","margin_after_hours","margin_bank","margin_beijing","margin_block","margin_conversion","margin_coupon","margin_entry","margin_fills","margin_service","margin_special","margin_subscription","margin_suitability","margin_vote","trade_split"].sort());
     for(const key of ["margin_credit","margin_smart","margin_calculator","margin_positions"])
         assert.ok(catalog.features.some(f => f.feature_key === key && f.domain === "margin"));
     for (const key of ["trade_stock_order", "trade_ipo", "quote_kline", "margin_order"])
@@ -376,4 +376,17 @@ test("版本导出跟随搜索与商店过滤，保留设备上尚未加载的�
         assert.equal(terminal.csvCell(value), "\"'" + value + "\"");
     }
     assert.equal(terminal.csvCell('文本，换行\n"原文"'),'"文本，换行\n""原文"""');
+});
+
+test("安卓两融只采用同一商店的已核实原句，跨平台新版本与候选线索不覆盖该原句", () => {
+    const data = {apps, cells:{margin_smart:{"app-a":{feature:"另一平台", store:"app_store"}}},
+        store_hints:[{app_key:"app-c",feature_key:"margin_smart",quote:"另一条线索"}],
+        android_cells:{margin_smart:{"app-a":{feature:"信用智能委托",store:"xiaomi",state:"covered"}}}};
+    const narrow = terminal.androidView(data);
+    assert.deepEqual(narrow.apps, [apps[0]]);
+    assert.equal(narrow.cells.margin_smart["app-a"].store, "xiaomi");
+    assert.equal(narrow.cells.margin_smart["app-a"].feature, "信用智能委托");
+    assert.deepEqual(narrow.store_hints, []);
+    assert.equal(data.cells.margin_smart["app-a"].feature, "另一平台");
+    assert.equal(terminal.androidView({...data,android_cells:undefined}).apps.length,0);
 });

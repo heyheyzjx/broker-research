@@ -44,7 +44,8 @@ def failure_category(error):
 
 
 def app_stats(db):
-    phase = case((held_predicate(), "archived"), else_=AppVersion.features_status)
+    phase = case(((AppVersion.store == "xiaomi") & (AppVersion.features_status == "done"), "android"),
+                 (held_predicate(), "archived"), else_=AppVersion.features_status)
     rows = db.query(phase, func.count(AppVersion.id),
                     func.max(AppVersion.last_observed_at),
                     func.max(AppVersion.extracted_at)).group_by(phase).all()
@@ -111,12 +112,14 @@ def overview():
 
     cache = bool(read("Redis", redis_client.ping))
     from app.wechat_pool import enabled, snapshot
+    from app.android_sync import snapshot as android_snapshot
     wechat = (snapshot() or {}).get("stats") if cache else None
     return {"checked_at": datetime.now(timezone.utc).isoformat(),
             "release": os.getenv("APP_RELEASE") or None,
             "database": database, "redis": cache, "dates": dates,
             "apps": apps, "selected": selected, "errors": errors,
             "wechat": wechat, "wechat_enabled": enabled(),
+            "android": read("安卓版本", android_snapshot) if cache else None,
             "model": read("模型状态", feature_recovery.snapshot) if cache else None,
             "tasks": read("任务状态", task_status.report) if cache else None,
             "backup": read("主站备份", backup_status) if cache else None}

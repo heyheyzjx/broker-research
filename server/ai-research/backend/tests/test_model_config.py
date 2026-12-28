@@ -1,4 +1,5 @@
 import asyncio
+import json
 from contextlib import redirect_stdout
 from io import StringIO
 from types import SimpleNamespace
@@ -55,7 +56,7 @@ class ModelConfigTests(TestCase):
             response.status_code = 200
             for data, status in (({"data": [{"id": "other"}]}, "unlisted"),
                                  ({"data": [{"id": "text-id"}]}, "online"), ({}, "http")):
-                response.json.return_value = data
+                response.iter_bytes.return_value = [json.dumps(data).encode()]
                 self.assertEqual(feature_recovery.probe(), status)
             self.assertFalse(stream.call_args.kwargs["trust_env"])
             self.assertEqual(stream.call_args.args, ("GET", "http://model-gateway:19002/v1/models"))
@@ -117,9 +118,9 @@ class AppOnlyTests(TestCase):
                     patch("httpx.stream") as stream, patch("httpx.post") as post:
                 res = stream.return_value.__enter__.return_value
                 res.status_code = 200
-                res.json.return_value = {"data":[{"id":"other"}]}
+                res.iter_bytes.return_value = [json.dumps({"data":[{"id":"other"}]}).encode()]
                 self.assertEqual(feature_recovery.probe(),"unlisted")
-                res.json.return_value = {"data":[{"id":"example/group"}]}
+                res.iter_bytes.return_value = [json.dumps({"data":[{"id":"example/group"}]}).encode()]
                 self.assertEqual(feature_recovery.probe(),"online")
                 post.return_value.json.return_value = {"choices":[{"message":{"content":"[]"}}]}
                 row = SimpleNamespace(notes="新增条件单", version="5", broker="甲", app_name="甲", raw_payload={})
