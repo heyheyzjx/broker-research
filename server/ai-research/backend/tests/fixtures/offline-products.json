@@ -1,0 +1,526 @@
+{
+  "app_catalog": [
+    {
+      "source_id": "app-cc",
+      "initials": "D1",
+      "broker": "长城证券",
+      "trackId": "801000001",
+      "app_name": "长城炼金术",
+      "full_name": "长城炼金术",
+      "icon": "",
+      "version": "1.0.0",
+      "rating": null,
+      "seller": "示例发行方1",
+      "screenshots": [],
+      "url": "https://store.example.invalid/id801000001"
+    },
+    {
+      "source_id": "app-gj",
+      "initials": "D2",
+      "broker": "国金证券",
+      "trackId": "801000002",
+      "app_name": "国金佣金宝",
+      "full_name": "国金佣金宝",
+      "icon": "",
+      "version": "1.0.0",
+      "rating": null,
+      "seller": "示例发行方2",
+      "screenshots": [],
+      "url": "https://store.example.invalid/id801000002"
+    },
+    {
+      "source_id": "app-cj",
+      "initials": "D3",
+      "broker": "长江证券",
+      "trackId": "801000008",
+      "app_name": "长江e号",
+      "full_name": "长江e号",
+      "icon": "",
+      "version": "1.0.0",
+      "rating": null,
+      "seller": "示例发行方3",
+      "screenshots": [],
+      "url": "https://store.example.invalid/id801000008"
+    },
+    {
+      "source_id": "app-fz",
+      "initials": "D4",
+      "broker": "方正证券",
+      "trackId": "801000009",
+      "app_name": "小方",
+      "full_name": "小方",
+      "icon": "",
+      "version": "1.0.0",
+      "rating": null,
+      "seller": "示例发行方4",
+      "screenshots": [],
+      "url": "https://store.example.invalid/id801000009"
+    },
+    {
+      "source_id": "app-ht",
+      "initials": "D5",
+      "broker": "华泰证券",
+      "trackId": "801000010",
+      "app_name": "涨乐财富通",
+      "full_name": "涨乐财富通",
+      "icon": "",
+      "version": "1.0.0",
+      "rating": null,
+      "seller": "示例发行方5",
+      "screenshots": [],
+      "url": "https://store.example.invalid/id801000010",
+      "appGalleryId": "C80000001",
+      "appgallery_source_id": "app-ht-appgallery",
+      "appGalleryUrl": "https://appgallery.huawei.com/app/C80000001"
+    },
+    {
+      "source_id": "app-ths",
+      "initials": "D6",
+      "broker": "同花顺",
+      "trackId": "801000011",
+      "app_name": "同花顺",
+      "full_name": "同花顺",
+      "icon": "",
+      "version": "1.0.0",
+      "rating": null,
+      "seller": "示例发行方6",
+      "screenshots": [],
+      "url": "https://store.example.invalid/id801000011",
+      "appGalleryId": "C80000003",
+      "appgallery_source_id": "app-ths-appgallery",
+      "appGalleryUrl": "https://appgallery.huawei.com/app/C80000003"
+    },
+    {
+      "source_id": "app-xy",
+      "initials": "D7",
+      "broker": "兴业证券",
+      "trackId": "801000012",
+      "app_name": "知己",
+      "full_name": "知己",
+      "icon": "",
+      "version": "1.0.0",
+      "rating": null,
+      "seller": "示例发行方7",
+      "screenshots": [],
+      "url": "https://store.example.invalid/id801000012"
+    },
+    {
+      "source_id": "app-citics",
+      "initials": "D8",
+      "broker": "中信证券",
+      "trackId": "801000013",
+      "app_name": "中信证券信e投",
+      "full_name": "中信证券信e投",
+      "icon": "",
+      "version": "1.0.0",
+      "rating": null,
+      "seller": "示例发行方8",
+      "screenshots": [],
+      "url": "https://store.example.invalid/id801000013",
+      "appGalleryId": "C80000002",
+      "appgallery_source_id": "app-citics-appgallery",
+      "appGalleryUrl": "https://appgallery.huawei.com/app/C80000002"
+    },
+    {
+      "source_id": "app-zxz",
+      "initials": "D9",
+      "broker": "中金公司",
+      "trackId": "801000014",
+      "app_name": "中金财富",
+      "full_name": "中金财富",
+      "icon": "",
+      "version": "1.0.0",
+      "rating": null,
+      "seller": "示例发行方9",
+      "screenshots": [],
+      "url": "https://store.example.invalid/id801000014"
+    },
+    {
+      "source_id": "app-dfcf",
+      "initials": "D10",
+      "broker": "东方财富",
+      "trackId": "801000015",
+      "app_name": "东方财富",
+      "full_name": "东方财富",
+      "icon": "",
+      "version": "1.0.0",
+      "rating": null,
+      "seller": "示例发行方10",
+      "screenshots": [],
+      "url": "https://store.example.invalid/id801000015"
+    }
+  ],
+  "apple-observed": [
+    {
+      "track": "801000026",
+      "publisher": "902000001",
+      "bundle": "invalid.example.extra1",
+      "seller": "示例独立发行方1",
+      "artist": "示例独立发行方1",
+      "broker": "上海证券",
+      "app_name": "演示投资工具"
+    },
+    {
+      "track": "801000024",
+      "publisher": "902000002",
+      "bundle": "invalid.example.extra2",
+      "seller": "示例独立发行方2",
+      "artist": "示例独立发行方2",
+      "broker": "红塔证券",
+      "app_name": "示例交易工具"
+    },
+    {
+      "track": "801000025",
+      "publisher": "902000003",
+      "bundle": "invalid.example.extra3",
+      "seller": "示例独立发行方3",
+      "artist": "示例独立发行方3",
+      "broker": "东海证券",
+      "app_name": "东海同花顺"
+    },
+    {
+      "track": "801000022",
+      "publisher": "902000004",
+      "bundle": "invalid.example.extra4",
+      "seller": "示例独立发行方4",
+      "artist": "示例独立发行方4",
+      "broker": "甬兴证券",
+      "app_name": "甬兴涨停宝"
+    },
+    {
+      "track": "801000023",
+      "publisher": "902000005",
+      "bundle": "invalid.example.extra5",
+      "seller": "示例独立发行方5",
+      "artist": "示例独立发行方5",
+      "broker": "华西证券",
+      "app_name": "华彩人生"
+    },
+    {
+      "track": "801000006",
+      "publisher": "902000006",
+      "bundle": "invalid.example.extra6",
+      "seller": "示例独立发行方6",
+      "artist": "示例独立发行方6",
+      "broker": "国联民生证券",
+      "app_name": "国联民生尊宝"
+    },
+    {
+      "track": "801000007",
+      "publisher": "902000007",
+      "bundle": "invalid.example.extra7",
+      "seller": "示例独立发行方7",
+      "artist": "示例独立发行方7",
+      "broker": "东北证券",
+      "app_name": "东北证券同花顺"
+    },
+    {
+      "track": "801000016",
+      "publisher": "902000008",
+      "bundle": "invalid.example.extra8",
+      "seller": "示例独立发行方8",
+      "artist": "示例独立发行方8",
+      "broker": "华泰证券",
+      "app_name": "涨乐"
+    },
+    {
+      "track": "801000017",
+      "publisher": "902000009",
+      "bundle": "invalid.example.extra9",
+      "seller": "示例独立发行方9",
+      "artist": "示例独立发行方9",
+      "broker": "长江证券",
+      "app_name": "长江同花顺手机炒股"
+    },
+    {
+      "track": "801000018",
+      "publisher": "902000010",
+      "bundle": "invalid.example.extra10",
+      "seller": "示例独立发行方10",
+      "artist": "示例独立发行方10",
+      "broker": "东方财富",
+      "app_name": "东方财富证券通达信版"
+    }
+  ],
+  "apple-related": [
+    {
+      "track": "801000004",
+      "publisher": "901000001",
+      "bundle": "invalid.example.other1",
+      "seller": "示例发行方1",
+      "artist": "示例发行方1",
+      "broker": "长城证券",
+      "app_name": "长城易",
+      "anchor": "app-cc"
+    },
+    {
+      "track": "801000005",
+      "publisher": "901000004",
+      "bundle": "invalid.example.other2",
+      "seller": "示例发行方4",
+      "artist": "示例发行方4",
+      "broker": "方正证券",
+      "app_name": "大方-方正证券",
+      "anchor": "app-fz"
+    },
+    {
+      "track": "801000019",
+      "publisher": "901000009",
+      "bundle": "invalid.example.other3",
+      "seller": "示例发行方9",
+      "artist": "示例发行方9",
+      "broker": "中金公司",
+      "app_name": "中金财富 E-Space",
+      "anchor": "app-zxz"
+    },
+    {
+      "track": "801000020",
+      "publisher": "901000003",
+      "bundle": "invalid.example.other4",
+      "seller": "示例发行方3",
+      "artist": "示例发行方3",
+      "broker": "长江证券",
+      "app_name": "长小牛",
+      "anchor": "app-cj"
+    },
+    {
+      "track": "801000021",
+      "publisher": "901000010",
+      "bundle": "invalid.example.other5",
+      "seller": "示例发行方10",
+      "artist": "示例发行方10",
+      "broker": "东方财富",
+      "app_name": "东方财富证券",
+      "anchor": "app-dfcf"
+    }
+  ],
+  "android-identities": {
+    "app-cc": {
+      "package": "invalid.example.product1",
+      "track": "801000001",
+      "binding": "apple_id",
+      "xiaomi": "示例发行方1",
+      "tencent": "示例发行方1"
+    },
+    "app-gj": {
+      "package": "invalid.example.product2",
+      "track": "801000002",
+      "binding": "apple_id",
+      "xiaomi": "示例发行方2",
+      "tencent": "示例发行方2"
+    },
+    "app-cj": {
+      "package": "invalid.example.product3",
+      "track": "801000008",
+      "binding": "apple_id",
+      "xiaomi": "示例发行方3",
+      "tencent": "示例发行方3"
+    },
+    "app-fz": {
+      "package": "invalid.example.product4",
+      "track": "801000009",
+      "binding": "apple_id",
+      "xiaomi": "示例发行方4",
+      "tencent": "示例发行方4"
+    },
+    "app-ht": {
+      "package": "invalid.example.product5",
+      "track": "801000010",
+      "binding": "apple_id",
+      "xiaomi": "示例发行方5",
+      "tencent": "示例发行方5"
+    },
+    "app-ths": {
+      "package": "invalid.example.product6",
+      "track": "801000011",
+      "binding": "apple_id",
+      "xiaomi": "示例发行方6",
+      "tencent": "示例发行方6"
+    },
+    "app-xy": {
+      "package": "invalid.example.product7",
+      "track": "801000012",
+      "binding": "apple_id",
+      "xiaomi": "示例发行方7",
+      "tencent": "示例发行方7"
+    },
+    "app-citics": {
+      "package": "invalid.example.product8",
+      "track": "801000013",
+      "binding": "apple_id",
+      "xiaomi": "示例发行方8",
+      "tencent": "示例发行方8"
+    },
+    "app-zxz": {
+      "package": "invalid.example.product9",
+      "track": "801000014",
+      "binding": "apple_id",
+      "xiaomi": "示例发行方9",
+      "tencent": "示例发行方9"
+    },
+    "app-dfcf": {
+      "package": "invalid.example.product10",
+      "track": "801000015",
+      "binding": "apple_id",
+      "xiaomi": "示例发行方10",
+      "tencent": "示例发行方10"
+    }
+  },
+  "android-observed": {
+    "app-cn-801000026": {
+      "track": "801000026",
+      "developer": "示例独立发行方1",
+      "package": "invalid.example.extra1"
+    },
+    "app-cn-801000024": {
+      "track": "801000024",
+      "developer": "示例独立发行方2",
+      "package": "invalid.example.extra2"
+    },
+    "app-cn-801000025": {
+      "track": "801000025",
+      "developer": "示例独立发行方3",
+      "package": "invalid.example.extra3"
+    },
+    "app-cn-801000022": {
+      "track": "801000022",
+      "developer": "示例独立发行方4",
+      "package": "invalid.example.extra4"
+    },
+    "app-cn-801000023": {
+      "track": "801000023",
+      "developer": "示例独立发行方5",
+      "package": "invalid.example.extra5"
+    },
+    "app-cn-801000006": {
+      "track": "801000006",
+      "developer": "示例独立发行方6",
+      "package": "invalid.example.extra6"
+    },
+    "app-cn-801000007": {
+      "track": "801000007",
+      "developer": "示例独立发行方7",
+      "package": "invalid.example.extra7"
+    },
+    "app-cn-801000016": {
+      "track": "801000016",
+      "developer": "示例独立发行方8",
+      "package": "invalid.example.extra8"
+    },
+    "app-cn-801000017": {
+      "track": "801000017",
+      "developer": "示例独立发行方9",
+      "package": "invalid.example.extra9"
+    },
+    "app-cn-801000018": {
+      "track": "801000018",
+      "developer": "示例独立发行方10",
+      "package": "invalid.example.extra10"
+    }
+  },
+  "issuer-sites": {
+    "format": "publisher-origin-v1",
+    "observed": "2026-01-01",
+    "sites": {
+      "app-cc": {
+        "track": "801000001",
+        "publisher": "901000001",
+        "artist": "示例发行方1",
+        "seller": "示例发行方1",
+        "bundle": "invalid.example.base1",
+        "title": "长城炼金术",
+        "issuer_site": null
+      },
+      "app-gj": {
+        "track": "801000002",
+        "publisher": "901000002",
+        "artist": "示例发行方2",
+        "seller": "示例发行方2",
+        "bundle": "invalid.example.base2",
+        "title": "国金佣金宝",
+        "issuer_site": null
+      },
+      "app-cj": {
+        "track": "801000008",
+        "publisher": "901000003",
+        "artist": "示例发行方3",
+        "seller": "示例发行方3",
+        "bundle": "invalid.example.base3",
+        "title": "长江e号",
+        "issuer_site": null
+      },
+      "app-fz": {
+        "track": "801000009",
+        "publisher": "901000004",
+        "artist": "示例发行方4",
+        "seller": "示例发行方4",
+        "bundle": "invalid.example.base4",
+        "title": "小方",
+        "issuer_site": null
+      },
+      "app-ht": {
+        "track": "801000010",
+        "publisher": "901000005",
+        "artist": "示例发行方5",
+        "seller": "示例发行方5",
+        "bundle": "invalid.example.base5",
+        "title": "涨乐财富通",
+        "issuer_site": null
+      },
+      "app-ths": {
+        "track": "801000011",
+        "publisher": "901000006",
+        "artist": "示例发行方6",
+        "seller": "示例发行方6",
+        "bundle": "invalid.example.base6",
+        "title": "同花顺",
+        "issuer_site": null
+      },
+      "app-xy": {
+        "track": "801000012",
+        "publisher": "901000007",
+        "artist": "示例发行方7",
+        "seller": "示例发行方7",
+        "bundle": "invalid.example.base7",
+        "title": "知己",
+        "issuer_site": null
+      },
+      "app-citics": {
+        "track": "801000013",
+        "publisher": "901000008",
+        "artist": "示例发行方8",
+        "seller": "示例发行方8",
+        "bundle": "invalid.example.base8",
+        "title": "中信证券信e投",
+        "issuer_site": null
+      },
+      "app-zxz": {
+        "track": "801000014",
+        "publisher": "901000009",
+        "artist": "示例发行方9",
+        "seller": "示例发行方9",
+        "bundle": "invalid.example.base9",
+        "title": "中金财富",
+        "issuer_site": null
+      },
+      "app-dfcf": {
+        "track": "801000015",
+        "publisher": "901000010",
+        "artist": "示例发行方10",
+        "seller": "示例发行方10",
+        "bundle": "invalid.example.base10",
+        "title": "东方财富",
+        "issuer_site": null
+      }
+    },
+    "accounts": []
+  },
+  "aliases": {
+    "aliases": {
+      "app-gj": "佣金宝",
+      "app-citics": "信e投",
+      "related-801000005": "大方"
+    },
+    "renamed": []
+  }
+}

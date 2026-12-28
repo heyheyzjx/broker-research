@@ -1,0 +1,30 @@
+[
+  {
+    "source_id": "app-demo-a",
+    "initials": "D1",
+    "broker": "示例券商甲",
+    "trackId": "810000001",
+    "app_name": "云舟演示版",
+    "full_name": "云舟演示版",
+    "icon": "",
+    "version": "1.0.0",
+    "rating": null,
+    "seller": "示例发行方1",
+    "screenshots": [],
+    "url": "https://store.example.invalid/id810000001"
+  },
+  {
+    "source_id": "app-demo-b",
+    "initials": "D2",
+    "broker": "示例券商乙",
+    "trackId": "810000002",
+    "app_name": "星港演示版",
+    "full_name": "星港演示版",
+    "icon": "",
+    "version": "1.0.0",
+    "rating": null,
+    "seller": "示例发行方2",
+    "screenshots": [],
+    "url": "https://store.example.invalid/id810000002"
+  }
+]

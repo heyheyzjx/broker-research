@@ -1,0 +1,10 @@
+*
+!nginx.conf
+!*.html
+!echarts.min.js
+!assets/
+!assets/**
+**/.env*
+**/*.key
+**/*.pem
+**/.git/

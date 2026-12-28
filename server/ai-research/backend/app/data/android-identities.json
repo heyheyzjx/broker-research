@@ -1,0 +1,16 @@
+{
+  "app-demo-a": {
+    "package": "invalid.example.product1",
+    "track": "810000001",
+    "binding": "apple_id",
+    "xiaomi": "示例发行方1",
+    "tencent": "示例发行方1"
+  },
+  "app-demo-b": {
+    "package": "invalid.example.product2",
+    "track": "810000002",
+    "binding": "apple_id",
+    "xiaomi": "示例发行方2",
+    "tencent": "示例发行方2"
+  }
+}

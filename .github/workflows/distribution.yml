@@ -1,0 +1,32 @@
+name: Distribution
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  safeguards:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@0a5c61591373683505ea898e09a3ea4f39ef2b9c
+        with:
+          python-version: "3.11"
+      - name: Verify the release inventory and disabled defaults
+        run: python -B -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Validate aggregate diagnostics without connecting to any host
+        run: python -B -m unittest discover -s tools/diagnostics -p 'test_*.py' -v
+      - name: Compile application and test modules
+        run: python -m compileall -q server/ai-research tools/ai-render tools/diagnostics
