@@ -1,0 +1,15 @@
+Broker Research • 券商研究
+
+Original code is distributed under the MIT License. Third-party code, fonts
+and other materials remain under their respective licenses.
+
+The collector is derived from AIHOT. See tools/collector/LICENSE,
+tools/collector/NOTICE and tools/collector/LICENSES for the upstream copyright,
+license and trademark exclusion. The collector uses its own demo identity.
+The Noto Sans SC files have their own license in tools/collector/assets/og-fonts.
+
+Apache ECharts 5.5.0 is distributed under the Apache License, Version 2.0.
+See LICENSES/ECharts-LICENSE.txt and LICENSES/ECharts-NOTICE.txt.
+
+No rights to third-party articles, publisher identities, financial data, marks
+or commercial services are conveyed by the software license.
