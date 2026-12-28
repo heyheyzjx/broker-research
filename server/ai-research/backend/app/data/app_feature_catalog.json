@@ -45,6 +45,7 @@
     {"feature_key": "margin_block", "domain": "margin", "label": "信用大宗交易", "rule_only": true},
     {"feature_key": "margin_special", "domain": "margin", "label": "专项融资融券", "rule_only": true},
     {"feature_key": "margin_coupon", "domain": "margin", "label": "信用利息券", "rule_only": true},
+    {"feature_key": "margin_vote", "domain": "margin", "label": "信用账户网络投票", "rule_only": true, "android_only": true},
     {"feature_key": "margin_suitability", "domain": "margin", "label": "两融适当性校验", "rule_only": true},
     {"feature_key": "margin_service", "domain": "margin", "label": "两融专区与服务入口", "rule_only": true},
     {"feature_key": "margin_positions", "domain": "margin", "label": "信用持仓与盈亏展示"},

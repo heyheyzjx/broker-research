@@ -55,9 +55,9 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
         page.click('#compare-selected [data-action="base"]')
         page.click("#compare-start")
         page.wait_for_selector(".compare-table")
-        assert page.locator(".compare-table [data-feature]").count() == 48
+        assert page.locator(".compare-table [data-feature]").count() == 49
         assert page.locator(".compare-table").first.locator("thead th.app-heading").count() == 2
-        assert page.locator(".compare-table tbody th[scope=row]").count() == 48
+        assert page.locator(".compare-table tbody th[scope=row]").count() == 49
         assert "trade_ipo" not in page.text_content("#compare-content")
         assert "appKeys=demo-1%2Cdemo-0" in next(url for url in calls if "matrix?" in url)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -86,7 +86,7 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
         assert "待核实" in fills.inner_text() and "信用历史成交支持2009年以来数据" in fills.inner_text()
         assert "信用历史成交支持2009年以来数据" in csv.read_text()
         page.check("#compare-margin-only")
-        assert page.locator(".compare-table [data-feature]").count() == 24
+        assert page.locator(".compare-table [data-feature]").count() == 25
         assert page.locator('.compare-table [data-feature="margin_calculator"]').count() == 1
         check_table_edges(page, ".compare-scroll")
         with page.expect_download() as margin_file:
@@ -96,26 +96,26 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
         assert "margin_positions" in margin_csv.read_text() and "trade_grid" not in margin_csv.read_text()
         page.uncheck("#compare-margin-only")
         page.select_option("#compare-scope", "material")
-        assert 0 < page.locator(".compare-table [data-feature]").count() < 48
+        assert 0 < page.locator(".compare-table [data-feature]").count() < 49
         page.select_option("#compare-scope", "status")
         assert "未披露" not in page.inner_text("#compare-content")
         page.select_option("#compare-scope", "all")
-        assert page.locator(".compare-table [data-feature]").count() == 48
+        assert page.locator(".compare-table [data-feature]").count() == 49
         assert not page.locator(".scope-select").count()
         page.locator("#compare-selected [data-action=remove]").first.click()
         assert page.is_disabled("#compare-export") and not page.is_visible(".compare-table")
         page.click('[data-tab="matrix"]')
         page.wait_for_selector(".matrix-table")
         assert "trade_ipo" not in page.text_content("#matrix-content")
-        assert page.locator(".matrix-table [data-feature]").count() == 48
-        assert page.locator(".matrix-table tbody th[scope=row]").count() == 48
+        assert page.locator(".matrix-table [data-feature]").count() == 49
+        assert page.locator(".matrix-table tbody th[scope=row]").count() == 49
         assert page.locator(".matrix-table").first.locator("thead th.app-heading").count() == 3
         check_table_edges(page, ".matrix-scroll")
         with page.expect_download() as matrix_file:
             page.click("#matrix-export")
         with Path(matrix_file.value.path()).open(encoding="utf-8-sig", newline="") as stream:
             rows = list(reader(stream))
-        assert len(rows) == 51 and all(len(r) == 4 for r in rows)
+        assert len(rows) == 52 and all(len(r) == 4 for r in rows)
         assert set(rows[2][1:]) == {"demo-0", "demo-1", "demo-2"}
         page.locator(".matrix-table [data-pick=demo-1]").first.click()
         assert page.is_disabled("#picks-compare")
@@ -149,7 +149,7 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
         page.click('[data-tab="matrix"]')
         page.select_option("#matrix-feature", "")
         page.check("#matrix-material")
-        assert 0 < page.locator(".matrix-table tbody th").count() < 48
+        assert 0 < page.locator(".matrix-table tbody th").count() < 49
         grid = page.locator('.matrix-table [data-app-key=demo-2][data-feature-key=trade_grid]')
         assert "待核实" in grid.inner_text() and "新增智能网格策略" in grid.inner_text()
         grid.click()

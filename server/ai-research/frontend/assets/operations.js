@@ -6,7 +6,7 @@ window.Operations = (() => {
         timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
         hour: "2-digit", minute: "2-digit", hourCycle: "h23",
     });
-    const time = value => value ? clock.format(new Date(value)) : "—";
+    const time = value => value && Number.isFinite(Date.parse(value)) ? clock.format(new Date(value)) : "—";
     function add(parent, tag, text, cls = "") {
         const node = document.createElement(tag);
         node.className = cls;
@@ -151,8 +151,12 @@ window.Operations = (() => {
             add(slot, "strong", value);
             add(slot, "small", note);
         }
-        const status = {online:"可达",offline:"连接失败",stale:"探测过期",auth:"认证失败",http:"响应异常",config:"配置不完整",unlisted:"未列出指定模型"};
-        metric("网关连接", status[m.gateway] || "未知", "最近检查 " + time(m.checked));
+        const status = {online:"可达",quota:"请求受限",offline:"连接失败",stale:"探测过期",auth:"认证失败",http:"响应异常",config:"配置不完整",unlisted:"未列出指定模型"};
+        metric("网关连接", status[m.gateway] || "未知", "模型清单检查 " + time(m.checked));
+        metric("自动任务", m.worker_tick ? time(m.worker_tick) : "等待运行",
+            "最近自动推理成功 " + (m.last_auto_inference ? time(m.last_auto_inference) : "暂无记录"));
+        if (m.verification) metric("订阅推理验证", m.verification === "ok" ? "原句核验通过" : "未通过",
+            time(m.verified_at) + " · 验证请求不写入功能");
         metric("待处理 / 失败", apps ? apps.pending + " / " + apps.failed : "—",
             apps ? "处理中 " + apps.processing + " 个版本" : "台账不可用");
         const limited = Number.isInteger(m.limit) && m.limit > 0;
@@ -160,6 +164,9 @@ window.Operations = (() => {
             limited ? "北京时间零点重置" : "不设每日上限，按北京时间统计");
         metric("最近一批", m.finished ? "完成 " + m.completed + " · 失败 " + m.failed + (Number(m.reused) > 0 ? " · 其中复用 " + m.reused : "") : "暂无记录",
             m.finished ? (m.trigger === "manual" ? "手动 " : "自动 ") + time(m.finished) : "网关可达仅代表连接正常");
+        if (m.auto_error) add(box, "p", "上次自动推理异常 " + failureText({[m.auto_error]:1}).replace(/ 1$/, "") +
+            " · " + time(m.auto_attempted), "attention");
+        if (Number(m.held)) add(box,"p","历史版本保留 " + m.held + " 份复核标记。材料未变时跳过重复请求。");
         const reasons = failureText(apps?.reasons);
         if (reasons) add(box, "p", reasons, "attention");
         const hint = m.pause ? "故障退避中，约 " + Math.ceil(m.pause/60) + " 分钟后可重试" :
@@ -219,8 +226,19 @@ window.Operations = (() => {
         if (apps?.failed) warnings.push("APP 功能抽取失败 " + apps.failed + " 个版本");
         card("APP 版本功能抽取", apps ? apps.done + " / " + apps.total : "不可用",
             apps ? "待处理 " + apps.pending + " · 处理中 " + apps.processing + " · 失败 " + apps.failed +
+            (apps.android ? " · 安卓原句核实 " + apps.android : "") +
             (apps.archived ? " · 仅存档 " + apps.archived : "") +
             " · 最近同步 " + time(apps.observed) + " · 最近抽取 " + time(apps.extracted) : "未取得台账", apps?.failed > 0);
+        const mobile=d.android;
+        if (mobile && mobile.status!=="disabled") {
+            const labels={ok:"正常",review:"待核对",idle:"今日已核对",policy_checked:"已核对访问规则",
+                throttled:"商店限流",error:"未完成",policy:"暂缓访问",challenge:"商店要求验证",
+                network:"网络异常",unavailable:"商店无响应"};
+            card("安卓商店核对", labels[mobile.status] || "等待首次核对",
+                "今日 " + mobile.today + " / " + mobile.total + " 款 · 上次完成 " + time(mobile.last_ok) +
+                (mobile.pause ? " · 约 " + Math.ceil(mobile.pause/60) + " 分钟后再查" : ""),
+                Boolean(mobile.pause || mobile.status==="error"));
+        }
         modelPanel(d.model, apps);
         wechatPanel(d.wechat, d.wechat_enabled);
         const attention = backup?.late || backup?.status === "failed";

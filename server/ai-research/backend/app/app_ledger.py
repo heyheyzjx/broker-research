@@ -129,11 +129,11 @@ def _previous_ids(db, scoped, mapping, ids):
 
 def _page_evidence(scoped, mapping, rows, catalog):
     """保留旧记录独有且仍能在当前版本商店原文中核对的引文。"""
-    from app.app_features import store_evidence
+    from app.app_features import matched_evidence
     targets = {mapping.release(r): r for r in rows}
     numbers = {r.version.strip() for r in rows if r.store == "app_store" and r.version}
     versions = scoped.with_entities(V.id, V.app_key, V.store, V.version,
-                                    AppFeature.feature_key, AppFeature.evidence).join(
+                                    AppFeature.feature_key, AppFeature.feature, AppFeature.evidence).join(
         AppFeature, AppFeature.app_version_id == V.id).filter(V.features_status == "done")
     wanted = V.id.in_([r.id for r in rows])
     if numbers:
@@ -145,7 +145,8 @@ def _page_evidence(scoped, mapping, rows, catalog):
         if version is None or feature.feature_key not in catalog:
             continue
         identity = (version.id, feature.feature_key)
-        if identity not in seen and store_evidence(version, feature.evidence):
+        if identity not in seen and matched_evidence(
+                version, feature.feature_key, feature.feature, feature.evidence, page=True):
             seen.add(identity)
             evidence.setdefault(version.id, []).append({
                 "key": feature.feature_key, "label": catalog[feature.feature_key]["label"],

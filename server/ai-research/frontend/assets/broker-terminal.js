@@ -15,6 +15,10 @@
     const QUALITY_LABEL = { valid: "有说明 · 待核实", vague: "笼统说明", duplicate: "重复说明", undisclosed: "未披露" };
     const VALID_TABS = new Set(["matrix", "compare", "evolution", "versions", "watch", "archive"]);
 
+    function listedVersions(app) {
+        const store=app.latest_store;
+        return (store==="xiaomi" || store==="tencent" ? app[store] : app.app_store) || 0;
+    }
     function list(value) { return Array.isArray(value) ? value : []; }
     function text(value) { return value == null ? "" : String(value); }
     function escapeHtml(value) {
@@ -22,7 +26,7 @@
     }
     function normalizeApp(app) {
         const raw = app || {};
-        const store = raw.store || (/(appgallery|huawei)/i.test(raw.url || "") ? "appgallery" : "app_store");
+        const store = raw.store || raw.latest_store || (/(appgallery|huawei)/i.test(raw.url || "") ? "appgallery" : "app_store");
         return {
             ...raw,
             app_key: raw.app_key || raw.source_id || "",
@@ -176,6 +180,15 @@
         }
         return {ordered: [...first, ...other, ...empty].map(r => r.app),
             counts: new Map(rated.map(r=>[r.app.app_key, r.total])), withMaterial: rated.length-empty.length};
+    }
+
+    // Keep the latest Android quote even if the all-store view has a newer disclosure.
+    function androidView(data) {
+        if (!data) return null;
+        const cells = data.android_cells || {};
+        const keys = new Set(Object.values(cells).flatMap(row => Object.keys(row)));
+        return {apps:list(data.apps).filter(a => keys.has(a.app_key)), features:data.features,
+            domains:data.domains, cells, store_hints:[], android:true};
     }
 
     function rankedRows(data, features, apps) {
@@ -491,6 +504,7 @@
                 if ($("compare-feature").value) query.set("featureKey", $("compare-feature").value);
                 if (state.compareScope !== "all") query.set("scope",state.compareScope);
                 if ($("compare-margin-only").checked) query.set("margin","1");
+                if ($("compare-android").checked) query.set("store","xiaomi");
             }
             if (state.tab === "versions") {
                 if ($("version-app").value) query.set("appKey",$("version-app").value);
@@ -502,6 +516,7 @@
             if (state.tab === "matrix") {
                 if ($("matrix-feature").value) query.set("featureKey",$("matrix-feature").value);
                 if (state.marginOnly) query.set("margin","1");
+                if ($("matrix-android").checked) query.set("store","xiaomi");
             }
             if (state.tab === "evolution") {
                 if (state.evolutionKey) query.set("featureKey", state.evolutionKey);
@@ -585,7 +600,7 @@
                     <span>${count ? count+" 项有资料" : "暂无资料"}</span></div>`;
                 return `<th scope="col" class="app-heading">${escapeHtml(a.broker||"—")}
                     ${options?.compare&&!index?'<small>基准应用</small>':""}
-                    <button type="button" class="view-app" data-action="versions" data-key="${key}">${product(a.app_key)}</button>${pick}</th>`;
+                    <button type="button" class="view-app" data-action="versions" data-key="${key}"${data.android ? ' data-store="xiaomi"' : ""}>${product(a.app_key)}</button>${pick}</th>`;
             }).join("");
             const rows=features.map(f=>{
                 const cells=(options?.filteredApps || apps).map(a=>cellFor(data,f.feature_key,a.app_key));
@@ -609,6 +624,29 @@
                 <thead><tr><th scope="col">功能项${nav}</th>${headings}</tr></thead><tbody>${rows}</tbody></table></div>`;
         }
 
+        function view(tab) {
+            const data = tab === "matrix" ? state.matrixData : state.compareData;
+            return $(tab+"-android").checked ? androidView(data) : data;
+        }
+        function sourceFilter(tab, active) {
+            const toggle=$(tab+"-android"), margin=$(tab+"-margin-only");
+            toggle.checked=active;
+            if (active) margin.checked=true;
+            margin.disabled=active;
+            if (tab==="matrix") state.marginOnly=margin.checked;
+        }
+        function openCell(cell, tab) {
+            const {featureKey, appKey}=cell.dataset;
+            const data=view(tab), result=data?.cells?.[featureKey]?.[appKey];
+            if (!data?.android) return openEvolution(featureKey, appKey);
+            pickVersionApp(appKey);
+            setVersionStore("xiaomi");
+            $("version-feature").value=result ? featureKey : "";
+            $("version-quality").value="";
+            $("version-search").value=versionLabel(result?.version);
+            $("version-distinct").checked=false;
+            activateTab("versions");
+        }
         function featurePicker(id, marginOnly, data) {
             const el=$(id), previous=el.value;
             const apps=data && list(data.apps).map(app=>app.app_key);
@@ -621,7 +659,7 @@
         }
         function sortedFeatures(features, apps) {
             const order = new Map(state.features.map((feature, index) => [feature.feature_key, index]));
-            const cells = state.matrixData && state.matrixData.cells;
+            const cells = view("matrix")?.cells;
             return [...features].sort((a, b) => {
                 if (state.matrixSort !== "catalog") {
                     const ca = coveredCount(a.feature_key, apps, cells);
@@ -654,13 +692,14 @@
             comparing=true;
             state.compareScope=$("compare-scope").value=focus ? "all" : "material";
             $("compare-margin-only").checked=state.marginOnly;
+            sourceFilter("compare",$("matrix-android").checked);
             featurePicker("compare-feature",state.marginOnly);
             $("compare-feature").value=focus;
             activateTab("compare");
         }
         function renderMatrix() {
             if (!state.matrixData) return;
-            const data = state.matrixData;
+            const data = view("matrix");
             const query = $("matrix-search").value.toLowerCase().trim();
             const focus = $("matrix-feature").value;
             const relevant = state.features.filter(f => (!state.marginOnly || f.domain==="margin") &&
@@ -715,7 +754,7 @@
             $("matrix-export").title=`导出 ${matrixRange.apps.length} 款 APP 的 ${rows.length} 项功能，包含已折叠分组`;
             $("matrix-content").innerHTML = html || '<div class="empty">本组暂无匹配资料，可切换分组或取消筛选。</div>';
             watchColumns();
-            $("matrix-summary").textContent = `第 ${first+1}–${first+apps.length} 款，共 ${all.length} 款 · ${ranking.withMaterial} 款有资料 · ${rows.length} 项功能`;
+            $("matrix-summary").textContent = (data.android?"小米已披露 · ":"") + `第 ${first+1}–${first+apps.length} 款，共 ${all.length} 款 · ${ranking.withMaterial} 款有资料 · ${rows.length} 项功能`;
             updatePicks();
         }
 
@@ -744,8 +783,8 @@
                     : mode==="watch" ? action(k,"对比","start") : action(k,"＋ 添加","add",state.compareKeys.length>=4);
                 return `<tr><td>${star(k)}</td><td>${escapeHtml(a.broker || "—")}</td>
                     <td><button class="view-app" type="button" data-action="versions" data-key="${escapeHtml(k)}">${product(k)}</button></td>
-                    <td>${escapeHtml(a.version || "—")}</td><td>${a.published_at?formatDate(a.published_at):"—"}</td>
-                    <td>${a.app_store || 0}</td><td>${op}</td></tr>`;
+                    <td>${escapeHtml(a.version || "—")}${a.latest_store ? `<small>${escapeHtml(storeLabel(a.latest_store))}</small>` : ""}</td><td>${a.published_at?formatDate(a.published_at):"—"}</td>
+                    <td>${escapeHtml(listedVersions(a))}</td><td>${op}</td></tr>`;
             }).join("");
             return rows ? `<table class="app-index"><thead><tr><th>关注</th><th>券商名称</th><th>APP 名称</th><th>最新版本</th><th>最近更新</th><th>收录版本</th><th>操作</th></tr></thead><tbody>${rows}</tbody></table>` : "";
         }
@@ -827,7 +866,7 @@
             const apps=state.catalogApps.filter(a=>(!$("watch-only").checked || follows?.has(a.app_key)) &&
                 match(a,$("watch-search").value)).sort((a,b)=>{
                     if(sort==="broker") return (a.broker||"").localeCompare(b.broker||"","zh-CN");
-                    if(sort==="count" && (a.app_store||0)!==(b.app_store||0)) return (b.app_store||0)-(a.app_store||0);
+                    if(sort==="count" && listedVersions(a)!==listedVersions(b)) return listedVersions(b)-listedVersions(a);
                     return (dateValue(b.published_at)||0)-(dateValue(a.published_at)||0);
                 });
             ++digestRequest;
@@ -929,7 +968,8 @@
                 }
                 if(action==="versions"){
                     pickVersionApp(key);
-                    setVersionStore(btn.dataset.store);
+                    const app=appFor(key);
+                    setVersionStore(btn.dataset.store || app.latest_store || (!app.app_store && app.xiaomi ? "xiaomi" : "app_store"));
                     $("version-quality").value=$("version-feature").value="";
                     $("version-search").value=versionLabel(btn.dataset.version);
                     $("version-distinct").checked=false;
@@ -955,7 +995,7 @@
         }
         function compareApps() { return state.compareKeys.map(appFor); }
         function renderCompare() {
-            const data = state.compareData;
+            const data = view("compare");
             if (!data) return;
             const apps = compareApps();
             const domains = orderedDomains();
@@ -971,7 +1011,7 @@
             $("compare-content").innerHTML = html || '<div class="empty">没有符合筛选条件的功能</div>';
             watchColumns();
             const shared=visible.filter(f=>evidenceCount(data,f.feature_key,state.compareKeys)>=2).length;
-            $("compare-summary").textContent = `${apps.length} 款 APP · ${rows} 项功能 · ${shared} 项有多款资料`;
+            $("compare-summary").textContent = (data.android?"小米已披露 · ":"") + `${apps.length} 款 APP · ${rows} 项功能 · ${shared} 项有多款资料`;
             $("compare-export").disabled = !rows;
         }
 
@@ -1524,7 +1564,7 @@
                     matrixRequest ||= root.App.fetchJson("/api/broker/apps/features/matrix?days=0&compact=true");
                     state.matrixData = await matrixRequest;
                     if (state.tab === tab) {
-                        featurePicker("matrix-feature",state.marginOnly,state.matrixData);
+                        featurePicker("matrix-feature",state.marginOnly,view("matrix"));
                         renderMatrix();
                     }
                     return;
@@ -1562,9 +1602,16 @@
                 const button = event.target.closest("button[data-tab]");
                 if (button) activateTab(button.dataset.tab);
             });
+            for (const tab of ["matrix","compare"]) {
+                $(tab+"-android").onchange=event=>{
+                    sourceFilter(tab,event.target.checked);
+                    if (tab==="matrix") state.collapsed.delete("margin");
+                    $(tab+"-margin-only").dispatchEvent(new Event("change"));
+                };
+            }
             $("matrix-margin-only").addEventListener("change", event => {
                 state.marginOnly = event.target.checked;
-                featurePicker("matrix-feature",state.marginOnly,state.matrixData);
+                featurePicker("matrix-feature",state.marginOnly,view("matrix"));
                 updateUrl();
                 state.page=0;
                 renderMatrix();
@@ -1587,7 +1634,8 @@
             $("picks-compare").onclick=()=>matrixCompare([...picked],$("matrix-feature").value);
             $("matrix-export").onclick=()=>{
                 if (!matrixRange?.features.length) return;
-                downloadCsv(matrixCsv(state.matrixData,matrixRange.apps,matrixRange.features),"券商APP功能矩阵");
+                const data=view("matrix");
+                downloadCsv(matrixCsv(data,matrixRange.apps,matrixRange.features),data.android?"安卓两融矩阵":"券商APP功能矩阵");
             };
             $("matrix-jump").onchange=event=>{state.page=Number(event.target.value);renderMatrix();};
             $("matrix-sort").onchange=event=>{state.matrixSort=event.target.value;state.page=0;renderMatrix();};
@@ -1616,11 +1664,11 @@
                     return;
                 }
                 const cell = event.target.closest(".term-cell");
-                if (cell) openEvolution(cell.dataset.featureKey, cell.dataset.appKey);
+                if (cell) openCell(cell,"matrix");
             });
             $("compare-content").addEventListener("click", event => {
                 const cell = event.target.closest(".term-cell");
-                if (cell) openEvolution(cell.dataset.featureKey, cell.dataset.appKey);
+                if (cell) openCell(cell,"compare");
             });
             $("matrix-material").onchange=renderMatrix;
             $("matrix-search").oninput = () => { state.page = 0; renderMatrix(); };
@@ -1642,8 +1690,10 @@
             };
             $("compare-feature").onchange=()=>{ updateUrl(); renderCompare(); };
             $("compare-export").addEventListener("click", () => {
-                if (!state.compareData) return;
-                downloadCsv(buildCompareCsv({...state.compareData, features:rankedRows(state.compareData,compareFeatures(state.compareData),compareApps())}, compareApps()), "券商APP功能对比");
+                const data=view("compare");
+                if (!data) return;
+                const features=rankedRows(data,compareFeatures(data),compareApps());
+                downloadCsv(buildCompareCsv({...data, features},compareApps()), data.android?"安卓两融对比":"券商APP功能对比");
             });
             $("evolution-search").oninput=() => renderEvolution();
             $("evolution-source").onchange=$("evolution-distinct").onchange=() => renderEvolution();
@@ -1726,7 +1776,9 @@
             $("evolution-days").value = String(state.evolutionDays);
             $("evolution-feature").innerHTML = state.features.map(feature => `<option value="${escapeHtml(feature.feature_key)}">${escapeHtml(feature.label)}</option>`).join("");
             $("evolution-feature").value = state.evolutionKey;
-            const margin = state.tab === "compare" && params.get("margin")==="1";
+            const android=params.get("store")==="xiaomi";
+            const margin = state.tab === "compare" && (params.get("margin")==="1" || android);
+            sourceFilter("compare",state.tab==="compare" && android);
             $("compare-margin-only").checked=margin;
             featurePicker("compare-feature",margin);
             if (state.tab === "compare") {
@@ -1737,7 +1789,8 @@
                 if (!margin || featureMap().get(featureKey)?.domain==="margin") $("compare-feature").value=featureKey;
             }
             if (state.tab==="matrix") {
-                state.marginOnly=$("matrix-margin-only").checked=params.get("margin")==="1";
+                $("matrix-margin-only").checked=params.get("margin")==="1";
+                sourceFilter("matrix",android);
                 featurePicker("matrix-feature",state.marginOnly);
                 if (!state.marginOnly || featureMap().get(featureKey)?.domain==="margin") $("matrix-feature").value=featureKey;
             }
@@ -1762,7 +1815,7 @@
     return {
         mount, pairSelectors, comparisonKind, previousDisclosure, selectNotes, versionMatches,
         evolutionRows, evolutionCsv, evidenceGroups, truncated, evidenceCount, completeHistory,
-        coveredCount, rankProducts, rankedRows, matrixCsv, comparisonLabel, versionLabel,
+        coveredCount, rankProducts, rankedRows, androidView, matrixCsv, comparisonLabel, versionLabel,
         calculateVersionStats,
         buildCompareCsv, csvCell, ledgerExportPath,
         versionIdentity,

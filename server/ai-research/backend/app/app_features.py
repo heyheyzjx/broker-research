@@ -12,6 +12,7 @@ import httpx
 from sqlalchemy import case, func
 
 from app.android_apps import verified_note
+from app.android_margin import disclosures
 from app.app_identity import AppMap
 from app.app_wechat import UNCERTAIN, clues, post_key
 from app.credit_language import (NON_RELEASE, REFERENCE_PATTERNS, STORE_ACTIONS, STORE_CREDIT,
@@ -117,6 +118,22 @@ def _model_features(version, catalog):
     ):
         raise ValueError("invalid feature list")
     return feats
+
+
+def retry_delay(exc):
+    """Respect a longer rate limit signalled by the service."""
+    if not isinstance(exc, httpx.HTTPStatusError) or exc.response.status_code != 429:
+        return 0
+    header = exc.response.headers.get("Retry-After", "").strip()
+    if header.isascii() and header.isdecimal() and len(header) < 10:
+        return int(header)
+    from email.utils import parsedate_to_datetime
+    import math
+    import time
+    try:
+        return max(0, math.ceil(parsedate_to_datetime(header).timestamp() - time.time()))
+    except (ValueError, TypeError, OverflowError, OSError):
+        return 0
 
 
 def _failure_kind(exc):
@@ -283,6 +300,7 @@ def _extract(db, version, mapping, batch, attempted):
             db.rollback()
             return 0
         reason = _failure_kind(exc)
+        version._retry_after = retry_delay(exc)
         version.features_status = "failed"
         version.extraction_error = reason
         db.commit()
@@ -352,7 +370,8 @@ def extract_pending(db, catalog=None, limit=40, *, batch=None):
         if processed >= limit or (batch and batch.exhausted):
             break
         version = db.get(AppVersion, version_id, populate_existing=True, with_for_update=True)
-        if (version is None or held_for_review(version) or (batch and version.features_status == "done")
+        if (version is None or held_for_review(version) or (batch and batch.on_hold(version))
+                or (batch and version.features_status == "done")
                 or (batch and batch.manual and version.features_status != "failed")):
             db.rollback()
             continue
@@ -371,7 +390,7 @@ def extract_pending(db, catalog=None, limit=40, *, batch=None):
         reason = current.extraction_error
         transient = reason in ("connection", "timeout", "upstream", "http_408") or (reason or "").startswith("http_5")
         failures = failures + 1 if transient else 0
-        if reason in ("auth", "quota") or failures >= 3:
+        if reason in ("auth", "quota", "http_404", "http_405") or failures >= 3:
             logger.warning("暂停本轮抽取 reason=%s，未处理版本留待下轮", reason)
             break
     return total
@@ -521,6 +540,16 @@ def mapped_clues(db, mapping, keys, since):
             yield dict(clue, app_key=key)
 
 
+def matched_evidence(version, key, label, quote, *, page=False):
+    """安卓只展示同版、同身份、同类型且原句仍一致的证据，禁止混用不同端。"""
+    if version.store in REFERENCE_STORES:
+        return (verified_note(version)
+                and (key, label, quote) in disclosures(version.notes, version.version))
+    if key == "margin_vote":
+        return False
+    return store_evidence(version, quote) if page else not _wrong_release(version, quote)
+
+
 def _wrong_release(version, evidence):
     # 旧抽取可能引用合写的往期版本。仅剔除可识别的跨期引文，保留独立识图证据。
     full = version.notes or ""
@@ -546,7 +575,7 @@ def feature_matrix(db, days=365, brokers=None, app_keys=None, compact=False):
     fields = (AppVersion.id, AppVersion.app_key, AppVersion.broker, AppVersion.app_name,
               AppVersion.store, AppVersion.platform, AppVersion.store_app_id, AppVersion.package,
               AppVersion.version, AppVersion.version_code, AppVersion.url, AppVersion.published_at)
-    query = db.query(AppFeature, AppVersion).join(
+    query = db.query(AppFeature, *fields, AppVersion.notes, mobile_proof()).join(
         AppVersion, AppVersion.id == AppFeature.app_version_id).filter(
             AppVersion.features_status == "done", AppFeature.feature_key.in_(list(feature_catalog_map())))
     if since:
@@ -555,20 +584,19 @@ def feature_matrix(db, days=365, brokers=None, app_keys=None, compact=False):
         query = query.filter(AppVersion.broker.in_(brokers))
     if app_keys:
         query = query.filter(AppVersion.app_key.in_(app_keys))
-    from sqlalchemy.orm import load_only
-    rows = query.options(load_only(*fields, AppVersion.notes)).yield_per(128)
-
-    latest = {}
+    latest, android = {}, {}
     observed = set()
-    for feature, version in rows:
-        if _wrong_release(version, feature.evidence):
+    for version in query.yield_per(128):
+        feature = version[0]
+        if not matched_evidence(version, feature.feature_key, feature.feature, feature.evidence):
             continue
         observed.add((mapping.release(version), feature.feature_key))
         key = (mapping.key(version.app_key), feature.feature_key)
-        previous = latest.get(key)
-        if previous is None or (feature.published_at or datetime.min, version.app_key not in mapping.aliases, version.id) > (
-                previous[0].published_at or datetime.min, previous[1].app_key not in mapping.aliases, previous[1].id):
-            latest[key] = (feature, version)
+        for target in (latest, android) if version.store == "xiaomi" else (latest,):
+            previous = target.get(key)
+            rank = (version.published_at or datetime.min, version.app_key not in mapping.aliases, version.id)
+            if previous is None or rank > previous[2]:
+                target[key] = feature, version, rank
 
     versions = db.query(*fields, AppVersion.notes, mobile_proof())
     if app_keys:
@@ -601,7 +629,17 @@ def feature_matrix(db, days=365, brokers=None, app_keys=None, compact=False):
     if compact:
         known = {key for key, _ in latest} | {key for key, _ in manual}
         candidates = [key for key in candidates if key in known]
-    cells = {}
+    def confirmed(found):
+        feature, version, _ = found
+        cell = _app_dict(version, mapping)
+        cell.pop("app_key")
+        cell.update(state="covered", feature=feature.feature, evidence=feature.evidence,
+                    url=version.url if version.store == "xiaomi" else feature.url or version.url,
+                    published_at=version.published_at.isoformat() if version.published_at else None,
+                    evidence_source="android_release" if version.store == "xiaomi" else "automatic")
+        return cell
+
+    cells, android_cells = {}, {}
     for entry in catalog:
         row = {}
         for app_key in candidates:
@@ -616,22 +654,13 @@ def feature_matrix(db, days=365, brokers=None, app_keys=None, compact=False):
                     "evidence_source": "manual",
                 }
             elif found:
-                feature, found_version = found
-                cell = {
-                    "state": "covered", "feature": feature.feature,
-                    "evidence": feature.evidence, "url": feature.url,
-                    "published_at": feature.published_at.isoformat() if feature.published_at else None,
-                    "evidence_source": "automatic",
-                }
+                cell = confirmed(found)
+                if key in android:
+                    android_cells.setdefault(key[1], {})[key[0]] = confirmed(android[key])
             else:
                 if compact:
                     continue
                 cell = {"state": "unknown"}
-            if found and not state:
-                base = _app_dict(found_version, mapping)
-                base.pop("app_key")
-                base["url"] = feature.url or found_version.url
-                cell.update(base)
             row[key[0]] = cell
         cells[entry["feature_key"]] = row
     for clue in mapped_clues(db, mapping, cells, since):
@@ -646,6 +675,7 @@ def feature_matrix(db, days=365, brokers=None, app_keys=None, compact=False):
         "domains": load_feature_catalog()["domains"],
         "apps": [_app_dict(v, mapping) for v in app_list],
         "cells": cells,
+        "android_cells": android_cells,
         "feature_count": len(observed),
         "store_hints": hints,
     }
@@ -656,7 +686,7 @@ def _confirmed_rows(db, keys, since, scope, domain=None):
     v, f = AppVersion, AppFeature
     query = db.query(v.id, v.app_key, v.broker, v.app_name, v.version, v.version_code,
                      v.store, v.platform, v.store_app_id, v.package, v.url, v.published_at,
-                     v.notes, f.feature_key, f.feature, f.evidence).join(
+                     v.notes, mobile_proof(), f.feature_key, f.feature, f.evidence).join(
         f, v.id == f.app_version_id).filter(v.features_status == "done", f.feature_key.in_(keys))
     if domain:
         query = query.filter(f.domain == domain)
@@ -666,7 +696,7 @@ def _confirmed_rows(db, keys, since, scope, domain=None):
         query = query.filter(v.app_key.in_(scope))
     rows = query.order_by(v.published_at.desc().nullslast(), v.id.desc(), f.id).yield_per(128)
     for row in rows:
-        if not _wrong_release(row, row.evidence):
+        if matched_evidence(row, row.feature_key, row.feature, row.evidence):
             yield row
 
 

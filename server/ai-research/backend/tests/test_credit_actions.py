@@ -129,7 +129,7 @@ class CreditActions(TestCase):
 
     def test_rule_only_disclosures_do_not_expand_prompt_or_accept_unverified_model_keys(self):
         catalog = feature_catalog_map()
-        self.assertEqual({k for k, item in catalog.items() if item.get("rule_only")}, {r[0] for r in EXAMPLES} | set(OTHER_ACTIONS))
+        self.assertEqual({k for k, item in catalog.items() if item.get("rule_only")}, {r[0] for r in EXAMPLES} | set(OTHER_ACTIONS) | {"margin_vote"})
         notes = "两融账户新增预约打新。模拟交易支持两融担保品划转。"
         row = SimpleNamespace(notes=notes, raw_payload={}, app_name="示例终端", broker="示例证券", version="1.0")
         with patch("app.app_features.httpx.post") as post:
@@ -138,6 +138,7 @@ class CreditActions(TestCase):
             prompt = post.call_args.kwargs["json"]["messages"][0]["content"]
         self.assertIn("margin_smart", prompt)
         self.assertNotIn("margin_subscription", prompt)
+        self.assertNotIn("margin_vote", prompt)
         for name in OTHER_ACTIONS:
             self.assertNotIn(name, prompt)
         self.assertFalse(store_evidence(row, "两融担保品划转"))
