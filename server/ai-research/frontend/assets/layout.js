@@ -59,6 +59,53 @@
         return p;
     }
 
+    // 只带回页面实际使用的筛选条件。登录页将其放在片段中，避免把搜索词再写进登录请求。
+    const listFilters = "businessLine category subTopic view mode sort tab q tag topic name scope page";
+    const returnFilters = new Map([
+        ["/broker-terminal.html", "tab appKey appKeys featureKey days scope margin store version"],
+        ["/broker-research.html", "workspace scene brokers scope days source q view domain technology step org selected cases page"],
+        ["/broker-feed.html", listFilters], ["/broker-margin.html", listFilters],
+        ["/broker-wealth.html", listFilters], ["/broker-orgs.html", listFilters],
+        ["/broker.html", "category"],
+    ]);
+
+    function pageState(path, suffix) {
+        if (!/^[?#]/.test(suffix) || suffix.length > 8192) return "";
+        const [search, anchor] = suffix.split("#", 2);
+        const allowed = (returnFilters.get(path) || "").split(" ");
+        const query = new URLSearchParams();
+        for (const [key, value] of new URLSearchParams(search)) {
+            if (key && allowed.includes(key) && !query.has(key)) query.set(key, value);
+        }
+        const hash = /^[A-Za-z][\w.-]{0,99}$/.test(anchor || "") ? "#" + anchor : "";
+        const filters = query.toString();
+        return (filters ? "?" + filters : "") + hash;
+    }
+
+    let redirecting = false;
+    function requireLogin() {
+        if (loginPage || redirecting) return;
+        redirecting = true;
+        const path = currentPath();
+        const state = pageState(path, location.search + location.hash);
+        location.replace("/login.html?from=" + encodeURIComponent(path) +
+            (state ? "#return=" + encodeURIComponent(state) : ""));
+    }
+
+    function loginDestination(me) {
+        const paths = me.menus.map(m => m.path).filter(p => /^\/[a-z0-9-]+\.html$/.test(p) && p !== "/login.html");
+        if (paths.includes("/broker-feed.html")) paths.push("/broker-research.html");
+        const from = new URLSearchParams(location.search).get("from") || "";
+        const path = from.split(/[?#]/, 1)[0];
+        // 先按当前用户菜单精确匹配路径，不把外部地址或未经核准的路径交给浏览器。
+        if (paths.includes(path)) {
+            const suffix = from.slice(path.length) || new URLSearchParams(location.hash.slice(1)).get("return") || "";
+            return path + pageState(path, suffix);
+        }
+        if (!me.user.is_admin && paths.includes("/broker-feed.html")) return "/broker-feed.html";
+        return paths[0] || "/briefdesk.html";
+    }
+
     function linkHtml(it, cur) {
         const active = it.href === cur ? "active" : "";
         return `<a href="${it.href}" class="${active}"${active ? ' aria-current="page"' : ""}>${it.icon}${it.label}</a>`;
@@ -309,9 +356,7 @@
                     recordAccess(url, 200, started, attempt, timing);
                     return data;
                 }
-                if (r.status === 401 && !loginPage) {
-                    location.replace("/login.html?from=" + encodeURIComponent(currentPath()));
-                }
+                if (r.status === 401) requireLogin();
                 let msg = "HTTP " + r.status;
                 if ([502,503,504].includes(r.status)) {
                     msg = "服务暂时不可用，请稍后重试（HTTP " + r.status + "）";
@@ -363,5 +408,5 @@
         toastTimer = setTimeout(() => { toastEl.style.opacity = "0"; toastEl.style.transform = "translate(-50%,20px)"; }, 2200);
     }
 
-    window.App = { ready, identity, esc, fetchJson, startClock, toast };
+    window.App = { ready, identity, loginDestination, esc, fetchJson, startClock, toast };
 })();

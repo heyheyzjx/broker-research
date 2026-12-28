@@ -15,6 +15,12 @@ from app.operations import app_stats
 
 
 class ProbeTest(unittest.TestCase):
+    def test_daily_limit_requires_explicit_opt_out(self):
+        self.assertIsNone(recovery.daily_limit("0"))
+        self.assertEqual(recovery.daily_limit("82"), 82)
+        for value in (None, "", "not-set", "-1", "00", " 0", "0.0", "0" * 1000):
+            self.assertEqual(recovery.daily_limit(value), 40)
+
     def test_probe_only_reads_status(self):
         with patch("app.feature_recovery.httpx.stream") as stream:
             for code, state in [(200, "online"), (403, "auth"), (502, "http")]:
@@ -73,6 +79,23 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(self.post.call_count, 5)
         self.assertEqual(recovery.snapshot()["used"], 5)
 
+    @patch.object(recovery, "DAILY", None)
+    def test_unlimited_keeps_metering_batch_size_and_backoff(self):
+        self.seed(5, "failed")
+        self.cache.set(recovery.daily_key(), 98)
+        recovery.recover()
+        self.assertEqual(self.post.call_count, 4)
+        self.assertIsNone(recovery.snapshot()["limit"])
+        self.assertTrue(recovery.request_retry())
+        recovery.recover()
+        self.assertEqual(self.post.call_count, 5)
+        self.assertEqual(recovery.snapshot()["used"], 103)
+        self.assertGreater(self.cache.ttl(recovery.daily_key()), 0)
+        self.cache.set(recovery.PAUSE, "1", ex=30)
+        self.assertFalse(recovery.request_retry())
+        self.assertEqual(recovery.recover()["reason"], "backoff")
+
+    @patch.object(recovery, "DAILY", 40)
     def test_busy_and_budget(self):
         self.seed(2)
         with self.cache.lock(recovery.LOCK, timeout=20):

@@ -155,19 +155,22 @@ window.Operations = (() => {
         metric("网关连接", status[m.gateway] || "未知", "最近检查 " + time(m.checked));
         metric("待处理 / 失败", apps ? apps.pending + " / " + apps.failed : "—",
             apps ? "处理中 " + apps.processing + " 个版本" : "台账不可用");
-        metric("今日文字请求", m.used + " / " + m.limit, "北京时间零点重置");
+        const limited = Number.isInteger(m.limit) && m.limit > 0;
+        metric("今日文字请求", limited ? m.used + " / " + m.limit : m.used + " 次",
+            limited ? "北京时间零点重置" : "不设每日上限，按北京时间统计");
         metric("最近一批", m.finished ? "完成 " + m.completed + " · 失败 " + m.failed + (Number(m.reused) > 0 ? " · 其中复用 " + m.reused : "") : "暂无记录",
             m.finished ? (m.trigger === "manual" ? "手动 " : "自动 ") + time(m.finished) : "网关可达仅代表连接正常");
         const reasons = failureText(apps?.reasons);
         if (reasons) add(box, "p", reasons, "attention");
         const hint = m.pause ? "故障退避中，约 " + Math.ceil(m.pause/60) + " 分钟后可重试" :
-            m.used >= m.limit ? "今日额度已用完" : m.requested ? "已登记，等待下一轮检查" :
+            limited && m.used >= m.limit ? "今日额度已用完" : m.requested ? "已登记，等待下一轮检查" :
             m.busy ? "正在检查或处理" : m.gateway !== "online" ? "等待网关恢复" : "";
-        const msg = add(box, "p", hint || "每 5 分钟检查一次，恢复后自动补处理。每批最多 " + m.size + " 个版本，手动重试共用今日额度。");
+        const msg = add(box, "p", hint || "每 5 分钟检查一次，恢复后自动补处理。每批最多 " + m.size +
+            (limited ? " 个版本，手动重试共用今日额度。" : " 个版本，遇到限流会暂停。"));
         msg.setAttribute("role","status");
         retry.disabled = Boolean(hint) || !apps?.failed;
         retry.onclick = async () => {
-            if (!confirm("下一轮最多重试 " + Math.min(m.size, apps.failed, m.limit-m.used) + " 个失败版本，可能产生模型费用。继续吗？")) return;
+            if (!confirm("下一轮最多重试 " + Math.min(m.size, apps.failed, limited ? m.limit - m.used : m.size) + " 个失败版本，可能产生模型费用。继续吗？")) return;
             retry.disabled = true;
             try {
                 await App.fetchJson("/api/admin/operations/features/retry", {method:"POST",headers:{"X-Feature-Retry":"confirm"}});
