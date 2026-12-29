@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import threading
+import time
 import traceback
 import zipfile
 from contextlib import contextmanager
@@ -165,8 +166,17 @@ class Lab:
         return self.root.locator(f'[data-input="{key}"]:visible').first
 
     def download(self, act, arg=None):
-        with self.page.expect_download() as f:
-            self.click(act, arg)
+        # Chromium can drop the eleventh download in a one-second burst.
+        # Pace only the test clicks, without replaying a missing download.
+        delay = getattr(self, "_next_export", 0) - time.monotonic()
+        if delay > 0:
+            self.page.wait_for_timeout(delay * 1000)
+        try:
+            with self.page.expect_download() as f:
+                self.click(act, arg)
+        except Exception as exc:
+            raise AssertionError(f"Download failed for {act} / {arg} at {self.page.viewport_size}") from exc
+        self._next_export = time.monotonic() + 0.13
         assert not f.value.failure(), f.value.failure()
         return f.value.path().read_bytes()
 
@@ -758,6 +768,45 @@ class Lab:
         assert len(all_rows) == int(summary[0]["复核日数"]) > 12
         assert sum(int(row["复核日数"]) for row in summary if row["汇总口径"] == "逐起点独立核对") == len(all_rows)
         assert all(r["研究编号"] and r["研究截止日"] for r in all_rows)
+        self.click("cohort-runs")
+        sheet = self.root.locator(".runs-sheet")
+        sheet.evaluate("e=>e.scrollIntoView({block:'start'})")
+        self.capture("trigger-runs")
+        assert sheet.evaluate("e=>e.getBoundingClientRect().top>=52 && e.scrollWidth<=e.clientWidth+1")
+        assert sheet.locator(".balance-stats strong").evaluate_all(
+            "els=>els.length===3 && els.every(e=>e.scrollWidth<=e.clientWidth+1)")
+        grouping = self.rows("export-runs", "summary")
+        records = self.rows("export-runs", "days")
+        assert len(grouping) == 6 and sum(int(g["复核日数"]) for g in grouping[1:]) == len(all_rows)
+        assert [r["复核日"] for r in records] == [r["复核日"] for r in all_rows]
+        assert [r["上次复核"] for r in records] == [""] + [r["复核日"] for r in all_rows[:-1]]
+        self.click("page", "1")
+        assert self.root.locator(".runs-ledger tbody tr").first.inner_text().startswith(all_rows[12]["复核日"])
+        self.click("runs-kind", "on")
+        assert self.field("runs~kind").input_value() == "on"
+        if int(grouping[0]["复核日数"]):
+            triggered = self.rows("export-runs", "days")
+            assert len(triggered) == int(grouping[0]["复核日数"])
+            assert all(r["分组"] in ("首次触发", "连续触发", "起点不明") for r in triggered)
+        self.field("runs~kind").select_option("first")
+        self.ready()
+        assert self.rows("export-runs", "summary") == grouping
+        self.field("cohort~phase").select_option("2")
+        self.ready()
+        assert self.field("runs~kind").input_value() == "all"
+        assert self.rows("export-runs", "days") == [
+            {**r, "选择起点": "2"} for r in records if r["所属起点"] == "2"]
+        self.root.locator(".runs-ledger tbody tr").first.locator("td [data-act=jump]").first.click()
+        self.ready()
+        assert self.field("jump-date").input_value() == records[0]["复核日"]
+        self.click("view", "study")
+        self.click("tab", "cohorts")
+        assert not self.root.locator(".runs-ledger").count()
+        self.field("cohort~phase").select_option("0")
+        self.ready()
+        self.click("cohort-runs")
+        self.click("cohort-runs")
+        assert self.rows("export-cohorts", "detail") == all_rows
         self.click("cohort-balance")
         self.root.locator(".balance-sheet").evaluate("e=>e.scrollIntoView({block:'start'})")
         self.capture("balance")

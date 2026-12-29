@@ -1,3 +1,4 @@
+import { runSample, runsView } from "./trigger-runs.js";
 import { balanceView } from "./calendar-balance.js";
 import { pathPanel } from "./trajectory.js";
 import { check } from "../engine/common.js";
@@ -291,8 +292,7 @@ function ledger(s, r, rows) {
 }
 
 export function cohortView(s) {
-  const { report: r, visible } = sample(s);
-  const { on, off, total, diff: spread, counts } = r.overall;
+  const { report: r, visible } = s.runs ? runSample(s) : sample(s);
   const phases = { 0: r.stride > 1 ? "全部起点（可能重叠）" : "全部复核日" };
   if (r.stride > 1)
     for (const x of r.phases) phases[x.phase] = phaseTitle(x.phase) + (x.first ? " · " + x.first : " · 无复核日");
@@ -302,6 +302,13 @@ export function cohortView(s) {
       label("取样起点", select("cohort~phase", phases, r.phase, "取样起点")),
     "controls",
   );
+  const sampling = r.phase
+    ? "从第 " + r.phase + " 次复核起，每 " + r.interval * r.stride + " 个交易日取一次，两组共用同一日历。"
+    : r.stride > 1
+      ? "相邻样本可能共享行情。选一个固定起点，可让两组的窗口都不重叠。"
+      : "当前复核间隔下的观察窗口互不重叠。";
+  if (s.runs) return runsView(s, r, visible, controls, sampling);
+  const { on, off, total, diff: spread, counts } = r.overall;
   const excluded =
     "复核 " +
     total +
@@ -314,11 +321,6 @@ export function cohortView(s) {
     " 次，行情不足或期末停牌 " +
     counts.missing +
     " 次。";
-  const sampling = r.phase
-    ? "从第 " + r.phase + " 次复核起，每 " + r.interval * r.stride + " 个交易日取一次，两组共用同一日历。"
-    : r.stride > 1
-      ? "相邻样本可能共享行情。选一个固定起点，可让两组的窗口都不重叠。"
-      : "当前复核间隔下的观察窗口互不重叠。";
   if (s.balance) return balanceView(s, r, controls, sampling);
   const byGroup = (title, g) => [title, pct(g.mean), g.n + " 次纳入", color(g.mean)];
   const logic = details(
@@ -332,7 +334,8 @@ export function cohortView(s) {
       heading(
         "触发与未触发",
         flex(
-          btn("cohort-balance", "同期对照", { cls: "text" }) +
+          btn("cohort-runs", "首次与连续触发", { cls: "text" }) +
+            btn("cohort-balance", "同期对照", { cls: "text" }) +
             btn("export-cohorts", "导出汇总", { arg: "summary", icon: "down", disabled: !total }),
           "tight wrap",
         ),
