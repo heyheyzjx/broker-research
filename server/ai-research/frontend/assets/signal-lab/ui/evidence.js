@@ -19,7 +19,7 @@ import {
   slice,
 } from "./elements.js";
 import { check } from "../engine/common.js";
-import { signalSample } from "../engine/analytics.js?v=windows1";
+import { signalSample } from "../engine/analytics.js?v=groups1";
 import { csv } from "../engine/csv.js";
 import { actions, decisions, sides } from "../engine/archive.js?v=windows1";
 import { reasons } from "../engine/matching.js";

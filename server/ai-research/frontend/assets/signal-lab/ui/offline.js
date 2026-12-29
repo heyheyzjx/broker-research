@@ -1,4 +1,4 @@
-import { launch } from "./app.js?v=risk1";
+import { launch } from "./app.js?v=groups1";
 export function openResearch(code) {
   const root = document.getElementById("investment-lab");
   const url = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));

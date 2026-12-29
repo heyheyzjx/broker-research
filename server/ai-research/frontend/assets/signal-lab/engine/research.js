@@ -19,8 +19,8 @@ import { historyId, manifest, normalize, tape, datesFor } from "./data.js";
 import { evaluate } from "./formulas.js";
 import { model, settings, signals, layers, layerKeys, ruleLabel, orderFields } from "./policy.js";
 import { simulate } from "./matching.js";
-import { tradeSummary, performance, funnel, signalSample } from "./analytics.js?v=windows1";
-import { accountWindow } from "./segments.js?v=windows1";
+import { tradeSummary, performance, funnel, signalSample } from "./analytics.js?v=groups1";
+import { accountWindow } from "./segments.js?v=groups1";
 
 function normalizeRun(data, raw) {
   fields(raw, ["code", "start", "end", "policy", "settings"], "研究参数");

@@ -24,7 +24,7 @@ import {
   pager,
   slice,
 } from "./elements.js";
-import { sampleSummary, accountTable, points } from "./evidence.js?v=windows1";
+import { sampleSummary, accountTable, points } from "./evidence.js?v=groups1";
 import { check, idFor } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
 import { reasons } from "../engine/matching.js";

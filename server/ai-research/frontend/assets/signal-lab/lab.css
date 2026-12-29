@@ -2208,3 +2208,90 @@
     display: block;
   }
 }
+
+/* The common zero line stays fixed for every signal year. */
+.siglab .cohort-comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 26px;
+  margin-top: 24px;
+}
+@container lab (max-width: 935px) {
+  .siglab .cohort-comparison {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+.siglab .cohort-years {
+  max-height: min(26rem, 55vh);
+  overflow: auto;
+}
+.siglab .cohort-year {
+  display: grid;
+  grid-template-columns: 60px 115px minmax(46px, 1fr) 84px;
+  gap: 14px;
+  align-items: center;
+  padding-block: 7px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+.siglab .cohort-year > :first-child {
+  text-align: left;
+  justify-self: start;
+}
+.siglab .cohort-key,
+.siglab .cohort-gap,
+.siglab .cohort-size {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.siglab .cohort-key > :nth-child(3) {
+  text-align: center;
+}
+.siglab .cohort-axis {
+  height: 18px;
+  position: relative;
+  background: var(--land);
+  border-radius: 4px;
+}
+.siglab .cohort-axis::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  height: 100%;
+  border-left: 1px solid var(--faint);
+}
+.siglab .cohort-axis i {
+  position: absolute;
+  inset-block: 3px;
+  border-radius: 3px;
+}
+.siglab .cohort-axis .positive {
+  left: 50%;
+  background: var(--rise);
+}
+.siglab .cohort-axis .negative {
+  right: 50%;
+  background: var(--fall);
+}
+.siglab .cohort-ledger {
+  scroll-margin-top: 70px;
+}
+@container lab (max-width: 770px) {
+  .siglab .lab-stats.cohort-stats:not(.lab-kpis) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container lab (max-width: 510px) {
+  .siglab .cohort-year {
+    grid-template-columns: 38px 78px minmax(28px, 1fr) 64px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .siglab .cohort-key > :nth-child(3) {
+    visibility: hidden;
+    height: 1px;
+    overflow: hidden;
+  }
+}

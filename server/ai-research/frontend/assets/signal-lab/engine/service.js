@@ -1,11 +1,11 @@
 import { check } from "./common.js";
 import { fromCSV, parseCSV } from "./csv.js";
 import { inspectValue } from "./data.js";
-import { segments } from "./segments.js?v=windows1";
-import { Laboratory } from "./research.js?v=windows1";
+import { segments } from "./segments.js?v=groups1";
+import { Laboratory } from "./research.js?v=groups1";
 import { template } from "./templates.js";
 import { demonstration } from "./demo.js";
-import { calibrate, stability, study } from "./analytics.js?v=windows1";
+import { calibrate, stability, study } from "./analytics.js?v=groups1";
 import { verifyReport, packageReport, sourceFiles, ledgerFiles, recipe, readRecipe } from "./archive.js?v=windows1";
 
 // A study is isolated to the current tab. A failed preview or backtest never overwrites the active run.
