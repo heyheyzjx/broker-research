@@ -2705,3 +2705,26 @@
   .siglab .roll-config > .lab-button { order: 2; }
   .siglab .roll-filter select { flex: 1 1 93px; }
 }
+
+.siglab [data-timing-results] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.siglab [data-timing-results],
+.siglab .timing-ledger { scroll-margin-top: 70px; }
+.siglab .timing-ledger select { min-width: 0; max-width: 100%; }
+.siglab .timing-ledger .lab-field { max-width: 100%; }
+
+.siglab .timing-pair .lab-table {
+  width: 100%;
+  table-layout: fixed;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.siglab .timing-pair .lab-table th:first-child { width: 30%; }
+@container lab (max-width: 510px) {
+  .siglab .timing-pair .lab-table :is(th, td) { padding: 7px 4px; font-size: 12px; }
+  .siglab .timing-pair .lab-table th:first-child { width: 28%; }
+}

@@ -1,3 +1,4 @@
+import { timingView, timingResults } from "./timing.js";
 import {
   h,
   btn,
@@ -194,19 +195,22 @@ export function experiments(s) {
   } else {
     const c = s.sensitivity;
     const intro = {
+      timing: "同一标的、区间、规则和成本，只改每天决策的时间。核对哪些资料晚到，信号与成交有何变化。",
       parameters: "一次调整一个或两个参数。用逗号分隔测试值，最多 60 个组合。",
       cost: "对佣金、最低佣金和滑点施加 0、1.5、2、3 倍压力。滑点取整至最近一档。",
       phase: "复核间隔保持 " + s.result.request.settings.interval + " 日，依次平移首次复核日，比较启动时点的影响。",
     }[c.kind];
     const names = axisNames(s);
-    head =
+    const controls =
       heading(
         "稳定性检验",
-        tabs({ parameters: "参数", cost: "费用压力", phase: "复核起点" }, c.kind, "experiment-kind", "small"),
+        tabs({ parameters: "参数", cost: "费用压力", phase: "复核起点", timing: "决策时点" }, c.kind, "experiment-kind", "small"),
       ) +
       '<p class="lab-note">' +
       h(intro) +
-      "</p>" +
+      "</p>";
+    if (c.kind === "timing") return panel(controls + timingView(s)) + timingResults(s);
+    head = controls +
       (c.kind === "parameters"
         ? '<div class="lab-axis">' +
           label("参数一", select("sensitive~axis", names, c.axis, "参数一")) +
