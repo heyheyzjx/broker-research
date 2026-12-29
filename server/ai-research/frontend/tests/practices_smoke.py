@@ -32,10 +32,10 @@ def review(browser, fixture, user, session, pool, collected, now, reads, dual_st
     products, brokers = list(by_broker.values()), list(by_broker)
     unknown = str(products[0]["trackId"]) + "99"
     with session() as db:
-        def put(i, version, text, *, undated=False, conflict=False):
+        def put(i, version, text, *, undated=False, conflict=False, age=0):
             app = products[i]
             track = unknown if conflict else str(app["trackId"])
-            stamp = now.replace(tzinfo=None)
+            stamp = (now - timedelta(days=age)).replace(tzinfo=None)
             db.add(AppVersion(app_key=app["source_id"], app_name=app["app_name"], broker=app["broker"],
                 store="app_store", store_app_id=app["trackId"], platform="ios", version=version, notes=text,
                 external_version_id=version, published_at=None if undated else stamp, first_observed_at=stamp,
@@ -48,6 +48,7 @@ def review(browser, fixture, user, session, pool, collected, now, reads, dual_st
         put(3, "6.23", "两融新增现券还券。信用交易新增持仓明细。")
         put(1, "6.24", "两融拟向部分客户开放批量委托。应用简介。两融新增模拟操作。")
         put(2, "6.25", "两融新增自助展期，只有收录日期", undated=True)
+        put(0, "4.7", "两融交易持仓增加展示内容", age=75)
         put(0, "9.88", "信用账户新增批量展期，隔离样例", conflict=True)
         db.commit()
     copy = dict(pool[0], id="original", title=brokers[2] + "更新交易入口",
@@ -157,6 +158,44 @@ def review(browser, fixture, user, session, pool, collected, now, reads, dual_st
         page.wait_for_selector("#versions-content .release-row")
         assert page.input_value("#version-store") == "xiaomi" and page.input_value("#version-search") == "v5.2"
         assert "两融交易持仓增加展示内容" in page.inner_text("#versions-content")
+        # 按披露日对照，渠道不得合并。列表与导出均使用已有响应。
+        reads.clear()
+        page.goto(address("trail"))
+        page.wait_for_selector(".pc-trail")
+        page.get_by_label("时间范围").select_option("90")
+        groups = download("导出轨迹")
+        assert len(groups) > 8 and "仅收录日" in levels.inner_text()
+        assert "scope=trail" in page.url
+        page.locator(".pc-review-pages").get_by_text("下一页").click()
+        assert download("导出轨迹") == groups
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        step("position","持仓与负债")
+        actual = [r for r in download("导出轨迹") if r["版本"] in ("5.2","4.9")]
+        assert actual and len({r["来源"] for r in actual}) == 2
+        assert all(r["核查结果"] == ("单日披露" if r["来源"] == "小米应用商店" else "多日同文")
+                   for r in actual)
+        levels.get_by_text("多日同文").click()
+        still = download("导出轨迹")
+        assert {r["版本"] for r in still} == {"4.7","4.9","5.2"}
+        assert {r["不同披露日"] for r in still} == {"3"}
+        assert "view=repeated" in page.url
+        assert reads["/api/broker/practices"] == 1
+        page.reload()
+        page.wait_for_selector(".pc-trail")
+        assert download("导出轨迹") == still
+        trail = page.locator(".pc-trail").first
+        assert trail.locator(".pc-trail-day").count() == 2
+        summary = trail.locator("details summary")
+        summary.click()
+        trail.locator("details .pc-trail-day").wait_for()
+        summary.click()
+        summary.click()
+        assert trail.locator(".pc-trail-day").count() == 3
+        trail.locator("details .pc-trail-day button").click()
+        details.wait_for()
+        assert "4.9" in details.inner_text()
+        page.keyboard.press("Escape")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         page.goto(phase[0]["回查入口"])
         details.wait_for()
         assert phase[0]["证据"] in details.inner_text()
@@ -175,12 +214,16 @@ def review(browser, fixture, user, session, pool, collected, now, reads, dual_st
             assert page.get_by_label("披露来源").input_value() == "news"
             assert page.get_by_text("导出清单", exact=True).is_disabled()
             assert not page.locator(".pc-brief").count()
+            page.get_by_text("披露轨迹", exact=True).click()
+            assert page.get_by_text("导出轨迹", exact=True).is_disabled()
         with patch.dict(user, menus=user["menus"][:1]):
             page.goto(address("audit", source="app"))
             page.wait_for_selector(".pc-audit-row")
             assert "产品冲突" not in levels.inner_text()
             permitted = download("导出核查")
             assert all(not r["APP 标识"] and not r["版本"] for r in permitted)
+            page.get_by_text("披露轨迹", exact=True).click()
+            assert all(not r["APP 标识"] and not r["版本"] and not r["商店标识"] for r in download("导出轨迹"))
             page.get_by_text("周会清单", exact=True).click()
             allowed = download("导出清单")
             assert "broker-terminal" not in str(allowed) and "小米应用商店" not in str(allowed)

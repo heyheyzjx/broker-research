@@ -320,27 +320,116 @@
         }
         return all;
     }
+    // A broker's Apple announcement cannot establish a later pilot on Android.
+    // A provider without a usable name cannot establish continuity either.
+    function trailChannel(r) {
+        if (r.kind === "news" && r.source?.trim()) return ["news", r.source];
+        if (r.kind === "app" && r.app_key && storeQuery(r.provenance))
+            return ["app", r.app_key, r.provenance, r.storeId || ""];
+        return null;
+    }
+    const trailLabels = {changed:"表述有变", repeated:"多日同文", single:"单日披露", undated:"仅收录日"};
+    const trailOrder = Object.keys(trailLabels);
+    const trailDate = r => {
+        const day = disclosedDay(r);
+        return day && /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day)) &&
+            new Date(day).toISOString().startsWith(day) ? day : "";
+    };
+    function trailText(r) {
+        return JSON.stringify([r.quote, r.stage, r.action, r.condition, r.effective, r.audience, !!r.rule,
+            r.kind === "news" ? r.provenance : "", !!r.clue]);
+    }
+
+    // Compare sets, never infer an order among posts released on the same day.
+    // An item with several operations is visible on each affected path.
+    function trails(rows, picked, from, to) {
+        const groups = new Map();
+        for (const r of rows) {
+            const step = stepByScene.get(r.scene), channel = trailChannel(r);
+            if (!step || r.reference || !picked.includes(r.broker) || !channel || !r.quote ||
+                !r.day || r.day < from || r.day > to ||
+                hasDisclosureDay(r) && !trailDate(r)) continue;
+            const operations = distinct(r.mentions.filter(Boolean));
+            if (!operations.length) operations.push("");
+            for (const operation of operations) {
+                const key = JSON.stringify([r.broker, r.scene, channel, operation, !!r.rule]);
+                if (!groups.has(key)) groups.set(key, {broker:r.broker, scene:r.scene,
+                    step, operation, timeline:new Map(), undated:[]});
+                const group = groups.get(key);
+                if (!hasDisclosureDay(r)) {
+                    group.undated.push(r);
+                    continue;
+                }
+                if (!group.timeline.has(r.day)) group.timeline.set(r.day, []);
+                group.timeline.get(r.day).push(r);
+            }
+        }
+        for (const g of groups.values()) {
+            let before;
+            g.changes = 0;
+            g.days = Array.from(g.timeline.keys()).sort().map(day => {
+                const batch = g.timeline.get(day);
+                const texts = new Set(batch.map(trailText));
+                const changed = !!before && (texts.size !== before.size || [...texts].some(t=>!before.has(t)));
+                const label = !before ? "首个披露日" : changed ? "表述有变" : "与前次相同";
+                if (changed) g.changes++;
+                before = texts;
+                return {day, batch, label};
+            });
+            g.level = !g.days.length ? "undated" : g.days.length === 1 ? "single" : g.changes ? "changed" : "repeated";
+            g.items = [...g.days.flatMap(day=>day.batch), ...g.undated];
+        }
+        return [...groups.values()].sort((a,b)=>trailOrder.indexOf(a.level)-trailOrder.indexOf(b.level) ||
+            (b.days.at(-1)?.day || "").localeCompare(a.days.at(-1)?.day || "") ||
+            picked.indexOf(a.broker)-picked.indexOf(b.broker) || steps.indexOf(a.step)-steps.indexOf(b.step));
+    }
+
+    function trailCSV(units, from, to, scenes) {
+        const names = new Map(scenes.map(s=>[s.key, s.name]));
+        const output = [["轨迹序号","机构","环节","场景","细分操作","起日","止日","核查结果","不同披露日","表述变化次数",
+            "披露日序号","对照前次","披露日","收录日","来源","APP 名称","APP 标识","商店标识","版本","披露阶段","材料性质",
+            "证据类型","适用范围","适用条件","生效日表述","标题","原句或线索","回查入口","商店原页"]];
+        units.forEach((unit, i)=>{
+            const entries = [...unit.days, {batch:unit.undated,label:"无披露日，未比较"}];
+            entries.forEach(({batch,label,day}, n)=>{
+                for (const r of batch) output.push([i+1,unit.broker,unit.step.name,names.get(r.scene),unit.operation || "未细分",
+                    from,to,trailLabels[unit.level],unit.days.length,unit.changes,day ? n+1 : "",label,day,collectedDay(r),
+                    r.source,r.app_name,r.app_key,r.storeId,r.version,r.stage,r.rule ? "两融规则" : "两融披露",
+                    origin(r),statedScope(r),r.condition,r.effective,r.title,r.quote,evidencePath(r) || "入口待核实",
+                    r.kind === "app" ? safeURL(r.url) : ""]);
+            });
+        });
+        return csvTable(output);
+    }
+
     function meetingRows(rows, picked, span, changesOnly = true) {
         const items = rows.filter(r => stepByScene.has(r.scene) && picked.includes(r.broker));
         const matches = periodMatches(items, span);
-        const agenda = new Map();
+        const agenda = new Map(), context = new Map();
         for (const row of items) {
-            if (!matches.has(row) || (changesOnly && matches.get(row) === "same")) continue;
+            if (!matches.has(row)) continue;
             const step = stepByScene.get(row.scene);
             const operation = row.mentions.join("、");
             const id = JSON.stringify([step.key, row.broker, row.scene, operation]);
+            // 对照结果使用完整议题核对阶段，隐藏两期同文不能抹去持续的限制。
+            if (!context.has(id)) context.set(id, []);
+            context.get(id).push(row);
+            if (changesOnly && matches.get(row) === "same") continue;
             if (!agenda.has(id)) agenda.set(id, {step, broker:row.broker, operation, items:[]});
             agenda.get(id).items.push(row);
         }
-        for (const item of agenda.values()) {
+        for (const [id, item] of agenda) {
             const cell = periodCell(item.items, span);
-            const channel = r => r.kind + ":" + (r.kind === "app" ? r.app_key : r.source);
-            const transition = cell.state === "changed" && item.operation && distinct(item.items.map(channel)).length === 1 &&
-                cell.prior.every(r => r.stage === "预告待核实") && cell.current.every(r => r.stage === "试点或灰度");
+            const all = context.get(id);
+            const channels = all.map(trailChannel);
+            const {prior, current} = splitPeriods(all, span);
+            const transition = cell.state === "changed" && item.operation && channels.every(Boolean) &&
+                distinct(channels.map(c=>JSON.stringify(c))).length === 1 &&
+                prior.every(r => r.stage === "预告待核实") && current.every(r => r.stage === "试点或灰度");
             item.label = transition ? "预告 → 试点或灰度" : stateLabels[cell.state];
             item.parts = cell;
             item.question = span.warning ? "来源或日期不全，补齐材料后两期披露是否仍有差异？" :
-                item.items.some(r => r.stage === "范围受限") ? "范围限制适用哪些版本，后续是否有调整？" :
+                all.some(r => r.stage === "范围受限") ? "范围限制适用哪些版本，后续是否有调整？" :
                 item.items.some(restrictedStage) ? "预告或试点涉及哪些客户和版本，是否已有后续公告？" :
                 item.items.some(r => r.rule) ? "适用条件与生效日期能否从正式公告中核实？" :
                 item.step.question;
@@ -413,9 +502,10 @@
         let sceneKey = params.get("scene") || "", picked = (params.get("brokers") || "").split(",").filter(Boolean);
         let manual = picked.length > 0;
         let references = params.get("scope") === "reference", differences = false, onlyPicked = false;
-        let review = ["audit","meeting"].includes(params.get("scope")) ? params.get("scope") : "";
+        let review = ["audit","meeting","trail"].includes(params.get("scope")) ? params.get("scope") : "";
         let stepKey = review && steps.some(s => s.key === params.get("step")) ? params.get("step") : "";
-        let level = review === "audit" && Object.hasOwn(auditLabels, params.get("view")) ? params.get("view") : "";
+        const levels = review === "trail" ? trailLabels : review === "audit" ? auditLabels : {};
+        let level = Object.hasOwn(levels, params.get("view")) ? params.get("view") : "";
         let page = review && /^\d{1,5}$/.test(params.get("page")) ? Math.max(1, Number(params.get("page"))) : 1;
         let comparing = params.get("scope") === "periods" || review === "meeting";
         let changesOnly = review === "meeting" ? params.get("view") !== "all" : comparing && params.get("view") === "changes";
@@ -459,7 +549,7 @@
                 url.set("scope", review);
                 if (stepKey) url.set("step", stepKey);
                 if (review === "meeting" && !changesOnly) url.set("view", "all");
-                if (review === "audit" && level) url.set("view", level);
+                if ((review === "audit" || review === "trail") && level) url.set("view", level);
                 if (page > 1) url.set("page", page);
             } else if (comparing) {
                 url.set("scope", "periods");
@@ -526,12 +616,12 @@
         }
         function modes(box, hasRefs = false) {
             const switcher = el(box, "div", "", "pc-switch");
-            const options = [["direct","两融披露"],["periods","两期对读"],["audit","证据核查"],["meeting","周会清单"]];
+            const options = [["direct","两融披露"],["periods","两期对读"],["audit","证据核查"],["trail","披露轨迹"],["meeting","周会清单"]];
             if (hasRefs) options.push(["reference","其他业务借鉴"]);
             for (const [value, label] of options) {
                 const b = button(switcher, label, () => {
                     if (b.getAttribute("aria-pressed") === "true") return;
-                    const next = ["audit","meeting"].includes(value) ? value : "";
+                    const next = ["audit","meeting","trail"].includes(value) ? value : "";
                     if (!manual && !next && !review && comparing !== (value === "periods")) picked = [];
                     if (review && !next && stepKey) sceneKey = stepKey;
                     comparing = value === "periods" || value === "meeting";
@@ -764,7 +854,10 @@
                     picked = distinct((data.products || []).map(p => p.broker)).slice(0, 3);
             }
             const from = days ? offsetDay(data.asOf, 1 - days) : data.since || "";
-            const all = span ? meetingRows(direct, picked, span, changesOnly) :
+            const historyView = review === "trail";
+            const captionLabel = span ? "议题" : historyView ? "轨迹" : "核查";
+            const all = historyView ? trails(direct, picked, from, data.asOf) :
+                span ? meetingRows(direct, picked, span, changesOnly) :
                 auditRows(data, direct, picked, source.value, from, search.value);
             const stepItems = all.filter(item => !stepKey || item.step?.key === stepKey);
             const units = stepItems.filter(item => !level || item.level === level);
@@ -778,7 +871,7 @@
             }
             const heading = el(side, "div");
             el(heading, "strong", "业务环节");
-            el(heading, "span", span ? "议题数" : "核查项");
+            el(heading, "span", span ? "议题数" : historyView ? "轨迹数" : "核查项");
             const options = [{key:"", name:"全部环节"}, ...steps].map(s => [s.key, s.name,
                 all.filter(item => (!s.key || item.step?.key === s.key) && (!level || item.level === level)).length]);
             const quick = el(side, "label", "", "pc-quick");
@@ -799,10 +892,11 @@
             const box = el(panel, "section", "", "card pc-comparison pc-review");
             const title = el(box, "div", "", "pc-heading");
             const caption = el(title, "div");
-            el(caption, "h2", span ? "两融周会清单" : "七项业务证据核查");
+            el(caption, "h2", span ? "两融周会清单" : historyView ? "两融披露轨迹" : "七项业务证据核查");
             el(caption, "p", picked.join("、") || "选择机构后查看材料");
             const actions = el(title, "div", "", "pc-controls");
-            const exportButton = button(actions, span ? "导出清单" : "导出核查", () => {
+            const exportButton = button(actions, span ? "导出清单" : historyView ? "导出轨迹" : "导出核查", () => {
+                if (historyView) return download("两融披露轨迹-"+data.asOf, trailCSV(units,from,data.asOf,data.scenes));
                 download((span ? "两融周会清单-" : "两融证据核查-") + data.asOf, reviewCSV(units, span, from, data.asOf));
             });
             exportButton.disabled = !units.length;
@@ -816,9 +910,12 @@
                 showPeriods(box, span, extra, "所选机构");
             } else {
                 const date = from ? from + " 至 " + data.asOf : "截至 " + data.asOf;
-                el(box, "p", date + "，按机构、产品和来源核查。无证据仅指当前筛选未见材料。", "pc-note");
+                el(box, "p", date + (historyView ?
+                    "。同一机构、来源和操作按披露日排列，APP 分产品与商店。同日多条仅预览一条，可核对全部。每项操作单列，导出含所有页。" :
+                    "，按机构、产品和来源核查。无证据仅指当前筛选未见材料。"), "pc-note");
+                if (historyView) el(box,"p","只比较当前筛选中的表述与适用条件。首个日期仅指所见材料，变化不代表功能上线或下线。","pc-note");
                 const statuses = el(box, "div", "", "pc-levels");
-                for (const [key, label] of Object.entries({"":"全部", ...auditLabels})) {
+                for (const [key, label] of Object.entries({"":"全部", ...(historyView ? trailLabels : auditLabels)})) {
                     const count = key ? stepItems.filter(item => item.level === key).length : stepItems.length;
                     if (key && !count && level !== key) continue;
                     const b = button(statuses, label + " " + count, () => { level = key; reset('.pc-levels [aria-pressed="true"]'); });
@@ -828,7 +925,7 @@
             const meta = el(box, "div", "", "pc-pick pc-review-count");
             meta.tabIndex = -1;
             const lines = reviewCount(units);
-            el(meta, "strong", units.length + (span ? " 项议题" : " 项核查") + " · 导出 " + lines + " 行");
+            el(meta, "strong", units.length + " 项" + captionLabel + " · 导出 " + lines + " 行");
             if (span) {
                 const toggle = el(meta, "label");
                 const input = el(toggle, "input");
@@ -845,10 +942,11 @@
                     "当前筛选没有匹配项。请检查机构、业务环节和来源。");
                 return;
             }
-            const list = el(box, "div", "", span ? "pc-briefs" : "pc-audit");
+            const list = el(box, "div", "", span || historyView ? "pc-briefs" : "pc-audit");
             const offset = (page - 1) * size;
             for (const item of units.slice(offset, offset + size)) {
-                if (span) briefEntry(list, item, span);
+                if (historyView) trailEntry(list, item);
+                else if (span) briefEntry(list, item, span);
                 else auditEntry(list, item);
             }
             if (pages > 1) {
@@ -864,8 +962,47 @@
                 el(nav, "span", page + " / " + pages);
                 button(nav, "下一页", () => go(1)).disabled = page === pages;
             }
-            el(box, "p", span ? "仅对照披露内容。预告、试点和商店说明均需核实适用范围。同文合并阅读，导出保留每份材料。" :
+            el(box, "p", historyView ? "仅有收录日的材料不计入轨迹日期。预告、试点、范围限制需回到原文核实。" :
+                span ? "仅对照披露内容。预告、试点和商店说明均需核实适用范围。同文合并阅读，导出保留每份材料。" :
                 "核查按来源分列，仅有收录日的材料不参加两期对读。产品冲突只列目录项，不归入业务。", "pc-note");
+        }
+        function trailEntry(list, item) {
+            const card = el(list,"article","","pc-brief pc-trail");
+            const head = el(card,"div","","pc-heading");
+            const first = item.items[0];
+            const scene = data.scenes.find(s=>s.key===item.scene)?.name || item.step.name;
+            const caption = el(head,"h3",item.broker);
+            el(caption,"span",scene + " · " + (item.operation || "未细分"));
+            el(head,"span",trailLabels[item.level],"pc-level pc-level-" + item.level);
+            el(card,"p",[first.app_name,first.source,first.storeId,first.rule && "两融规则",
+                item.days.length+" 个披露日",item.changes+" 次表述变化"].filter(Boolean).join(" · "),"pc-note");
+            function dayRow(host, entry) {
+                const {day,batch,label} = entry;
+                const line = el(host,"div","","pc-trail-day");
+                el(line,"time",day);
+                const content = el(line,"div");
+                const r = batch[0];
+                const versions = distinct(batch.map(r=>r.version).filter(Boolean));
+                el(content,"strong",[label,versions.length && (versions.length===1 ? versionLabel(versions[0]) :
+                    versions.length+" 个版本"),r.stage].filter(Boolean).join(" · "));
+                el(content,"p",r.quote);
+                if (r.audience || r.condition) el(content,"small","适用范围 · " + statedScope(r));
+                const b = button(line,"核对当日 "+batch.length+" 条",()=>evidence(batch, item.broker+" · "+day,b),"pc-text");
+            }
+            if (item.days.length) dayRow(card,item.days[0]);
+            if (item.days.length > 2) {
+                const more = el(card,"details");
+                el(more,"summary","中间 "+(item.days.length-2)+" 个披露日");
+                more.ontoggle = () => {
+                    if (!more.open || more.childElementCount>1) return;
+                    for (const entry of item.days.slice(1,-1)) dayRow(more,entry);
+                };
+            }
+            if (item.days.length > 1) dayRow(card,item.days.at(-1));
+            if (item.undated.length) {
+                const b = button(card,"仅有收录日 "+item.undated.length+" 条，未比较",
+                    ()=>evidence(item.undated,item.broker + " · 仅有收录日",b),"pc-text");
+            }
         }
         function auditEntry(list, item) {
             const row = el(list, "article", "", "pc-audit-row");
@@ -1272,7 +1409,7 @@
         load();
     }
     const api = {origin, absence, mount, filter, prepare, choose, group, csv, safeURL, matrix, within, editions,
-                 periods, periodCell, periodMatches, splitPeriods, periodMatrix, auditRows, meetingRows, reviewCSV, reviewCount};
+                 periods, periodCell, periodMatches, splitPeriods, periodMatrix, auditRows, meetingRows, reviewCSV, reviewCount, trails, trailCSV};
     if (typeof module === "object" && module.exports) module.exports = api;
     if (root) root.PracticeStudy = api;
 })(typeof window === "undefined" ? null : window);

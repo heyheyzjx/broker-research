@@ -634,3 +634,75 @@ test("安卓两融只采用同一商店的已核实原句，跨平台新版本�
     assert.equal(data.cells.margin_smart["app-a"].feature, "另一平台");
     assert.equal(terminal.androidView({...data,android_cells:undefined}).apps.length,0);
 });
+
+test("周会不能将苹果预告与安卓试点拼作同一条进展", () => {
+    const before = {...appRecord,day:weekPair.priorStart,stage:"预告待核实",clue:true};
+    const after = {...appRecord,stage:"试点或灰度",clue:true};
+    const label = changed=>practice.meetingRows([before,{...after,...changed}],[checkedOrg],weekPair)[0].label;
+    assert.equal(label({}),"预告 → 试点或灰度");
+    assert.equal(label({provenance:"xiaomi",source:"小米"}),"材料有别");
+    assert.equal(label({app_key:"b"}),"材料有别");
+    assert.equal(label({storeId:"999"}),"材料有别");
+    assert.equal(label({provenance:""}),"材料有别");
+    const still = {...appRecord,quote:"仅限专业投资者",stage:"范围受限"};
+    const rows = [before, after, still, {...still,day:weekPair.priorEnd}];
+    for (const changes of [false, true]) {
+        const [entry] = practice.meetingRows(rows, [checkedOrg], weekPair, changes);
+        assert.equal(entry.label,"材料有别");
+        assert.match(entry.question,/范围限制/);
+        assert.equal(entry.items.length,changes ? 2 : 4);
+        assert.equal(practice.reviewCSV([entry],weekPair,"",weekPair.end).includes(still.quote), !changes);
+    }
+});
+
+test("披露轨迹按机构、场景、具体操作及渠道独立核对，按日期而非版本号排序", () => {
+    const records=practice.prepare({...directory,records:[
+        {...appRecord,day:weekPair.priorStart,version:"3.0"},
+        {...appRecord,day:weekPair.priorEnd,quote:"批量展期限定账户",stage:"试点或灰度",audience:"部分客户"},
+        appRecord,{...appRecord,version:"2.2"},
+        {...appRecord,provenance:"xiaomi",source:"小米",version:"2.3"},
+        {...appRecord,disclosed:false,version:"3.1"},
+        {...appRecord,app_key:"b",app_name:"示例乙",disclosed:false},
+        {...appRecord,broker:"未选机构"},{...appRecord,reference:"其他业务"},
+        {...appRecord,day:"2026-12-31",quote:"未来"},{...appRecord,scene:"other"},
+        {...appRecord,day:"2026-11-31",quote:"无效日期"},
+        {...newsRecord,scene:"extension",mentions:["批量展期","在线办理","在线办理"],quote:"=不执行"},
+        {...newsRecord,scene:"extension",mentions:["批量展期"],source:"转载渠道"},
+    ]});
+    const units=practice.trails(records.reverse(),[checkedOrg],weekPair.priorStart,weekPair.end);
+    assert.equal(units.length,6);
+    const first=units[0];
+    assert.equal(first.level,"changed");
+    assert.deepEqual(first.days.map(d=>d.day),[weekPair.priorStart,weekPair.priorEnd,weekPair.start]);
+    assert.equal(first.changes,2);
+    assert.equal(first.undated.length,1);
+    assert.equal(first.days[2].batch.length,2);
+    assert.equal(units.filter(u=>u.level==="undated").length,1);
+    assert.equal(units.filter(u=>u.level==="single").length,4);
+    assert.equal(units.find(u=>u.items[0].provenance==="xiaomi").items[0].storeId,"invalid.one");
+    const csv=practice.trailCSV(units,"",weekPair.end,directory.scenes);
+    assert.match(csv,/仅收录日/);
+    assert.match(csv,/无披露日，未比较/);
+    assert.match(csv,/'=不执行/);
+    assert.doesNotMatch(csv,/未选机构|其他业务|未来|无效日期/);
+    assert.equal(csv.split("\r\n").length,practice.reviewCount(units)+1);
+});
+
+test("同日不按先后推断阶段，同文增加版本、倒序输入、收录日和核验状态不改变日间判断", () => {
+    const x=appRecord, y={...appRecord,version:"3.2",stage:"预告待核实",clue:true};
+    const previous=[x,y].map(r=>({...r,day:weekPair.priorStart,version:"1.1",verified:true}));
+    const items=[x,y,{...x,version:"2.2"},...previous];
+    const read=rows=>practice.trails(rows,[checkedOrg],weekPair.priorStart,weekPair.end)[0];
+    for (const rows of [items,items.slice().reverse()]){
+        const unit=read(rows);
+        assert.equal(unit.level,"repeated");
+        assert.equal(unit.changes,0);
+        assert.equal(unit.items.length,5);
+        assert.equal(unit.days[1].label,"与前次相同");
+    }
+    assert.equal(read([x,y]).level,"single");
+    assert.equal(read([x,...previous]).level,"changed");
+    assert.equal(read([{...x,audience:"受邀客户"},previous[0]]).level,"changed");
+    assert.equal(read([{...x,condition:"限专业客户"},previous[0]]).level,"changed");
+    assert.equal(read([{...x,disclosed:false},previous[0]]).level,"single");
+});
