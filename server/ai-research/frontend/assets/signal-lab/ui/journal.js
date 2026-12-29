@@ -31,6 +31,7 @@ import {
 import { check } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
 import { matches } from "../engine/forecast.js";
+import { exitsView, sameGroups } from "./exits.js";
 import { rows as probabilityRows, periodsView, resultLabel } from "./forecast.js";
 import { holdingsView } from "./holdings.js";
 import { decisionsView } from "./decisions.js";
@@ -216,7 +217,12 @@ export function noteEditor(s) {
 function attribution(s) {
   const conf = s.attribution,
     a = s.groups;
-  const head = heading("盈利是否依赖少数交易", "", "按信号日可见指标分组，以实际平仓净盈亏为准。");
+  if (s.exitFilter) return exitsView(s);
+  const head = heading(
+    "盈利是否依赖少数交易",
+    s.blind ? "" : btn("exit-filter", "退出复核", { arg: "all" }),
+    "按信号日可见指标分组，以实际平仓净盈亏为准。",
+  );
   const ctl = flex(
     label("分组指标", select("attr~metric", namesOf(s.result), conf.metric, "分组指标")) +
       label("分界值", input("attr~bounds", conf.bounds, "分界值", "text", 'placeholder="如 -5,0,5" maxlength="100"')) +
@@ -224,7 +230,8 @@ function attribution(s) {
       btn("group", "重新分组", { cls: "primary" }),
     "controls",
   );
-  if (!a || !a.summary.n) return head + ctl + empty("暂无平仓结果", "仅统计已结束的交易。");
+  if (!sameGroups(conf, a)) return head + ctl + note("参数已更改，请重新分组。");
+  if (!a.summary.n) return head + ctl + empty("暂无平仓结果", "仅统计已结束的交易。");
   const b = a.summary;
   const rows = (groups) =>
     groups.map((g) => [
@@ -239,6 +246,7 @@ function attribution(s) {
   return (
     head +
     ctl +
+    '<div data-attribution aria-live="polite">' +
     stats(
       [
         ["平仓净盈亏", money(b.pnl)],
@@ -254,7 +262,8 @@ function attribution(s) {
     ) +
     note(
       "每个分组独立剔除组内最大盈利交易。顶部按全样本一次剔除，结果不可直接相加。这是账面敏感性检验，不重新分配资金或重跑交易。",
-    )
+    ) +
+    "</div>"
   );
 }
 function forecast(s) {
