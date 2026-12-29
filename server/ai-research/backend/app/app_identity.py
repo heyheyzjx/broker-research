@@ -6,9 +6,36 @@ from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
-from sqlalchemy import case, func
+from sqlalchemy import case, false, func, true
 
 from app.models import AppVersion
+
+
+# Match *path* IDs only, not IDs in search parameters or unrelated hosts.
+# The same bounded vocabulary is used by the database filter and by in-flight checks.
+_APPLE_HOST = r"^(?:https?:)?//(?:[^/?#@]*@)?(?:apps|itunes)[.]apple[.]com[.]?(?::[0-9]+)?/"
+_APPLE_PATH = _APPLE_HOST + r"(?:[^?#]*/)?id"
+_END_ID = r"(?:[/?#]|$)"
+
+
+def _another_product(track):
+    return _APPLE_PATH + "(?!" + track + _END_ID + ")[0-9]+" + _END_ID
+
+
+def apple_conflict(expected, native, url):
+    """Only contradictory IDs invalidate a known product. Missing metadata is not proof of a match."""
+    return bool((native and str(native) != expected)
+                or re.search(_another_product(re.escape(expected)), (url or "").strip().lower()))
+
+
+def _postgres_mismatch(expected):
+    # Many distinct apps exceed PostgreSQL's compiled-regex cache. Extract path IDs
+    # with a fixed expression and compare them as text. Keep every ID in the path.
+    url = func.lower(func.btrim(AppVersion.url, _VERSION_SPACE))
+    path = func.split_part(func.split_part(url, "?", 1), "#", 1)
+    parts = func.string_to_array(path, "/")
+    other = func.array_remove(parts, "id" + expected)
+    return url.regexp_match(_APPLE_HOST) & (func.array_to_string(other, "/") + "/").regexp_match(r"/id[0-9]+/")
 
 
 @lru_cache(maxsize=1)
@@ -42,6 +69,8 @@ class Registry:
             if track and match and str(track) != match[1]:
                 return None
             key = self.apple.get(str(track or match[1]))
+            if key and apple_conflict(str(self.apps[key]["trackId"]), track, url):
+                return None
             if key and (not broker or broker == self.apps[key]["broker"]):
                 return key
             return None
@@ -50,7 +79,9 @@ class Registry:
         if not name or not broker or name in (broker, broker + "APP"):
             return None
         named = [k for k in keys if name in (self.apps[k]["app_name"], self.apps[k].get("full_name"))]
-        return named[0] if len(named) == 1 else None
+        if len(named) != 1 or apple_conflict(str(self.apps[named[0]]["trackId"]), track, url):
+            return None
+        return named[0]
 
 
 @lru_cache(maxsize=1)
@@ -70,6 +101,7 @@ def trim_version(dialect):
 class AppMap(Registry):
     def __init__(self, db, records=None):
         super().__init__(records)
+        self._dialect = db.get_bind().dialect.name
         # 同一旧键必须一致指向同一款产品，标识冲突保留分列。
         candidates = defaultdict(set)
         rows = db.query(AppVersion.app_key, AppVersion.store, AppVersion.broker, AppVersion.app_name,
@@ -93,6 +125,35 @@ class AppMap(Registry):
         selected = self.expand(self.brokers.get(broker, ()))
         return (AppVersion.app_key.in_(selected) | fallback) if selected else fallback
 
+    def disputed(self, row, evidence_url=None):
+        """An ambiguous legacy key stays separate. Never auto-move it to either product."""
+        app = self.apps.get(self.key(row.app_key)) if row.store == "app_store" else None
+        if not app:
+            return False
+        expected = str(app["trackId"])
+        return bool(apple_conflict(expected, row.store_app_id, row.url) or
+                    (evidence_url and apple_conflict(expected, None, evidence_url)))
+
+    def available(self):
+        """Filter before deduplication, counters and pagination, without loading the release history."""
+        if not self.apps:
+            return true()
+        v = AppVersion
+        ids = {k: str(a["trackId"]) for k, a in self.apps.items()}
+        track = case(ids, value=v.app_key)
+        if self._dialect == "postgresql":
+            mismatch = _postgres_mismatch(track)
+        else:
+            pattern = _another_product(case({k: re.escape(t) for k, t in ids.items()}, value=v.app_key))
+            mismatch = func.lower(func.trim(v.url, _VERSION_SPACE)).regexp_match(pattern)
+        # The guard keeps unregistered keys out of the regex, including unresolved legacy rows.
+        return case(
+            (v.store != "app_store", true()),
+            (v.app_key.notin_(ids), true()),
+            ((v.store_app_id != "") & (v.store_app_id != track), false()),
+            else_=~mismatch,
+        )
+
     def identity(self, row):
         key = self.key(row.app_key)
         app = self.apps.get(key, {})
@@ -108,6 +169,7 @@ class AppMap(Registry):
     def release_index(self, scoped, *flags):
         """SQL 版 release/unique。目录、版本演进和档案均先选正式标识再统计或翻页。"""
         v = AppVersion
+        scoped = scoped.filter(self.available())
         dialect = scoped.session.get_bind().dialect.name
         key = v.app_key
         order = []
@@ -137,6 +199,8 @@ class AppMap(Registry):
     def unique(self, rows):
         chosen = {}
         for row in rows:
+            if self.disputed(row):
+                continue
             release = self.release(row)
             if release not in chosen or (chosen[release].app_key in self.aliases
                                          and row.app_key not in self.aliases):

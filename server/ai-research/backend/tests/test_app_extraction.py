@@ -125,6 +125,20 @@ class ExtractionTest(TestCase):
         self.assertEqual(primary.features_status, "done")
         self.assertEqual(self.db.query(AppFeature).count(), 0)
 
+    def test_disputed_evidence_cannot_be_reused_by_the_scheduler(self):
+        primary, alias = self.pair(features_status="failed")
+        primary.input_hash = features_input_hash(primary)
+        primary.features_status = "done"
+        primary.extracted_at = datetime.utcnow()
+        self.db.add(AppFeature(app_version_id=primary.id, feature_key="margin_contract", domain="margin",
+                               feature="展期", evidence="合约批量展期", url="https://apps.apple.com/id801000002"))
+        self.db.commit()
+        self.assertEqual(extract_pending(self.db), 1)
+        self.post.assert_called_once()
+        restored = self.db.query(AppFeature).filter_by(app_version_id=alias.id).one()
+        self.assertEqual(restored.url, alias.url)
+        self.assertEqual(restored.feature, "合约展期")
+
     def test_different_or_unverified_material_must_not_reuse(self):
         for delta in (dict(raw_payload={"version_notes":"另一份说明"}),dict(notes="新增条件单"),
                       dict(url="https://example.org/a",app_name="长城炼金术"),

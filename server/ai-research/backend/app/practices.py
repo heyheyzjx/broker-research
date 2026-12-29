@@ -4,12 +4,11 @@ from datetime import datetime, time, timedelta
 from functools import lru_cache
 import re
 from typing import NamedTuple
-from urllib.parse import urlsplit
 
 from app.aihot_broker import ORG_TOPICS
 from app.android_apps import directory as android_directory, verified_note
 from app.app_features import note_matches, note_sections, section_keys, uncertain_change
-from app.app_identity import AppMap, catalog
+from app.app_identity import AppMap, apple_conflict, catalog
 from app.broker_relevance import CLAUSES, CREDIT_SCOPE, PLANNED
 from app.credit_language import STORE_RULES, STORE_CREDIT, credit_pairs
 from app.models import AppVersion
@@ -323,14 +322,7 @@ def _conflict(row, app):
     if row.store == "xiaomi":
         pair = android_directory().get(row.app_key)
         return bool(pair and any(value and value != pair[1]["package"] for value in (row.package, row.store_app_id)))
-    try:
-        parts = urlsplit(row.url or "")
-    except ValueError:
-        return False
-    ids = [row.store_app_id]
-    if parts.hostname in ("apps.apple.com", "itunes.apple.com"):
-        ids.extend(re.findall(r"/id(\d+)(?=/|$)", parts.path))
-    return any(value and str(value) != str(app["trackId"]) for value in ids)
+    return apple_conflict(str(app["trackId"]), row.store_app_id, row.url)
 
 
 def _catalog_row(app):

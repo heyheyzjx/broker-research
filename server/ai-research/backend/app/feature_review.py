@@ -57,10 +57,10 @@ def _chunks(query):
 
 def _features(db, versions):
     results = defaultdict(list)
-    for key, name, label, evidence in db.query(
-            AppFeature.app_version_id, AppFeature.feature_key, AppFeature.feature, AppFeature.evidence
+    for key, name, label, evidence, origin in db.query(
+            AppFeature.app_version_id, AppFeature.feature_key, AppFeature.feature, AppFeature.evidence, AppFeature.url
     ).filter(AppFeature.app_version_id.in_([v.id for v in versions])).order_by(AppFeature.id):
-        results[key].append(dict(feature_key=name, feature=label, evidence=evidence))
+        results[key].append(dict(feature_key=name, feature=label, evidence=evidence, origin=origin))
     return results
 
 
@@ -79,7 +79,10 @@ def _peers(db, mapping, inputs):
         for row in batch:
             identity = _inputs(row, mapping)
             if identity in candidates:
-                yield identity, row, results[row.id]
+                records = results[row.id]
+                # A disputed feature set is not the same as verified absence.
+                conflict = any(mapping.disputed(row, r["origin"]) for r in records)
+                yield identity, row, None if conflict else records
 
 
 def _compare(v, identity, peers, existing):
@@ -93,7 +96,7 @@ def _compare(v, identity, peers, existing):
     # 仅归属一致、材料一致且功能原句仍可逐条回查的同版才可选。多份结果不一致时停止。
     chosen = None
     for peer, original in peers:
-        if _material(peer) != _material(v):
+        if original is None or _material(peer) != _material(v):
             return "review", None
         features = sorted(_valid_features(original, v, feature_catalog_map()))
         if len(features) != len(original) or (chosen and chosen[1] != features):

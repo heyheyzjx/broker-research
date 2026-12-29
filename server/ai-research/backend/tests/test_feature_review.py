@@ -91,6 +91,22 @@ class ReviewTest(TestCase):
         stale()
         self.assertEqual(self.db.query(AppFeature).count(), 2)
 
+    def test_disputed_feature_source_cannot_become_an_empty_verified_set(self):
+        peer, target = self.pair()
+        before = review.inspect(self.db)
+        self.assertEqual(before["batch"], 1)
+        bad = "https://apps.apple.com/cn/app/id801000002"
+        self.db.query(AppFeature).filter_by(app_version_id=peer.id).one().url = bad
+        self.db.commit()
+        after = review.inspect(self.db)
+        self.assertEqual((after["batch"], after["totals"]["review"]), (0, 1))
+        self.assertNotIn(bad, json.dumps(after))
+        with self.assertRaises(review.StalePlan):
+            review.inspect(self.db, before["digest"])
+        self.assertEqual(target.features_status, "failed")
+        self.assertEqual(self.db.query(AppFeature).count(), 1)
+        self.model.assert_not_called()
+
     def test_grouped_without_leaks_and_no_queries_per_failure(self):
         for i in range(27):
             self.pair(str(i))
