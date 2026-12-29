@@ -344,7 +344,8 @@ export function overview(s) {
       '<span>策略与买入持有的期末权益差 ' +
         paint(a.excess, money((Math.round(s.result.days.at(-1).equity * 100) - Math.round(s.result.days.at(-1).benchmark * 100)) / 100)) +
         "</span>" +
-        btn("test-tab", "超额拆解", { arg: "relative", cls: "text", after: "arrow" }),
+        btn("test-tab", "超额拆解", { arg: "relative", cls: "text", after: "arrow" }) +
+        btn("test-tab", "滚动区间", { arg: "rolling", cls: "text", after: "arrow" }),
       "rel-open",
     ) +
     extra.join("") +

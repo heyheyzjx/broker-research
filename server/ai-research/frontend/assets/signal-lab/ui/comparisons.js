@@ -480,7 +480,11 @@ export function segmentView(s) {
   const initial = panel(
     heading(
       "分段检验",
-      data ? btn("export-segments", s.independent ? "导出独立账户 CSV" : "导出连续账户 CSV", { icon: "down" }) : "",
+      flex(
+        btn("test-tab", "滚动区间", { arg: "rolling", after: "arrow" }) +
+          (data ? btn("export-segments", s.independent ? "导出独立账户 CSV" : "导出连续账户 CSV", { icon: "down" }) : ""),
+        "wrap",
+      ),
       "把持仓从前段带入，或每段从现金起步。指标均保留此前的预热，交易成本与当前方案一致。",
     ) +
       flex(

@@ -6,21 +6,22 @@ import { csv, fileNames } from "../engine/csv.js";
 
 import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=paths1";
 import { h, num, compact, icon, flex, heading, note, table, jump, input, label, toggle, tag, btn } from "./elements.js";
-import { appHeader, innerTabs, helpPane } from "./header.js?v=relative1";
+import { appHeader, innerTabs, helpPane } from "./header.js?v=rolling1";
 import { holdingCSV, holdingLocation } from "./holdings.js";
 import { relativeView, relativeCSV } from "./relative.js";
+import { rollingView, rollingCSV, rollingSpec } from "./rolling.js";
 import { levelView, levelCSV } from "./levels.js";
 import { cohortView, cohortCSV } from "./cohorts.js?v=trace1";
 import { trajectoryCSV, updateTrajectory } from "./trajectory.js";
 import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js?v=paths1";
 import { draw, cursor, point } from "./chart.js";
-import { names, overview, dayPanel } from "./overview.js?v=relative1";
-import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=relative1";
+import { names, overview, dayPanel } from "./overview.js?v=rolling1";
+import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=rolling1";
 import { executionCSV } from "./disposition.js";
-import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=stability1";
+import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=rolling1";
 import { stabilityCSV } from "./stability.js";
 import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=paths1";
-import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=relative1";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=rolling1";
 
 export function launch(root, { worker, owner, offline = false }) {
   const book = localBook(owner);
@@ -166,6 +167,7 @@ export function launch(root, { worker, owner, offline = false }) {
     if (s.view === "library") return library(s);
     if (s.tab === "drawdowns") return drawdownView(s);
     if (s.tab === "walk") return walkForward(s);
+    if (s.tab === "rolling") return rollingView(s);
     if (s.tab === "segments") return segmentView(s);
     if (s.tab === "freeze") return frozen(s);
     if (s.tab === "relative") return relativeView(s);
@@ -263,6 +265,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.groups = null;
     s.calibration = null;
     const metric = selectMetric(result);
+    s.rolling = { span: 20, offset: -1, quality: "daily", year: "", outcome: "all", sort: "last" };
     s.relative = { group: "directions", key: "", sort: "last" };
     s.levels = { metric, lookback: 60, horizon: 20, signal: "any", phase: 0, year: "", filter: "all" };
     s.chartMetric = metric;
@@ -651,6 +654,18 @@ export function launch(root, { worker, owner, offline = false }) {
       case "path-day":
         if (!s.blind && s.view === "study" && s.tab === "cohorts") s.pathDay = updateTrajectory(node);
         return;
+      case "rolling":
+        if (changed && !s.blind && s.view === "backtest" && s.tab === "rolling" && own(s.rolling, k)) {
+          if (["span", "offset", "quality"].includes(k)) Object.assign(s.rolling, { year: "", outcome: "all" });
+          if (k === "span") Object.assign(s.rolling, { span: Number(v), offset: -1 });
+          else if (k === "offset") s.rolling.offset = v === "any" ? -1 : Number(v.slice(1));
+          else if (k === "year") s.rolling.year = v === "all" ? "" : v.slice(1);
+          else s.rolling[k] = v;
+          clearPage();
+          render();
+          $('[data-input="' + input + '"]').focus({ preventScroll: true });
+        }
+        return;
       case "relative":
         if (changed && !s.blind && s.view === "backtest" && s.tab === "relative" && own(s.relative, k)) {
           s.relative[k] = v;
@@ -986,7 +1001,7 @@ export function launch(root, { worker, owner, offline = false }) {
       }
       case "window-open": {
         cleanOnly();
-        const spec = windowSpec(s, arg);
+        const spec = arg.startsWith("rolling~") ? rollingSpec(s, arg.slice(8)) : windowSpec(s, arg);
         const replay = arg === "restored" ? { result: s.result, ...s.restoredWindow } : await compute("window", spec);
         s.evidence = evidenceState(spec, replay);
         return showEvidence();
@@ -1045,6 +1060,12 @@ export function launch(root, { worker, owner, offline = false }) {
         return;
       }
       case "page":
+        if (s.view === "backtest" && s.tab === "rolling" && !s.blind && !currentModal) {
+          s.page = Number(arg);
+          render();
+          $(".roll-ledger").scrollIntoView({ block: "start" });
+          return;
+        }
         if (s.view === "study" && s.tab === "events" && s.eventExec && !currentModal) {
           s.execFilter.page = Number(arg);
           render();
@@ -1112,6 +1133,27 @@ export function launch(root, { worker, owner, offline = false }) {
         render();
         $(act === "level-open" ? '[data-input="level~filter"]' : '[data-input="level~year"]').focus({ preventScroll: true });
         $(".level-ledger").scrollIntoView({ block: "start" });
+        return;
+      case "rolling-group":
+      case "rolling-year": {
+        check(!s.blind && s.view === "backtest" && s.tab === "rolling", "请先打开滚动区间");
+        const year = act === "rolling-year";
+        if (!year) s.rolling.offset = Number(arg);
+        Object.assign(s.rolling, { year: year ? arg : "", outcome: "all" });
+        clearPage();
+        render();
+        $(year ? '[data-input="rolling~year"]' : '[data-input="rolling~offset"]').focus({ preventScroll: true });
+        $(year ? ".roll-ledger" : ".roll-config").scrollIntoView({ block: "start" });
+        return;
+      }
+      case "rolling-csv":
+        cleanOnly();
+        check(!s.blind && s.view === "backtest" && s.tab === "rolling", "请先打开滚动区间");
+        download(
+          s.result.code + "-" + s.rolling.span + "d-rolling-" + arg + ".csv",
+          rollingCSV(s, arg === "detail"),
+          "text/csv;charset=utf-8",
+        );
         return;
       case "rel-days":
         check(!s.blind && s.view === "backtest" && s.tab === "relative", "请先打开超额拆解");

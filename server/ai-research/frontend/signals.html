@@ -111,7 +111,7 @@
         .gauge-divider { display: none; }
     }
 </style>
-<link rel="stylesheet" href="/assets/signal-lab/lab.css?v=relative1">
+<link rel="stylesheet" href="/assets/signal-lab/lab.css?v=rolling1">
 <style>
     #signals-retry[hidden], #signals-mode[hidden], #legacy-signals[hidden], #investment-lab[hidden] {display:none}
     .research-entry {display:flex; width:fit-content; max-width:100%; gap:4px; padding:4px; margin:18px 0 3px;
@@ -1114,7 +1114,7 @@ window.addEventListener("DOMContentLoaded", async () => {
         lab.textContent = "正在载入投研实验室…";
         let worker;
         try {
-            const {launch} = await import("/assets/signal-lab/ui/app.js?v=relative1");
+            const {launch} = await import("/assets/signal-lab/ui/app.js?v=rolling1");
             if (!display() || !selected()) return;
             worker = new Worker("/assets/signal-lab/worker.js?v=paths1", {type:"module"});
             instance = launch(lab, {worker, owner:"admin-" + owner});
