@@ -73,7 +73,7 @@
         const subTopics = options.subTopics || [];
         const querySubTopic = qs0.get("subTopic") || "";
         const state = {
-            view: fixedLine === "margin" && qs0.get("view") === "series" ? "series" :
+            view: fixedLine === "margin" && ["series","contracts"].includes(qs0.get("view")) ? qs0.get("view") :
                 options.allowSelected && (qs0.get("view") === "selected" || qs0.get("mode") === "selected") ? "selected" : "all",
             businessLine: initialLine,
             subTopic: subTopics.some(x => x[0] === querySubTopic) ? querySubTopic : "",
@@ -95,7 +95,7 @@
         const viewTabs = options.allowSelected ? `<div class="bl-pills" aria-label="内容范围">
             <button type="button" data-view="all">全部动态</button>
             <button type="button" data-view="selected">精选</button>
-            ${fixedLine === "margin" ? '<button type="button" data-view="series">业务知识库</button>' : ""}
+            ${fixedLine === "margin" ? '<button type="button" data-view="series">业务知识库</button><button type="button" data-view="contracts">两融合同</button>' : ""}
         </div>` : "";
         const lineTabs = options.showBusinessLines ? `<div class="bl-pills bl-lines" aria-label="业务归属">
             <button type="button" data-line="">全部</button>
@@ -191,6 +191,11 @@
                 return;
             }
             const p = new URLSearchParams();
+            if (state.view === "contracts") {
+                if (new URLSearchParams(location.search).get("view") !== "contracts")
+                    history.replaceState(null, "", "?view=contracts");
+                return;
+            }
             if (state.view === "series") {
                 history.replaceState(null, "", "?view=series");
                 return;
@@ -209,7 +214,7 @@
         function updateControls() {
             if (fixedLine === "margin") {
                 for (const node of root.querySelectorAll(".bl-subtopics,.bl-sort,.bl-status"))
-                    node.hidden = state.view === "series";
+                    node.hidden = state.view === "series" || state.view === "contracts";
             }
             root.querySelectorAll("[data-view]").forEach(b => {
                 b.classList.toggle("active", b.dataset.view === state.view);
@@ -529,6 +534,29 @@
             }
         }
 
+        async function loadContracts(signal) {
+            pool = [];
+            beforeLoad(true);
+            try {
+                const contracts = await App.fetchJson("/api/broker/margin-contracts", {signal});
+                if (signal.aborted) return;
+                els.result.textContent = "";
+                window.MarginContracts.mount(els.list, contracts, signal);
+            } catch (error) {
+                if (signal.aborted) return;
+                els.list.replaceChildren();
+                els.result.textContent = "";
+                els.error.textContent = "两融合同暂时无法读取，请稍后重试";
+                els.error.hidden = false;
+                const retry = document.createElement("button");
+                retry.type = "button";
+                retry.textContent = "重新加载";
+                retry.className = "mc-retry";
+                retry.onclick = () => load(true);
+                els.list.append(retry);
+            }
+        }
+
         async function loadSeries(signal) {
             pool = [];
             beforeLoad(true);
@@ -733,6 +761,7 @@
             controller = new AbortController();
             const {signal} = controller;
             if (state.topic) return loadTopic(signal);
+            if (state.view === "contracts") return loadContracts(signal);
             if (state.view === "series") return loadSeries(signal);
             if (state.view === "selected") return loadSelected(reset, signal);
             return loadPool(signal);
@@ -778,6 +807,7 @@
             const view = ev.target.closest("[data-view]");
             if (view) {
                 clearTimeout(searchTimer);
+                if (state.view === "contracts" || view.dataset.view === "contracts") els.q.value = "";
                 state.q = els.q.value.trim();
                 state.view = view.dataset.view;
                 resetAndLoad();

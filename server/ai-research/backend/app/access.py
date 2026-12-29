@@ -16,6 +16,7 @@ READ_MENUS = {
     "/broker/timeline": NEWS | {"broker-about"},
     "/broker/pool": NEWS,
     "/broker/margin-series": {"broker-margin"},
+    "/broker/margin-contracts": {"broker-margin"},
     "/broker/original/{item_id}": NEWS,
     "/broker/stories/{public_id}": NEWS,
     "/broker/topic-hub": {"broker-orgs"},
