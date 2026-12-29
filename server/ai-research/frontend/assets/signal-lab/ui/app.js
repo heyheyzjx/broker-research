@@ -16,7 +16,8 @@ import { trajectoryCSV, updateTrajectory } from "./trajectory.js";
 import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js?v=paths1";
 import { draw, cursor, point } from "./chart.js";
 import { names, overview, dayPanel } from "./overview.js?v=rolling1";
-import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=decisions1";
+import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=touch1";
+import { touchCSV } from "./first-touch.js";
 import { executionCSV } from "./disposition.js?v=decisions1";
 import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=clocks1";
 import { timingCSV } from "./timing.js";
@@ -225,6 +226,13 @@ export function launch(root, { worker, owner, offline = false }) {
   }
   function resetExecution() {
     s.execFilter = { stage: "all", status: "all", page: 0 };
+    resetTouch();
+  }
+  function resetTouch(change = {}) {
+    s.touch = { gain: 300, loss: 200, ...s.touch, page: 0, filter: "eligible", date: "", ...change };
+  }
+  function touchActive() {
+    return !s.blind && s.view === "study" && s.tab === "events" && s.eventTouch && !!s.events;
   }
   function clearPage() {
     s.page = 0;
@@ -261,6 +269,8 @@ export function launch(root, { worker, owner, offline = false }) {
     s.cohort = { mode: "all", horizon: 20, phase: 0, year: "", filter: "all" };
     s.events = null;
     s.eventExec = false;
+    s.eventTouch = false;
+    s.touch = null;
     resetExecution();
     s.risk = { sort: "depth", state: "all", selected: null, page: 0 };
     s.scanned = null;
@@ -727,6 +737,13 @@ export function launch(root, { worker, owner, offline = false }) {
           $('[data-input="' + input + '"]').focus({ preventScroll: true });
         }
         return;
+      case "touch":
+        if (changed && touchActive() && (k === "gain" || k === "loss")) {
+          resetTouch({ [k]: Number(v) });
+          render();
+          $('[data-input="' + input + '"]').focus({ preventScroll: true });
+        }
+        return;
       case "exec-status":
         if (changed) {
           s.execFilter.status = v;
@@ -1109,6 +1126,13 @@ export function launch(root, { worker, owner, offline = false }) {
           $(".roll-ledger").scrollIntoView({ block: "start" });
           return;
         }
+        if (touchActive() && !currentModal) {
+          s.touch.page = Number(arg);
+          s.touch.date = "";
+          render();
+          $(".touch-list").scrollIntoView({ block: "start" });
+          return;
+        }
         if (s.view === "study" && s.tab === "events" && s.eventExec && !currentModal) {
           s.execFilter.page = Number(arg);
           render();
@@ -1171,10 +1195,15 @@ export function launch(root, { worker, owner, offline = false }) {
       case "level-open":
       case "level-year":
         check(!s.blind && s.view === "study" && s.tab === "levels", "请先打开指标分层");
-        Object.assign(s.levels, act === "level-open" ? { year: "", filter: "tier" + arg } : { year: arg, filter: "all" });
+        Object.assign(
+          s.levels,
+          act === "level-open" ? { year: "", filter: "tier" + arg } : { year: arg, filter: "all" },
+        );
         clearPage();
         render();
-        $(act === "level-open" ? '[data-input="level~filter"]' : '[data-input="level~year"]').focus({ preventScroll: true });
+        $(act === "level-open" ? '[data-input="level~filter"]' : '[data-input="level~year"]').focus({
+          preventScroll: true,
+        });
         $(".level-ledger").scrollIntoView({ block: "start" });
         return;
       case "rolling-group":
@@ -1229,6 +1258,38 @@ export function launch(root, { worker, owner, offline = false }) {
         download(
           s.result.code + "-" + s.cohort.horizon + "d-cohorts-" + arg + ".csv",
           cohortCSV(s, arg === "detail"),
+          "text/csv;charset=utf-8",
+        );
+        return;
+      case "touch-view":
+        check(!s.blind && s.view === "study" && s.tab === "events" && !s.eventExec && s.events, "请先打开触发后表现");
+        s.eventTouch = !s.eventTouch;
+        render();
+        $('[data-act="touch-view"]').focus({ preventScroll: true });
+        return;
+      case "touch-filter":
+        if (!touchActive()) return;
+        resetTouch({ filter: arg });
+        render();
+        $('.touch-list [aria-pressed="true"]').focus({ preventScroll: true });
+        return;
+      case "touch-detail": {
+        if (!touchActive()) return;
+        const previous = s.touch.date;
+        s.touch.date = arg;
+        render();
+        const node = arg
+          ? $('.touch-path [data-act="touch-detail"]')
+          : $('[data-act="touch-detail"][data-arg="' + previous + '"]');
+        node?.focus({ preventScroll: true });
+        (arg ? $(".touch-path") : node)?.scrollIntoView({ block: arg ? "start" : "center" });
+        return;
+      }
+      case "export-touch":
+        cleanOnly();
+        download(
+          s.result.code + "-" + s.events.focus + "d-" + (arg === "path" ? s.touch.date + "-path" : "touch") + ".csv",
+          touchCSV(s, arg === "path"),
           "text/csv;charset=utf-8",
         );
         return;

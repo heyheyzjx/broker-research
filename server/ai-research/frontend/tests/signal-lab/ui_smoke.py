@@ -552,6 +552,39 @@ class Lab:
         assert self.field("jump-date").input_value() == recovered[0]["谷底日"]
         self.click("view", "backtest")
 
+    def first_touch(self, overlap):
+        self.click("touch-view")
+        self.click("touch-filter", "all")
+        all_rows = self.rows("export-touch", "")
+        assert len(all_rows) == len({r["信号日"] for r in all_rows}) > 12
+        assert [r["信号日"] for r in all_rows if r["观察状态"] == "重叠已排除"] == [r["信号日"] for r in overlap]
+        self.click("page", "1")
+        assert all_rows[12]["信号日"] in self.root.locator(".touch-rows li").first.inner_text()
+        self.field("touch~gain").select_option("500")
+        self.field("touch~loss").select_option("100")
+        assert self.btn("touch-filter", "eligible").get_attribute("aria-pressed") == "true"
+        eligible = self.rows("export-touch", "")
+        assert [r["信号日"] for r in eligible] == [r["信号日"] for r in all_rows if r["观察状态"] == "已纳入"]
+        assert all(r["上界涨幅(%)"] == "5" and r["下界跌幅(%)"] == "1" for r in eligible)
+        assert self.root.locator(".touch-list").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+        self.root.locator(".touch-stats").evaluate("e=>e.scrollIntoView({block:'center'})")
+        self.capture("first-touch")
+        selected = eligible[0]
+        self.click("touch-detail", selected["信号日"])
+        chart = self.root.locator(".touch-chart")
+        assert chart.locator("svg").count() == 1 and chart.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+        self.capture("first-path")
+        path = self.rows("export-touch", "path")
+        assert len(path) == 20 and path[0]["交易日"] == selected["起算日"]
+        assert path[-1]["交易日"] == selected["观察截止日"]
+        assert all(r["信号日"] == selected["信号日"] and r["研究编号"] == selected["研究编号"] for r in path)
+        self.click("touch-detail", "")
+        assert not self.root.locator(".touch-path").count()
+        self.click("touch-filter", "excluded")
+        assert all(r["结果"] == "未纳入" for r in self.rows("export-touch", ""))
+        self.click("touch-view")
+        assert self.field("event-filter").input_value() == "overlap" and "2 / " in self.root.inner_text()
+
     def disposition(self, overlap):
         self.click("event-view")
         report = self.rows("export-execution")
@@ -766,6 +799,7 @@ class Lab:
         overlap = self.rows("export-events")
         assert len(overlap) > 12 and all(r["观察状态"] == "重叠已排除" for r in overlap)
         assert f"共 {len(overlap)} 条" in self.root.inner_text()
+        self.first_touch(overlap)
         self.disposition(overlap)
         self.cohorts()
         self.levels()

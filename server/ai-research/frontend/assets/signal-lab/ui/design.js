@@ -33,6 +33,7 @@ import { reasons } from "../engine/matching.js";
 import { templateNames } from "../engine/templates.js";
 import { orderStatus, decisions } from "../engine/archive.js?v=paths1";
 import { flowPanel, names } from "./overview.js?v=rolling1";
+import { touchPane } from "./first-touch.js";
 import { eventModes, executionPane } from "./disposition.js?v=decisions1";
 import { sampleSummary, observationLabels } from "./evidence.js?v=decisions1";
 
@@ -369,7 +370,9 @@ export function events(s) {
   const opts = s.eventConfig;
   const controls = flex(
     label("信号口径", select("event~mode", eventModes, opts.mode, "信号口径")) +
-      (s.eventExec ? "" : label("相关性指标", select("event~metric", namesOf(s.result), opts.metric, "相关性指标"))) +
+      (s.eventExec || s.eventTouch
+        ? ""
+        : label("相关性指标", select("event~metric", namesOf(s.result), opts.metric, "相关性指标"))) +
       label(
         "查看持有期",
         select("event~focus", { 1: "1 日", 5: "5 日", 10: "10 日", 20: "20 日", 60: "60 日" }, opts.focus, "持有期"),
@@ -378,11 +381,21 @@ export function events(s) {
     "controls",
   );
   const title = heading(
-    s.eventExec ? "信号触发后的成交去向" : "条件触发后，价格怎么走",
-    e ? btn("event-view", s.eventExec ? "返回价格观察" : "查看成交去向") : "",
-    s.eventExec ? "按所选信号统计，点击去向查看每一笔。" : "按所选口径观察信号。成交与平仓取自全期策略账户，独立计数。",
+    s.eventTouch ? "先触及上界还是下界" : s.eventExec ? "信号触发后的成交去向" : "条件触发后，价格怎么走",
+    e
+      ? flex(
+          (s.eventExec ? "" : btn("touch-view", s.eventTouch ? "返回价格观察" : "查看触线顺序")) +
+            (s.eventTouch ? "" : btn("event-view", s.eventExec ? "返回价格观察" : "查看成交去向")),
+        )
+      : "",
+    s.eventTouch
+      ? "从信号次日开盘观察含息价格。仅复核历史路径，不模拟止盈、止损或成交。"
+      : s.eventExec
+        ? "按所选信号统计，点击去向查看每一笔。"
+        : "按所选口径观察信号。成交与平仓取自全期策略账户，独立计数。",
   );
   if (!e) return panel(title + controls);
+  if (s.eventTouch) return touchPane(s, title + controls);
   if (s.eventExec) return executionPane(s, title + controls);
   const rows = e.rows.map((r) => [
     btn("horizon", r.h + " 日", { arg: r.h, cls: "text" }),
