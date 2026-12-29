@@ -858,6 +858,19 @@ def _home_page(params):
         return data
 
 
+@router.get("/broker/margin-contracts")
+def margin_contracts(response: Response):
+    """已核对的官网合同和修订材料，只合并有权查看的公开动态。"""
+    from app.margin_contracts import index
+
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        return index()
+    except (KeyError, OSError, TypeError, ValueError) as exc:
+        logger.warning("合同目录未通过校验 (%s)", type(exc).__name__)
+        raise HTTPException(503, detail="两融合同目录暂不可用，请稍后重试") from exc
+
+
 @router.get("/broker/margin-series")
 def margin_series(request: Request):
     """只按公开标题识别期号，不要求精选，也不推断缺期。"""

@@ -263,6 +263,11 @@ def main():
             item.pop("url", None)
         return {"items":articles,"pageCount":1,"total":len(articles)}
 
+    @app.get("/api/broker/margin-contracts")
+    def demo_contracts():
+        from app.margin_contracts import index
+        return index()
+
     @app.get("/api/broker/margin-series")
     def demo_series():
         from app.margin_series import broker_name, category, topics
