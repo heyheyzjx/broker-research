@@ -17,5 +17,22 @@
 @media (max-width: 490px) {
     .cc-view .co-item .cl-file-head { grid-template-columns: minmax(0,1fr); padding: 12px; gap: 8px; }
     .cc-view .co-item .cl-file-head .cl-action { grid-area: auto; }
-    .cc-topics .cl-action { flex: 1; }
+    .cl-pane .cl-actions.cc-topics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+    .cc-topics .cl-action { min-height: 40px; padding-inline: 4px; }
+    .cc-topics .cl-action:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
+
+.cm-fields { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
+.cm-fields .mc-select { flex: 1 1 240px; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+.cm-total { display: block; font-size: 14px; margin: 14px 0; }
+.cm-pair { container-type: inline-size; }
+.cm-pair .co-cols-1 { --co-count: 1; }
+.cm-pair .cm-diff { color: var(--accent); font-weight: 650; }
+.cm-pair .cl-link { white-space: normal; }
+.cm-pair .co-table [scope=row] .cl-link { margin-top: 6px; padding-inline: 0; }
+
+.cm-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,320px),1fr)); gap: 12px; margin-bottom: 10px; }
+.cm-preview { padding: 14px; min-width: 0; overflow-wrap: anywhere; line-height: 1.65; font-size: 14px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
+.cm-preview .cl-actions { justify-content: space-between; }
+.cm-preview .cl-date { margin: 6px 0; }

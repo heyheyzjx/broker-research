@@ -136,3 +136,52 @@ test("融资计息的两处原文与折算口径一致，旧主题导出列保�
         assert.throws(()=>reviewed(...bad));
     }
 });
+
+const grid = require("../assets/contract-grid.js");
+test("版本条件一览只看同一法人当前归档的主合同，原文相同不外推到整条",()=>{
+    const [docs,k,data]=source();
+    const rows=reviewed(docs,k,data);
+    const [left,right,other]=docs;
+    other.legal="另一家法人";
+    const missing={...left,id:"f".repeat(32),conditionCount:null};
+    const index=grid.build([...docs,missing,{...missing,kind:"notice"},{...missing,retained:true}],rows);
+    assert.equal(index.actors.length,2);
+    assert.equal(index.byId.size,6);
+    const topics={renewal:"展期",withdrawal:"提取",interest:"融资计息"};
+    const results=grid.pair(index,[left,right],topics);
+    assert.equal(results[2].kind,"absent");
+    assert.equal(results[1].kind,"equal");
+    const pair=grid.pair(index,[missing,left],topics);
+    assert.deepEqual(pair.map(x=>x.kind),["partial","partial","absent"]);
+    assert.equal(grid.pair(index,[left],topics)[0].kind,"single");
+    assert.equal(grid.recover(index,left.id+"."+other.id),null);
+    assert.equal(grid.recover(index,left.id+"."+left.id),null);
+    assert.equal(grid.recover(index,left.id+"."+missing.id+"."+right.id),null);
+    assert.deepEqual(grid.recover(index,left.id+"."+missing.id),[left,missing]);
+    assert.throws(()=>grid.pair(index,[left,other],topics));
+    assert.throws(()=>grid.build(docs,rows.concat(rows[0])));
+    assert.throws(()=>grid.build(docs,[{...rows[0],doc:{...rows[0].doc}}]));
+    const output=grid.matrixCSV(index,[left,missing],{topics,stamp:()=>"页",special:()=>"",
+        encodeTable:(keys,records)=>records.map(r=>Object.fromEntries(keys.map((k,i)=>[k,r[i]])))});
+    assert.equal(output.length,6);
+    assert.equal(output[1]["原文摘录"],"未摘录");
+    assert.equal(output[1]["存档编号"],"d-"+missing.id);
+    assert.equal(output[0]["原文摘录"],pair[0].cells[1].item.quote);
+    pair[0].cells[1].item.quote+="另句。";
+    assert.equal(grid.pair(index,[left,right],topics)[0].kind,"diff");
+});
+test("仅按同一种日期和同一明细目录找最近参照，同日、缺日或最近有多件时不猜顺序",()=>{
+    const [a,b,c,d,e]=source()[0];
+    a.published="2024-04-01";b.published="2024-02-29";c.published="2024-04-01";
+    d.effective="2024-03-01";e.published="2024-02-29";
+    assert.equal(grid.previous([c,d,b,a],a),b);
+    assert.equal(grid.previous([b,c,d,e,a],a),null);
+    assert.equal(grid.previous([a,d,c],a),null);
+    assert.equal(grid.previous([b],d),null);
+    assert.equal(grid.previous([b],{...a,published:"2024-02-30"}),null);
+    const old={...e,directory:{index:"i",listed:"2020-01-01"},published:""};
+    const latest={...a,directory:{index:"i",listed:"2023-01-01"},published:""};
+    assert.equal(grid.previous([old],latest),old);
+    assert.equal(grid.previous([{...old,directory:{...old.directory,index:"other"}}],latest),null);
+    assert.equal(grid.previous([{...old,legal:"另一个主体"}],latest),null);
+});
