@@ -21,12 +21,16 @@ import {
   input,
   select,
   label,
+  toggle,
   empty,
   tag,
   namesOf,
   pager,
   slice,
 } from "./elements.js";
+import { check } from "../engine/common.js";
+import { csv } from "../engine/csv.js";
+import { noteOutcomes } from "../engine/analytics.js?v=notes1";
 import { layerDetails, graphPanel, reviewModes } from "./overview.js";
 import { reasons } from "../engine/matching.js";
 import { actions, decisions, sides } from "../engine/archive.js";
@@ -153,6 +157,12 @@ export function noteEditor(s) {
     return (
       heading(d.date + " · 已有笔记") +
       note("本日记录已隐藏。结束盲复盘后可查看原判断和事后复核。") +
+      flex(btn("close", "返回复盘", { cls: "primary" }), "end")
+    );
+  if (s.blind && d.date !== s.result.to)
+    return (
+      heading(d.date + " · 已揭晓后续行情") +
+      note("盲复盘只能为最新揭晓日记录判断。要补写更早的日期，请结束盲复盘后记为事后笔记。") +
       flex(btn("close", "返回复盘", { cls: "primary" }), "end")
     );
   const locked = saved?.mode === "blind";
@@ -318,10 +328,165 @@ function forecast(s) {
       : empty("观察日之前没有可用的买入委托"))
   );
 }
+const outcomeLabels = {
+  mature: "已纳入",
+  immature: "观察期未满",
+  blocked: "次日不可买入",
+  missing: "行情不足或期末停牌",
+  overlap: "重叠已排除",
+};
+function noteReport(s) {
+  check(!s.blind, "请先结束盲复盘");
+  const report = noteOutcomes(s.result.days, s.notes, s.outcomes);
+  const rows = report.rows.filter((r) => {
+    if (s.filter === "pending") return r.status === "mature" && !r.note.review;
+    if (s.filter === "unavailable") return r.status === "blocked" || r.status === "missing";
+    return !s.filter || r.status === s.filter;
+  });
+  return { ...report, visible: rows.reverse() };
+}
+const execution = (s, r) => (r.order ? reasons[s.result.orders[r.order - 1].status] : "无委托");
+
+export function outcomesCSV(s) {
+  const report = noteReport(s);
+  return csv(
+    [
+      "研究编号",
+      "数据类型",
+      "标的",
+      "研究截止日",
+      "笔记类型",
+      "判断日",
+      "我的判断",
+      "信心(%)",
+      "策略动作",
+      "策略委托结果",
+      "窗口(交易日)",
+      "排除重叠",
+      "起始日开盘",
+      "截止日收盘",
+      "观察状态",
+      "标的含息涨跌(%)",
+      "已写复核",
+    ],
+    report.visible.map((r) => [
+      s.result.stamp.runId,
+      s.info.simulated ? "合成样本" : "本机数据",
+      s.result.code,
+      s.result.to,
+      r.note.mode === "blind" ? "盲复盘" : "事后笔记",
+      r.date,
+      actions[r.note.action],
+      r.note.confidence,
+      decisions[r.decision],
+      execution(s, r),
+      report.horizon,
+      report.separate ? "是" : "否",
+      r.start,
+      r.until,
+      outcomeLabels[r.status],
+      r.move,
+      r.note.review ? "是" : "否",
+    ]),
+  );
+}
+
+function outcomes(s) {
+  const r = noteReport(s);
+  const counts = r.counts;
+  const controls = flex(
+    select("outcomes~mode", { blind: "盲复盘", review: "事后笔记" }, r.mode, "复核笔记类型") +
+      select(
+        "outcomes~horizon",
+        { 1: "1 日", 5: "5 日", 10: "10 日", 20: "20 日", 60: "60 日" },
+        r.horizon,
+        "复核观察期",
+      ) +
+      toggle("outcomes~separate", r.separate, "排除重叠"),
+    "wrap outcome-tools",
+  );
+  const head = heading("判断后标的表现", controls, "次日开盘至第 " + r.horizon + " 个交易日收盘。含分红，未扣费。");
+  if (!r.rows.length)
+    return (
+      head +
+      empty(
+        r.mode === "blind" ? "还没有盲复盘判断" : "还没有事后笔记",
+        r.mode === "blind" ? "选择一个历史交易日，从当日盲复盘，先写笔记再揭晓。" : "选择交易日后点「写笔记」。",
+      )
+    );
+  const page = slice(r.visible, s);
+  const summary = stats(
+    [
+      ["纳入统计", counts.mature + " / " + r.rows.length, "排除重叠 " + counts.overlap + " 条"],
+      ["待写复核", counts.pending, "仅统计已纳入的判断"],
+      ["观察期未满", counts.immature, "截至 " + s.result.to],
+      ["无法观察", counts.missing + counts.blocked, "受限 " + counts.blocked + " · 缺数或停牌 " + counts.missing],
+    ],
+    "compact outcome-counts",
+  );
+  const options = {
+    "": "全部记录",
+    pending: "待写复核",
+    mature: "已纳入",
+    immature: "观察期未满",
+    unavailable: "无法观察",
+    overlap: "重叠已排除",
+  };
+  const filter = flex(
+    select("filter", options, s.filter, "筛选判断复核") +
+      btn("export-outcomes", "导出筛选结果", {
+        icon: "down",
+        disabled: !r.visible.length,
+        title: "导出筛选结果，不含笔记原文",
+      }),
+    "tight wrap outcome-tools",
+  );
+  return (
+    '<div class="outcome-report">' +
+    head +
+    (r.mode === "review" ? note("事后笔记可能参考过后续结果，单独统计。") : "") +
+    summary +
+    details(
+      "按判断查看标的表现",
+      table(
+        ["我的判断", "纳入笔数", "平均涨跌", "涨跌中位数", "上涨笔数"],
+        r.groups.map((g) => [actions[g.action], g.n, paint(g.mean), paint(g.median), g.n ? g.wins : "—"]),
+        "分组标的表现",
+      ) + note("各组都按持有标的计算。卖出和回避不反向计收益，上涨笔数不代表判断正确。"),
+    ) +
+    heading("逐笔核对", filter, "共 " + r.visible.length + " 条") +
+    (page.length
+      ? table(
+          ["判断日", "我的判断", "标的涨跌", "信心", "观察至", "观察状态", "策略动作", "委托结果", "笔记"],
+          page.map((x) => [
+            jump(x.date),
+            actions[x.note.action],
+            paint(x.move),
+            pct(x.note.confidence, 0, false),
+            jump(x.until),
+            h(outcomeLabels[x.status]),
+            decisions[x.decision],
+            h(execution(s, x)),
+            btn("outcome-note", x.note.review ? "查看复核" : "写复核", { cls: "text", arg: x.date }),
+          ]),
+          "判断复核明细",
+          "",
+          page.findIndex((x) => x.date === s.result.days[s.index].date),
+        ) + pager(s, r.visible.length)
+      : empty("本筛选下没有记录")) +
+    note(
+      "与「触发后表现」一样，次日须可买入。交易收益见「交易」。" +
+        (r.separate ? "重叠窗口保留最早的完整一笔，其余仅供回看。" : "窗口可重叠，多笔判断可能覆盖同一段行情。"),
+    ) +
+    "</div>"
+  );
+}
+
 export function journalTable(s) {
   const r = s.result,
     t = s.tab;
   if (t === "forecast") return forecast(s);
+  if (t === "outcomes") return outcomes(s);
   if (t === "attribution") return attribution(s);
   const filter = s.filter;
   const wrap = (title, items, headers, value, opts = {}, emptyMsg = "当前条件下没有记录") => {
@@ -464,6 +629,8 @@ export function journalTable(s) {
   );
 }
 export function journal(s) {
+  const { trades, ...rest } = reviewModes;
+  const modes = s.blind ? reviewModes : { trades, outcomes: "判断复核", ...rest };
   const dates = s.result.days,
     d = dates[s.index];
   const nav = flex(
@@ -494,7 +661,7 @@ export function journal(s) {
     ) +
     (s.blind ? note("盲复盘截至 " + s.result.to + "。后续行情和结果已隐藏，按日揭晓时会重新计算。") : "") +
     graphPanel(s) +
-    panel(tabs(reviewModes, s.tab, "tab", "inset") + "<div data-journal>" + journalTable(s) + "</div>", "review-sheet")
+    panel(tabs(modes, s.tab, "tab", "inset") + "<div data-journal>" + journalTable(s) + "</div>", "review-sheet")
   );
 }
 export function tradeCard(s, id) {

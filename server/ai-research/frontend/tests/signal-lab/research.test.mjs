@@ -5,7 +5,16 @@ import { clone, cutAt, stable } from "../../assets/signal-lab/engine/common.js";
 import { Laboratory } from "../../assets/signal-lab/engine/research.js";
 import { template, templateNames } from "../../assets/signal-lab/engine/templates.js";
 import { demonstration } from "../../assets/signal-lab/engine/demo.js";
-import { wilson, tradeSummary, stability, study, rankIC, calibrate } from "../../assets/signal-lab/engine/analytics.js";
+import {
+  wilson,
+  tradeSummary,
+  stability,
+  study,
+  rankIC,
+  calibrate,
+  noteOutcomes,
+} from "../../assets/signal-lab/engine/analytics.js";
+import { journalTable, noteEditor, outcomesCSV } from "../../assets/signal-lab/ui/journal.js";
 
 test("Wilson intervals, ties and removed winners preserve the full transaction list", () => {
   const rows = [100, 40, 0, -60, -10].map((pnl, i) => ({ id: i + 1, pnl, days: 10, returnPct: pnl / 100 }));
@@ -199,4 +208,137 @@ test("funnel ties each opportunity to one decisive layer independently of positi
   );
   assert.equal(f.qualified, 4);
   assert.equal(f.available, f.qualified + f.layers.reduce((s, g) => s + g.block, 0));
+});
+
+const memo = (days, index, action = "watch", mode = "blind", review = "") => ({
+  date: days[index].date,
+  action,
+  mode,
+  confidence: 65,
+  thesis: "private thesis",
+  review,
+});
+
+test("judgment review separates note provenance and does not treat an avoided move as a trade", () => {
+  const raw = make(13);
+  quote(raw, 1, 10, 11);
+  quote(raw, 5, 9);
+  div(raw, 2, 7, 0.2);
+  const result = replay(raw, strategy({ interval: 3, hold: 2 }));
+  const days = result.days;
+  const notes = [memo(days, 5, "watch", "blind", "done"), memo(days, 1, "sell", "review"), memo(days, 0, "avoid")];
+  const before = stable({ notes, result });
+  const report = noteOutcomes(days, notes, { horizon: 5 });
+  assert.deepEqual(
+    report.rows.map((r) => r.date),
+    [days[0].date, days[5].date],
+  );
+  assert.equal(report.rows[0].start, days[1].date);
+  assert.equal(report.rows[0].until, days[5].date);
+  assert.equal(report.rows[0].move, -8);
+  assert.equal(report.rows[0].decision, days[0].decision);
+  assert.equal(report.rows[0].order, days[0].order);
+  assert.equal(report.rows[1].move, 0);
+  assert.equal(report.groups[0].action, "avoid");
+  assert.equal(report.groups[0].median, -8);
+  assert.equal(report.counts.mature, 2);
+  assert.equal(report.counts.pending, 1);
+  assert.equal(noteOutcomes(days, notes, { mode: "review", horizon: 5 }).rows[0].note.action, "sell");
+  assert.equal(noteOutcomes(days, [memo(days, 2)], { horizon: 5 }).rows[0].move, 0); // Next open is ex-date.
+  assert.equal(stable({ notes, result }), before);
+});
+test("judgment windows count overlap once, in chronological order, independently of the displayed status filter", () => {
+  const { days } = replay(make(11));
+  const notes = [10, 6, 5, 4, 3, 0].map((i) => memo(days, i, "buy"));
+  const data = noteOutcomes(days, notes, { horizon: 5 });
+  assert.deepEqual(
+    data.rows.map((x) => x.status),
+    ["mature", "overlap", "overlap", "mature", "immature", "immature"],
+  );
+  assert.equal(data.rows.at(-1).until, null);
+  assert.equal(data.rows.at(-1).move, null);
+  assert.equal(data.rows[1].move, 0);
+  assert.equal(data.groups[0].n, 2);
+  assert.equal(data.groups[0].wins, 0);
+  assert.equal(data.counts.pending, 2);
+  assert.equal(noteOutcomes(days, notes, { horizon: 5, separate: false }).groups[0].n, 4);
+  assert.throws(() => noteOutcomes(days, notes, { mode: "all" }), /笔记类型/);
+  assert.throws(() => noteOutcomes(days, notes, { horizon: 0 }), /观察窗口/);
+  assert.throws(() => noteOutcomes(days, [...notes, notes[1]]), /同日/);
+  assert.throws(() => noteOutcomes(days.slice(0, -1), notes), /范围/);
+});
+test("insufficient price, suspended close and a locked next open never become flat returns", () => {
+  const raw = make(13);
+  quote(raw, 1, 12, 12, { upper: 12, status: "up_locked" });
+  quote(raw, 3, 10, 10, { volume: 0, status: "suspended" });
+  raw.bars[5].available_at = cutAt(raw.calendar[5], "20:00");
+  quote(raw, 8, 10, 10, { volume: 0, status: "suspended" });
+  const { days } = replay(raw);
+  const recs = [0, 2, 4].map((i) => memo(days, i));
+  const rep = noteOutcomes(days, recs, { horizon: 1 });
+  assert.deepEqual(
+    rep.rows.map((r) => r.status),
+    ["blocked", "blocked", "missing"],
+  );
+  assert.ok(rep.rows.every((x) => x.move === null));
+  assert.equal(rep.groups[0].mean, null);
+  assert.equal(rep.groups[0].winRate, null);
+  assert.equal(rep.counts.mature, 0);
+  assert.equal(noteOutcomes(days, [memo(days, 3)], { horizon: 5 }).rows[0].status, "missing");
+  assert.equal(noteOutcomes(days, [memo(days, 3)], { horizon: 5 }).rows[0].move, null);
+  assert.equal(noteOutcomes(days, [memo(days, 3)], { horizon: 5 }).counts.pending, 0);
+  const suspended = make(10);
+  quote(suspended, 5, 10, 10, { volume: 0, status: "suspended" });
+  const suspend = replay(suspended);
+  assert.equal(noteOutcomes(suspend.days, [memo(suspend.days, 0)], { horizon: 5 }).rows[0].status, "missing");
+});
+test("note review export is filtered across pages, omits private free text and is inaccessible during blind review", () => {
+  const result = replay(make(31));
+  const { days } = result;
+  const notes = days.map((_, i) => memo(days, i, "buy", "blind", i === 2 ? "private reason" : ""));
+  const s = {
+    result,
+    notes,
+    tab: "outcomes",
+    outcomes: { horizon: 1 },
+    info: { simulated: true },
+    filter: "pending",
+    index: 1,
+    page: 1,
+  };
+  const lines = outcomesCSV(s).trim().split("\r\n");
+  assert.equal(lines.length, 30);
+  assert.ok(lines[1].includes("合成样本") && lines[1].includes(result.stamp.runId));
+  assert.ok(!lines.some((row) => row.includes("private")));
+  assert.ok(!lines.some((row) => row.includes("," + days[2].date + ",模拟买入")));
+  assert.match(journalTable(s), /29 条/);
+  s.filter = "immature";
+  assert.equal(outcomesCSV(s).trim().split("\r\n").length, 2);
+  s.blind = true;
+  assert.throws(() => outcomesCSV(s), /结束盲复盘/);
+  assert.throws(() => journalTable(s), /结束盲复盘/);
+  s.notes = [];
+  assert.doesNotMatch(noteEditor(s), /data-form="note"/);
+  assert.match(noteEditor({ ...s, index: 30 }), /data-form="note"/);
+});
+
+test("all five review windows reproduce the event study, and future callbacks never mature a truncated run", () => {
+  const raw = make(73);
+  for (let i = 0; i < 73; i++) quote(raw, i, 9 + (i % 4), 8 + (i % 6));
+  div(raw, 10, 14, 0.23);
+  const { days } = replay(raw);
+  const notes = days.map((_, i) => memo(days, i, i % 2 ? "hold" : "sell"));
+  for (const h of [1, 5, 10, 20, 60]) {
+    const forward = study(days, { mode: "raw", horizons: [h], focus: h, separate: false });
+    const feedback = noteOutcomes(days, notes, { horizon: h, separate: false });
+    assert.equal(feedback.counts.mature, days.length - h);
+    assert.equal(feedback.counts.immature, h);
+    assert.deepEqual(
+      feedback.rows.map((x) => x.move),
+      forward.points.map((x) => x.move ?? null),
+    );
+    const limited = noteOutcomes(days.slice(0, h), notes.slice(0, h), { horizon: h });
+    assert.equal(limited.counts.immature, h);
+    assert.ok(limited.rows.every((x) => x.move === null && x.until === null));
+  }
 });

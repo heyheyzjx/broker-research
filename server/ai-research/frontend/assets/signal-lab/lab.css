@@ -1108,6 +1108,30 @@
 .siglab .review-sheet {
   padding-top: 8px;
 }
+.siglab .outcome-tools select {
+  width: auto;
+}
+.siglab .outcome-counts .lab-stat {
+  justify-content: flex-start;
+}
+.siglab .outcome-report > * + * {
+  margin-top: 14px;
+}
+@container lab (max-width: 490px) {
+  .siglab .outcome-tools {
+    gap: 6px;
+  }
+  .siglab .outcome-tools select {
+    padding-inline: 7px 21px;
+    font-size: 13px;
+  }
+  .siglab .outcome-tools .lab-check {
+    font-size: 12px;
+  }
+  .siglab .outcome-report .lab-table :is(th, td) {
+    padding-inline: 8px;
+  }
+}
 .siglab .lab-rule-detail {
   gap: 9px;
   margin: 15px 0;

@@ -197,6 +197,14 @@ class Lab:
         assert self.btn("save").is_disabled() and self.btn("export-dialog").is_disabled()
         assert self.field("jump-date").get_attribute("max") == here
         self.capture("blind")
+        assert not self.btn("tab", "outcomes").count()
+        plot.press("ArrowLeft")
+        assert self.field("jump-date").input_value() < here
+        self.click("note")
+        assert "已揭晓后续行情" in self.root.locator("dialog").inner_text()
+        assert not self.root.locator('[data-form="note"]').count()
+        self.click("close")
+        plot.press("End")
         self.click("note")
         assert "本日记录已隐藏" in self.root.inner_text() and "复核后才知道" not in self.root.inner_text()
         self.click("close")
@@ -204,15 +212,43 @@ class Lab:
         assert self.field("jump-date").input_value() > here
         self.click("note")
         assert not self.root.locator('[data-input="note~review"]').count()
+        noted = self.field("jump-date").input_value()
+        self.field("note~action").select_option("avoid")
         self.field("note~thesis").fill("开盘前保存的判断")
         self.root.locator("[data-form=note] button[type=submit]").click()
         self.ready()
         self.click("toggle-blind")
-        self.click("note")
+        self.click("tab", "outcomes")
+        self.field("outcomes~horizon").select_option("5")
+        self.field("outcomes~separate").uncheck()
+        self.ready()
+        journal = self.root.locator("[data-journal]")
+        line = journal.get_by_role("region", name="判断复核明细")
+        assert "回避" in line.inner_text() and noted in line.inner_text()
+        assert "复核后才知道" not in journal.inner_text()
+        self.click("outcome-note", noted)
         assert self.field("note~thesis").is_editable() is False
         self.field("note~review").fill("信号触发后未成交")
         self.root.locator("[data-form=note] button[type=submit]").click()
         self.ready()
+        self.field("filter").select_option("pending")
+        assert self.btn("export-outcomes").is_disabled()
+        self.field("filter").select_option("")
+        assert "查看复核" in line.inner_text()
+        # The active tab and the outcome are visible even before horizontal scrolling.
+        for locator in (self.btn("tab", "outcomes"), line.locator("tbody td").nth(1)):
+            assert locator.evaluate("(el) => el.getBoundingClientRect().right <= innerWidth")
+        self.capture("outcomes")
+        result = self.download("export-outcomes").decode("utf-8-sig")
+        assert len(result.splitlines()) == 2 and "回避" in result and "盲复盘" in result
+        assert "开盘前保存" not in result and "信号触发后" not in result
+        self.field("outcomes~mode").select_option("review")
+        assert here in line.inner_text() and "回避" not in line.inner_text()
+        self.click("jump", here)
+        assert self.field("jump-date").input_value() == here
+        self.click("view", "library")
+        self.click("show-outcomes")
+        assert self.field("outcomes~mode").input_value() == "review"
         self.click("view", "library")
         assert "复核后才知道" in self.root.inner_text() and not self.root.locator("img").count()
 
@@ -285,6 +321,9 @@ class Lab:
         self.btn("accept").wait_for()
         self.ready()
         self.click("accept")
+        self.click("view", "review")
+        self.click("tab", "outcomes")
+        assert "回避" in self.root.locator("[data-journal]").inner_text()
         self.click("data")
         self.click("data-tab", "csv")
         form = self.root.locator('[data-form="csv"]')

@@ -4,14 +4,14 @@ import { layers, orderFields } from "../engine/policy.js";
 import { reviewNote, readRecipe, recipe } from "../engine/archive.js";
 import { csv, fileNames } from "../engine/csv.js";
 
-import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js";
+import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=notes1";
 import { h, num, compact, icon, flex, heading, note, table, jump, input, label, toggle, tag, btn } from "./elements.js";
 import { appHeader, innerTabs, helpPane } from "./header.js";
 import { draw, cursor, point } from "./chart.js";
 import { names, overview, dayPanel } from "./overview.js";
 import { assumptions, design, templatePane, events, scan } from "./design.js";
 import { experiments, walkForward, frozen, segmentView } from "./comparisons.js";
-import { journal, journalTable, tradeCard, dayExplanation, noteEditor } from "./journal.js";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=notes1";
 
 export function launch(root, { worker, owner, offline = false }) {
   const book = localBook(owner);
@@ -215,6 +215,11 @@ export function launch(root, { worker, owner, offline = false }) {
     s.info ??= {};
     s.noteKey = result.stamp.runId;
     s.notes = importedNotes?.length ? importedNotes : book.notes(s.noteKey);
+    s.outcomes = {
+      mode: s.notes.some((n) => n.mode === "review") && !s.notes.some((n) => n.mode === "blind") ? "review" : "blind",
+      horizon: 20,
+      separate: true,
+    };
     s.fullDates = result.days.map((d) => d.date);
     s.index = result.days.length - 1;
     s.zoom = 0;
@@ -300,6 +305,7 @@ export function launch(root, { worker, owner, offline = false }) {
     const previous = s.tab;
     if (view !== "review") check(!s.blind, "请先结束盲复盘");
     const mode = tab || { study: "editor", backtest: "overview", review: "trades", library: "plans" }[view];
+    if (mode === "outcomes") check(!s.blind, "请先结束盲复盘");
     if (view === "study" && mode === "events") s.events = await compute("events", s.eventConfig);
     if (view === "study" && mode === "scan") s.scanned = await compute("scan");
     if (view === "review" && mode === "forecast") await predict();
@@ -343,12 +349,14 @@ export function launch(root, { worker, owner, offline = false }) {
     const pick = $('[data-input="jump-date"]');
     if (pick) pick.value = s.result.days[s.index].date;
     const journalPane = $("[data-journal]");
-    if (journalPane && ["sessions", "orders", "trades", "dividends"].includes(s.tab)) {
+    if (journalPane && ["sessions", "orders", "trades", "dividends", "outcomes"].includes(s.tab)) {
       const date = s.result.days[s.index].date;
       for (const row of journalPane.querySelectorAll("tbody tr")) {
         row.classList.toggle(
           "is-marked",
-          Array.from(row.querySelectorAll('[data-act="jump"]')).some((b) => b.dataset.arg === date),
+          Array.from(row.querySelectorAll(s.tab === "outcomes" ? 'th [data-act="jump"]' : '[data-act="jump"]')).some(
+            (b) => b.dataset.arg === date,
+          ),
         );
       }
     }
@@ -526,11 +534,20 @@ export function launch(root, { worker, owner, offline = false }) {
         removeOutput();
         $('[data-act="export-segments"]')?.remove();
         return;
+      case "outcomes":
+        if (changed && !s.blind && own(s.outcomes, k)) {
+          s.outcomes[k] = k === "horizon" ? Number(v) : v;
+          clearPage();
+          updateJournal();
+          $('[data-input="' + input + '"]')?.focus({ preventScroll: true });
+        }
+        return;
       case "filter":
         if (changed) {
           s.filter = v;
           s.page = 0;
           updateJournal();
+          $('[data-input="filter"]')?.focus({ preventScroll: true });
         }
         return;
       case "chartMetric":
@@ -611,6 +628,7 @@ export function launch(root, { worker, owner, offline = false }) {
   }
   function writeNote(next) {
     next.sort((a, b) => a.date.localeCompare(b.date));
+    if (!s.notes.length && next.length) s.outcomes.mode = next[0].mode;
     s.notes = next;
     let saved = true;
     try {
@@ -620,6 +638,10 @@ export function launch(root, { worker, owner, offline = false }) {
     }
     close();
     if (s.view === "library") render();
+    if (s.view === "review" && (s.tab === "outcomes" || (s.tab === "sessions" && s.filter === "notes"))) {
+      s.page = 0;
+      updateJournal();
+    }
     if (saved) toast("已更新本机笔记。");
     else error(new Error("浏览器未允许持久保存。笔记已留在当前页面，请在关闭前导出研究包。"));
   }
@@ -735,6 +757,25 @@ export function launch(root, { worker, owner, offline = false }) {
         return openTab(arg, null, true);
       case "tab":
         return openTab(s.view, arg);
+      case "show-outcomes":
+        await openTab("review", "outcomes");
+        $(".review-sheet").scrollIntoView({ block: "start" });
+        return;
+      case "export-outcomes":
+        cleanOnly();
+        download(
+          s.result.code + "-" + s.outcomes.horizon + "d-" + s.outcomes.mode + ".csv",
+          outcomesCSV(s),
+          "text/csv;charset=utf-8",
+        );
+        return;
+      case "outcome-note": {
+        check(!s.blind, "请先结束盲复盘");
+        const index = s.result.days.findIndex((d) => d.date === arg);
+        check(index >= 0, "笔记不在本次研究内");
+        go(index, { fresh: true });
+        return modal("复盘笔记", noteEditor(s), "note");
+      }
       case "study-tab":
         return openTab("study", arg, true);
       case "test-tab":
@@ -1049,6 +1090,7 @@ export function launch(root, { worker, owner, offline = false }) {
       const read = (k) => form.querySelector('[data-input="note~' + k + '"]').value;
       const date = s.result.days[s.index].date;
       const prior = s.notes.find((n) => n.date === date);
+      check(!s.blind || date === s.result.to, "盲复盘只能记录最新揭晓日的判断");
       const note = reviewNote({
         date,
         action: read("action"),
