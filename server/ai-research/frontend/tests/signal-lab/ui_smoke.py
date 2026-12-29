@@ -292,6 +292,7 @@ class Lab:
         assert not self.btn("tab", "outcomes").count()
         assert not self.btn("export-decisions").count() and not self.field("outcomes~view").count()
         assert not self.btn("test-tab", "relative").count() and not self.btn("export-relative").count()
+        assert not self.btn("test-tab", "sessions").count() and not self.btn("session-csv").count()
         assert not self.btn("tab", "levels").count() and not self.btn("export-levels").count()
         assert not self.btn("tab", "holdings").count()
         assert not self.btn("export-holdings").count()
@@ -529,9 +530,43 @@ class Lab:
         assert self.field("rolling~offset").input_value() == "any"
         self.click("tab", "overview")
 
+    def sessions(self):
+        self.click("test-tab", "sessions")
+        assert self.btn("tab", "overview").get_attribute("aria-pressed") == "true"
+        assert self.field("sessions~year").input_value() == "all"
+        assert self.field("sessions~year").evaluate("e=>e.clientWidth>=108")
+        assert self.field("sessions~scope").evaluate("e=>e.clientWidth>=174")
+        assert self.root.locator(".session-totals td").evaluate_all(
+            "cells=>cells.every(e=>e.scrollWidth<=e.clientWidth+1)")
+        self.capture("sessions")
+        summary = self.rows("session-csv", "summary")
+        daily = self.rows("session-csv", "days")
+        assert len(summary) == 3 and len(daily) == 3*int(summary[0]["交易日数"])
+        for i, group in enumerate(summary):
+            rows = daily[i::3]
+            assert all(row["口径"] == group["口径"] for row in rows)
+            for column in [k for k in group if k.endswith("(元)")]:
+                assert sum(round(float(r[column])*100) for r in rows) == round(float(group[column])*100)
+        self.click("page", "1")
+        assert self.rows("session-csv", "days") == daily
+        year = daily[-1]["当日"][:4]
+        self.field("sessions~year").select_option(year)
+        self.field("sessions~scope").select_option("trade")
+        self.field("sessions~account").select_option("gap")
+        self.field("sessions~sort").select_option("loss")
+        self.ready()
+        rows = self.rows("session-csv", "days")
+        assert rows and all(r["当日"].startswith(year) for r in rows)
+        assert all(r["动作"] in ("开盘买入","开盘卖出") for r in rows[0::3])
+        values = [float(r["净盈亏(元)"]) for r in rows[2::3]]
+        assert values == sorted(values)
+        self.capture("session-days")
+        self.click("test-tab", "relative")
+
     def relative(self):
         self.click("test-tab", "relative")
         self.capture("relative")
+        self.sessions()
         nav = self.page.locator(".sidebar:visible")
         if nav.count() and self.page.viewport_size["width"] <= 960:
             bounds = nav.first.bounding_box()
