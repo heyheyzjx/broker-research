@@ -1,0 +1,171 @@
+"""Exercise only local fixtures, never navigate to a real website or transfer an original."""
+from shutil import which
+from urllib.parse import parse_qs, urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+from contracts_smoke import API, PAGE, DAY, export, synthetic
+
+INDEX = API + "/library"
+
+
+def fixture():
+    data = synthetic()
+    docs, text = [], {}
+    for index, r in enumerate(data["records"]):
+        if not r["verified"]:
+            continue
+        indexed = r["kind"] == "contract" or index == 7
+        key = format(index + 1, "032x")
+        doc = dict(r, legal=r["broker"] + "股份有限公司", catalogId=r["id"], id=key,
+                   retained=False, archived=DAY, size=768, pages=6, count=4 if indexed else 0, fileType="pdf",
+                   state="indexed" if indexed else "scan" if r["kind"] == "supplement" else "original",
+                   related=[format(int(k.split("-")[1]) + 1, "032x") for k in r["related"]])
+        docs.append(doc)
+        if not indexed:
+            continue
+        clauses = []
+        bodies = [
+            "合同释义。" + ("借贷合同展期释义" if index == 2 else ""),
+            "申请约定。融资期限" + str(index) + "个月。" + "办理申请时应当出示签署文件。" * 40 +
+            ("可以展期。展期后应当提供有效凭证。" if index != 10 else "可以申请延期。"),
+            "双方约定的保证金比例为" + str(112 + index) + "%。",
+            "其他条款。\n<img src=x> 前述内容仅用于测试。"
+        ]
+        for j, body in enumerate(bodies):
+            clauses.append(dict(ordinal=j + 1, label="第" + str(j + 1) + "条",
+                                chapter="第二章 期限与担保" if j in (1, 2) else "第一章 定义" if j == 0 else "第三章 其他",
+                                section="第一节 申请" if j == 1 else "",
+                                firstPage=j + 1, lastPage=j + 2, body="第" + str(j + 1) + "条 " + body))
+        text[key] = dict(id=key, count=len(clauses), state=doc["state"], clauses=clauses)
+    return data, dict(checked=DAY, documents=docs), text
+
+
+def check(browser, width):
+    page = browser.new_page(viewport={"width": width, "height": 790}, accept_downloads=True)
+    page.set_default_timeout(6000)
+    data, library, texts = fixture()
+    errors, requested = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+
+    def serve(route):
+        requested.append(route.request.url)
+        key = urlsplit(route.request.url).path.split("/")[-1]
+        if key == "library":
+            return route.fulfill(json=library)
+        if key in texts:
+            return route.fulfill(json=texts[key])
+        raise AssertionError("unexpected archive request")
+
+    page.route(API, lambda r: r.fulfill(json=data))
+    page.route(INDEX, serve)
+    page.route(INDEX + "/*", serve)
+    page.goto(PAGE + "?view=contracts")
+    modes = page.locator(".cl-mode")
+    expect(modes).to_have_count(3)
+    expect(page.locator(".mc-rows > article")).to_have_count(8)
+    assert not requested
+    page.locator(".mc-rows > article").first.get_by_text("版本与存档").click()
+    expect(page.locator(".cl-target")).to_have_count(1)
+    expect(page.locator(".cl-event")).to_have_count(10)
+    expect(page.locator(".cl-target")).to_contain_text("2025-05-08")
+    expect(page.locator(".mc-tools")).to_be_hidden()
+    page.locator(".cl-target .cl-references button").last.click()
+    target = page.locator(".cl-target")
+    expect(target).to_contain_text("第 3 版")
+    expect(target.locator(".cl-download")).to_have_attribute("href", INDEX[2:] + "/" + format(3, "032x") + "/file")
+    page.get_by_label("演进时间顺序").select_option("oldest")
+    expect(page.locator(".cl-event").first).to_contain_text("第 10 版")
+    expect(page.locator(".cl-event").last).to_contain_text("日期待核")
+    page.get_by_label("演进材料类别").select_option("texts")
+    expect(page.locator(".cl-event")).to_have_count(4)
+    expect(page.locator(".cl-event").filter(has_text="扫描件")).to_have_count(1)
+    page.get_by_label("选择演进券商").select_option("云岫证券")
+    expect(page.locator(".cl-headline")).to_contain_text("尚无已归档")
+    expect(page.locator(".cl-event")).to_have_count(0)
+    page.get_by_label("选择演进券商").select_option("松屿证券")
+    assert len(requested) == 1
+    page.locator(".cl-event").filter(has_text="第 3 版").get_by_text("与较早版本对比").click()
+    expect(page.locator(".cl-prose")).to_have_count(2)
+    expect(page.locator(".cl-edition").first).to_have_value(format(7, "032x"))
+    expect(page.locator(".cl-edition").last).to_have_value(format(3, "032x"))
+    expect(page.locator(".cl-reading").first.locator("mark")).to_have_count(2)
+    expect(page.locator(".cl-pages").first).to_have_text("PDF 第 2–3 页")
+    page.locator(".cl-reading").first.get_by_text("下处").click()
+    expect(page.locator(".cl-reading-head").first).to_contain_text("2 / 2")
+    page.locator(".cl-diff summary").click()
+    expect(page.locator(".cl-inline del")).to_contain_text("6")
+    expect(page.locator(".cl-inline ins")).to_contain_text("2")
+    page.locator(".cl-part").first.select_option("c2")
+    page.locator(".cl-part").last.select_option("s2")
+    expect(page.locator(".cl-pages").first).to_have_text("PDF 第 2–4 页")
+    expect(page.locator(".cl-reading").first).to_contain_text("118%")
+    expect(page.locator(".cl-reading").last).not_to_contain_text("114%")
+    assert len(requested) == 3
+    assert parse_qs(urlsplit(page.url).query)["name"] == ["c2.s2"]
+    page.reload()
+    expect(page.locator(".cl-part").first).to_have_value("c2")
+    expect(page.locator(".cl-part").last).to_have_value("s2")
+    csv = export(page, ".cl-compare-tools button:has-text('导出对比')")
+    assert len(csv) == 2 and "118%" in csv[0]["存档文字"] and csv[1]["存档编号"] == format(3, "032x")
+    page.get_by_text("设为基准", exact=True).click()
+    expect(page.locator(".cl-edition").first).to_have_value(format(3, "032x"))
+    page.locator(".cl-company").last.select_option("晴湾证券")
+    expect(page.locator(".cl-reading").last).to_contain_text("未命中该词")
+    page.locator(".cl-topic").filter(has_text="保证金").click()
+    expect(page.locator(".cl-reading").last).to_contain_text("122%")
+    page.get_by_role("button", name="＋ 添加合同").click()
+    page.get_by_role("button", name="＋ 添加合同").click()
+    expect(page.locator(".cl-reading")).to_have_count(4)
+    expect(page.get_by_role("button", name="＋ 添加合同")).to_be_disabled()
+    assert len(set(page.locator(".cl-edition").evaluate_all("(els) => els.map(e => e.value)"))) == 4
+    page.get_by_role("button", name="移除第 4 列").click()
+    expect(page.locator(".cl-prose")).to_have_count(3)
+    query = page.get_by_label("在所选合同中查找")
+    query.fill("=未命中")
+    query.press("Enter")
+    expect(page.locator(".cl-prose")).to_have_count(0)
+    expect(page.get_by_role("button", name="导出对比 CSV")).to_be_disabled()
+    page.locator(".cl-part").first.select_option("a4")
+    expect(page.locator(".cl-prose")).to_contain_text("<img src=x>")
+    expect(page.locator(".cl-prose img")).to_have_count(0)
+    assert export(page, ".cl-compare-tools button:has-text('导出对比')")[0]["关键词"] == "'=未命中"
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    modes.first.click()
+    expect(page.locator(".mc-rows > article")).to_have_count(8)
+    assert "category" not in page.url and not errors, errors
+    page.goto(PAGE + "?view=contracts&category=compare&tag=unknown&topic=notice")
+    expect(page.locator(".cl-hint")).to_contain_text("不在当前可比范围")
+    expect(page.locator(".cl-grid")).to_have_count(0)
+    page.get_by_role("button", name="重新选择合同").click()
+    expect(page.locator(".cl-grid")).to_be_visible()
+    page.locator('[data-view="all"]').first.click()
+    assert all(k not in parse_qs(urlsplit(page.url).query) for k in ("tag","name","topic","category"))
+    assert not errors, errors
+    page.close()
+    print("存档、年表、跨版本与跨券商章节对比通过", width)
+
+
+def failure(browser):
+    page = browser.new_page()
+    data, library, _ = fixture()
+    page.route(API, lambda r: r.fulfill(json=data))
+    page.route(INDEX, lambda r: r.fulfill(status=503, json={}))
+    page.goto(PAGE + "?view=contracts&category=compare")
+    expect(page.locator(".cl-pane")).to_contain_text("暂时无法读取")
+    page.route(INDEX, lambda r: r.fulfill(json=library))
+    page.route(INDEX + "/*", lambda r: r.fulfill(status=404, json={}))
+    page.get_by_text("重新读取存档").click()
+    expect(page.locator(".cl-position").first).to_contain_text("暂不可用")
+    page.locator(".cl-mode").first.click()
+    expect(page.locator(".mc-item").first).to_be_visible()
+    page.close()
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=which("chromium"), args=["--no-sandbox"])
+        for width in (1440, 390, 320):
+            check(browser, width)
+        failure(browser)
+        browser.close()

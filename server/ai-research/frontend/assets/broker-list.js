@@ -66,8 +66,12 @@
 
     function mount(root, options) {
         if (!root) return;
-        const qs0 = new URLSearchParams(location.search);
         const fixedLine = options.businessLine || "";
+        const entry = new URLSearchParams(location.search);
+        // The archive has its own columns and search state. Don't turn a saved clause
+        // comparison into a topic lookup or carry its IDs into the news feed.
+        const qs0 = fixedLine === "margin" && entry.get("view") === "contracts"
+            ? new URLSearchParams({view: "contracts"}) : entry;
         const queryLine = qs0.get("businessLine") || LEGACY_LINES[qs0.get("category")] || "";
         const initialLine = fixedLine || (LINE_LABELS[queryLine] ? queryLine : "");
         const subTopics = options.subTopics || [];

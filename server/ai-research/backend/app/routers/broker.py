@@ -871,6 +871,57 @@ def margin_contracts(response: Response):
         raise HTTPException(503, detail="两融合同目录暂不可用，请稍后重试") from exc
 
 
+def _contract_read(response, uid=None, download=False):
+    from urllib.parse import quote
+
+    from sqlalchemy.exc import SQLAlchemyError
+
+    from app import contract_store
+    from app.deps import engine
+
+    headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+    response.headers.update(headers)
+    if uid is not None and not contract_store.ID.fullmatch(uid):
+        raise HTTPException(404, "未找到可查看的合同存档", headers=headers)
+    try:
+        scope = contract_store.active()
+        if uid is None and not scope.records:
+            return {"checked": scope.day, "documents": []}
+        with engine.connect() as con:
+            if uid is None:
+                return contract_store.library(con, scope)
+            result = contract_store.read(con, scope, uid, file=download)
+        if result is None:
+            raise HTTPException(404, "未找到可查看的合同存档", headers=headers)
+        if not download:
+            return result
+        row, blob = result
+        clean = re.sub(r"[^\w（）《》-]", "_", row["title"])[:54]
+        filename = f"{clean}-{uid[:8]}.{row['fileType']}"
+        headers["Content-Disposition"] = "attachment; filename*=UTF-8''" + quote(filename, safe="")
+        headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+        headers["Cross-Origin-Resource-Policy"] = "same-origin"
+        return Response(content=blob, media_type="application/octet-stream", headers=headers)
+    except (OSError, LookupError, TypeError, ValueError, SQLAlchemyError) as exc:
+        logger.warning("合同存档读取未完成 (%s)", type(exc).__name__)
+        raise HTTPException(503, "合同存档暂不可用，可先查阅官网原件", headers=headers) from exc
+
+
+@router.get("/broker/margin-contracts/library")
+def contract_library(response: Response):
+    return _contract_read(response)
+
+
+@router.get("/broker/margin-contracts/library/{uid}")
+def contract_clauses(uid: str, response: Response):
+    return _contract_read(response, uid)
+
+
+@router.get("/broker/margin-contracts/library/{uid}/file")
+def contract_original(uid: str, response: Response):
+    return _contract_read(response, uid, download=True)
+
+
 @router.get("/broker/margin-series")
 def margin_series(request: Request):
     """只按公开标题识别期号，不要求精选，也不推断缺期。"""
