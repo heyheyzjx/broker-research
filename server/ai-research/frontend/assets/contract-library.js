@@ -180,8 +180,19 @@
         return {chunks, coarse};
     }
 
+    function coverage(rows) {
+        const texts = rows.filter(ready);
+        const firms = items => new Set(items.map(r=>r.legal)).size;
+        const main = texts.filter(r=>r.kind === "contract");
+        const extra = texts.filter(r=>r.kind === "supplement");
+        const label = items => firms(items)+" 家 "+items.length+" 份";
+        const retained = texts.filter(r=>r.retained).length;
+        return "可按条对比 "+label(texts)+"，其中主合同 "+label(main)+"、补充协议 "+label(extra)+
+            (retained ? "，含同址旧存档 "+retained+" 份" : "");
+    }
+
     function setup(opts) {
-        const {root, nav, box, directory, signal, initial, restore, selectedBroker, sources,
+        const {root, nav, box, directory, signal, initial, restore, selectedBroker, sources, asOf,
             node, button, field, external, TYPES, encodeTable, offer} = opts;
         const modes = [["", "材料目录"], ["history", "版本演进"], ["search", "条款检索"], ["compare", "条款对比"], ["editions", "整版对照"], ["amendments", "修订表"]];
         const tabs = new Map(modes.map(([key, label]) => [key, button(nav, label, "cl-mode", () => show(key))]));
@@ -296,8 +307,10 @@
             kind.onchange = () => { textsOnly = !!kind.value; selectBroker(broker); };
             const sort = field(controls, "演进时间顺序", [["", "从新到旧"], ["oldest", "从旧到新"]], oldest ? "oldest" : "");
             sort.onchange = () => { oldest = !!sort.value; renderHistory(); };
-            if (site.ContractChanges)
+            if (site.ContractChanges) {
                 button(controls,"变更追踪","cl-action",()=>show("changes",{scroll:true}));
+                button(controls,"适用日历","cl-link",()=>show("changes",{scroll:true,dates:true}));
+            }
             const visible = timeline(series.filter(r => !textsOnly || r.kind === "contract" || r.kind === "supplement"), oldest);
             const intro = node(box, "div", "cl-headline");
             const top = node(intro, "div", "cl-heading");
@@ -600,9 +613,8 @@
                 const b = button(topics, topic, "cl-topic", () => run(topic));
                 b.setAttribute("aria-pressed", String(query === topic));
             }
-            const count = new Set(comparable.map(r => r.legal)).size;
-            const help = node(box, "p", "cl-note", count + " 家券商 · " + comparable.length +
-                " 份合同可对比，最多选 4 份。每列可分别选整章、整节或单条。关键词仅用于定位，条号相同不代表含义相同。");
+            const help = node(box, "p", "cl-note", coverage(comparable) +
+                "。最多选 4 份。每列可分别选整章、整节或单条。关键词仅用于定位，条号相同不代表含义相同。");
             if (badLink) message(box, "部分已选存档不可用，请重新核对所选合同。");
             const preferred = selectedBroker();
             if (preferred && !comparable.some(d => d.broker === preferred))
@@ -725,13 +737,13 @@
                     return;
                 }
                 changes ??= site.ContractChanges.create({
-                    box, node, button, field, message, encodeTable, offer, initial, files, source,
+                    box, node, button, field, message, encodeTable, offer, initial, files, source, asOf,
                     historyFor: doc => show("history",{row:doc,scroll:true}),
                     amend: doc => show("amendments",{row:doc,scroll:true}),
                     read: doc => openChapter(doc)
                 });
                 try {
-                    changes.open(all,opts.first);
+                    changes.open(all,opts.first,opts.dates);
                 } catch {
                     box.replaceChildren();
                     message(box,"无法确认原件关联。请在版本演进中逐份核对。");
@@ -828,6 +840,6 @@
     }
 
     if (typeof module !== "undefined" && module.exports) {
-        module.exports = {timeline, earlier, ranges, excerpt, suggestions, pick, difference};
+        module.exports = {timeline, earlier, ranges, excerpt, suggestions, pick, difference, coverage};
     } else site.ContractLibrary = {setup};
 })(globalThis);

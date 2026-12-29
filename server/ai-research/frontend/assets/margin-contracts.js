@@ -363,7 +363,7 @@
         window.addEventListener("resize", revealBroker, {signal});
         info.addEventListener("toggle", revealBroker, {signal});
         const restore = () => { update(state.page); revealBroker(); };
-        const library = site.ContractLibrary.setup({root, nav, box, directory: [tools, layout], initial: params, sources: firms,
+        const library = site.ContractLibrary.setup({root, nav, box, directory: [tools, layout], initial: params, sources: firms, asOf: data.asOf,
             selectedBroker: () => state.broker, restore, signal, node, button, field, external, TYPES, encodeTable, offer});
     }
     if (typeof module !== "undefined" && module.exports) module.exports = {address, select, csv};

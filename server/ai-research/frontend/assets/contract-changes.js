@@ -101,8 +101,53 @@
         ])));
     }
 
-    function create({box,node,button,field,message,encodeTable,offer,initial,files,source,historyFor,amend,read}) {
-        let groups, issuers, state, retained, warning = "";
+    const periods = [
+        ["next","未来"], ["recent","近 30 天"], ["earlier","更早"], ["unknown","日期待核"]
+    ];
+
+    // Dates belong to documents. An effective date on an attachment cannot date its covering notice.
+    function calendar(groups, asOf, {broker, query, kind} = {}) {
+        if (!day(asOf)) throw Error("missing reference date");
+        const rows = [];
+        const counts = Object.fromEntries(periods.map(([k]) => [k,0]));
+        const words = str(query).split(/\s+/).filter(Boolean);
+        for (const group of groups) {
+            if (broker && broker !== group.broker) continue;
+            for (const doc of group.docs) {
+                if (kind && kind !== doc.kind) continue;
+                const applies = effective(doc);
+                if (!applies && doc.kind !== "notice") continue;
+                const pub = day(doc.published);
+                const text = str([doc.legal,doc.broker,doc.title,doc.version,doc.evidence,pub,applies,...(doc.topics || [])].join(" "));
+                if (words.some(word => !text.includes(word))) continue;
+                // Both operands are calendar dates in the issuer's timezone, parsed at UTC midnight.
+                const delta = applies ? (Date.parse(applies) - Date.parse(asOf)) / 86400000 : null;
+                const period = delta === null ? "unknown" : delta > 0 ? "next" : delta >= -29 ? "recent" : "earlier";
+                counts[period]++;
+                rows.push({doc, group, period, delta, applies, pub});
+            }
+        }
+        const rank = new Map(periods.map(([k],i) => [k,i]));
+        rows.sort((a,b) => rank.get(a.period) - rank.get(b.period) ||
+            (a.period === "next" ? 1 : -1) * a.applies.localeCompare(b.applies) ||
+            Number(!a.pub) - Number(!b.pub) || b.pub.localeCompare(a.pub) ||
+            cn.compare(a.doc.legal,b.doc.legal) || a.doc.id.localeCompare(b.doc.id));
+        return {rows, counts, asOf};
+    }
+
+    function datesCSV(rows, asOf, encodeTable) {
+        const names = Object.fromEntries(periods);
+        return encodeTable(["核对日","日期分段","相对核对日","相隔自然日","券商","法人","材料类别","原件标题","版本",
+            "发布日期","生效或适用日","原文依据","官网原文","组定位","原件定位"],
+            rows.map(({doc,group,period,delta,applies,pub}) => [
+                asOf,names[period],delta == null ? "" : delta > 0 ? "之后" : delta < 0 ? "之前" : "当天",
+                delta == null ? "" : String(Math.abs(delta)),doc.broker,doc.legal,TYPES[doc.kind],doc.title,doc.version,
+                pub,applies,doc.evidence,doc.url,"g-"+group.key,"d-"+doc.id
+            ]));
+    }
+
+    function create({box,node,button,field,message,encodeTable,offer,initial,files,source,historyFor,amend,read,asOf}) {
+        let groups, issuers, state, agenda, retained, warning = "";
         const save = () => {
             const p = new URLSearchParams({view:"contracts",category:"changes"});
             for (const [key,value] of [["mode",state.broker],["scope",state.scope],["sort",state.sort],
@@ -175,12 +220,130 @@
             render();
         }
 
-        function open(records,first) {
+        function calendarView(records, first) {
+            const init = key => first ? initial.get(key) || "" : "";
+            const invalid = init("mode") && !issuers.includes(init("mode"));
+            agenda ??= {
+                broker: first ? invalid ? "" : init("mode") : state.broker,
+                kind: Object.hasOwn(TYPES,init("subTopic")) ? init("subTopic") : "",
+                period: periods.some(([k])=>k === init("scope")) ? init("scope") : "",
+                query:init("topic").trim().slice(0,64), page:Number(init("page")) || 1
+            };
+            function grouped(g) {
+                if (g) {
+                    Object.assign(state, {broker:g.broker, scope:"all", query:"", sort:"latest", page:1, open:g.key});
+                    warning = "";
+                }
+                box.replaceChildren();
+                open(records,false);
+                const target = g && document.getElementById("cl-group-"+g.key);
+                const el = target?.parentElement?.querySelector("button[aria-expanded]") || box.querySelector("button");
+                el?.focus({preventScroll:true});
+                (target?.parentElement || box).scrollIntoView({block:"start"});
+            }
+            const header = node(box,"div","cl-heading");
+            node(header,"h3","","适用日历");
+            button(header,"按材料组查看","cl-link",()=>grouped());
+            if (!day(asOf)) {
+                message(box,"缺少有效核对日，暂时无法划分相对日期。请按材料组查看原件。");
+                return;
+            }
+            node(box,"p","cl-note","核对日 "+asOf+"（北京时间）。按生效或适用日列出有原文依据的材料，公告缺日期时列为待核。每份单独计数，近 30 天含核对日。请结合适用对象与后续修订判断效力。");
+            if (invalid) message(box,"原链接中的券商不在当前可见材料中，已清除券商筛选。");
+            const form = node(box,"form","cl-calendar-filters");
+            const firm = field(form,"日历券商",[["","全部券商"],...issuers.map(n=>[n,n])],agenda.broker);
+            const type = field(form,"日历材料类别",[["","全部材料"],...Object.entries(TYPES)],agenda.kind);
+            const input = node(form,"input","mc-search");
+            input.type = "search";
+            input.setAttribute("aria-label","日历内查找");
+            input.placeholder = "标题、日期或依据";
+            input.maxLength = 64;
+            input.value = agenda.query;
+            button(form,"查找","cl-action").type = "submit";
+            button(form,"重置日历","cl-link",()=>{
+                firm.value = type.value = input.value = "";
+                agenda.period = "";
+                filter();
+            });
+            form.onsubmit = e => { e.preventDefault(); filter(); };
+            firm.onchange = type.onchange = () => filter();
+            const bar = node(box,"div","cl-periods");
+            bar.setAttribute("role","group");
+            bar.setAttribute("aria-label","按适用日筛选");
+            const body = node(box,"div","cl-calendar-body");
+            function filter(next = agenda.period) {
+                Object.assign(agenda,{broker:firm.value,kind:type.value,query:input.value.trim(),page:1,period:next});
+                paint();
+            }
+            function paint(move = false) {
+                const {rows, counts} = calendar(groups,asOf,agenda);
+                const matched = agenda.period ? rows.filter(r => r.period === agenda.period) : rows;
+                const pages = Math.ceil(matched.length/size);
+                agenda.page = Math.max(1,Math.min(pages,Number.isSafeInteger(agenda.page) ? agenda.page : 1));
+                const params = new URLSearchParams({view:"contracts",category:"changes",name:"dates"});
+                for (const [k,v] of [["mode",agenda.broker],["subTopic",agenda.kind],["scope",agenda.period],
+                    ["topic",agenda.query],["page",agenda.page > 1 && agenda.page]]) if (v) params.set(k,v);
+                history.replaceState(null,"","?"+params);
+                bar.replaceChildren();
+                for (const [k,title] of [["","全部日期"],...periods]) {
+                    const count = k ? counts[k] : rows.length;
+                    const b = button(bar,"","cl-period",()=>{
+                        filter(k);
+                        bar.querySelector("button[aria-pressed=true]").focus({preventScroll:true});
+                    });
+                    b.setAttribute("aria-pressed",String(agenda.period === k));
+                    node(b,"span","",title);
+                    node(b,"strong","",String(count));
+                }
+                body.replaceChildren();
+                const row = node(body,"div","cl-heading cl-file-count");
+                const summary = node(row,"span","cl-count",new Set(matched.map(r=>r.doc.legal)).size+" 家券商 · "+matched.length+" 份材料");
+                summary.tabIndex = -1;
+                summary.setAttribute("role","status");
+                button(row,"导出日历明细","cl-link",()=>offer(datesCSV(matched,asOf,encodeTable),
+                    "合同适用日历-"+asOf+".csv")).disabled = !matched.length;
+                if (!matched.length) message(body,"这个时间范围内没有匹配材料。可更改时间范围或重置日历。");
+                const list = node(body,"ol","cl-agenda");
+                for (const {doc,group,delta,applies,pub} of matched.slice((agenda.page-1)*size,agenda.page*size)) {
+                    const li = node(list,"li","cl-date-event");
+                    const when = node(li,"div","cl-date-label");
+                    node(when,"strong","",applies || "日期待核");
+                    node(when,"span",delta > 0 ? "cl-applies" : "cl-date",
+                        delta == null ? "未确认适用日" : delta === 0 ? "核对日当天" : delta > 0 ? delta+" 天后" : -delta+" 天前");
+                    const info = node(li,"div","cl-date-info");
+                    const meta = node(info,"div","mc-meta");
+                    node(meta,"strong","",doc.broker);
+                    node(meta,"span","mc-kind mc-"+doc.kind,TYPES[doc.kind]);
+                    node(meta,"span","cl-date",pub ? pub+" 发布" : "发布日未注明");
+                    node(info,"h4","",doc.title);
+                    if (doc.evidence) node(info,"blockquote","cl-proof",doc.evidence);
+                    const actions = node(info,"div","cl-actions");
+                    button(actions,"查看材料组","cl-action",()=>grouped(group));
+                    files(actions,doc);
+                    source(info,doc);
+                }
+                if (pages>1) {
+                    const pager = node(body,"nav","mc-pages");
+                    function go(i) { agenda.page = i; paint(true); }
+                    button(pager,"上一页","",()=>go(agenda.page-1)).disabled = agenda.page===1;
+                    node(pager,"span","",agenda.page+" / "+pages);
+                    button(pager,"下一页","",()=>go(agenda.page+1)).disabled = agenda.page===pages;
+                }
+                if (move) {
+                    summary.focus({preventScroll:true});
+                    row.scrollIntoView({block:"start"});
+                }
+            }
+            paint();
+        }
+
+        function open(records,first,dates = false) {
+            const dated = first && initial.get("name") === "dates";
             if (!groups) {
                 groups = compile(records);
                 retained = records.filter(d=>d.retained).length;
                 issuers = [...new Set(groups.map(g=>g.broker))].sort(cn.compare);
-                const value = key => first ? initial.get(key) || "" : "";
+                const value = key => first && !dated ? initial.get(key) || "" : "";
                 state = {broker:value("mode"), scope:value("scope") || "notice", sort:value("sort") || "latest",
                     query:value("topic").trim().slice(0,64), page:Number(value("page")) || 1, open:value("tag")};
                 if (state.broker && !issuers.includes(state.broker)) {
@@ -191,9 +354,16 @@
                 if (!scopes.some(([v])=>v === state.scope)) state.scope = "notice";
                 if (!sorts.some(([v])=>v === state.sort)) state.sort = "latest";
             }
+            if (dated || dates) return calendarView(records,first);
             const title = node(box,"div","cl-heading");
             node(title,"h3","","变更追踪");
-            button(title,"返回券商年表","cl-link",()=>historyFor());
+            const actions = node(title,"div","cl-actions");
+            button(actions,"适用日历","cl-action",()=>{
+                box.replaceChildren();
+                calendarView(records,false);
+                box.querySelector("button")?.focus({preventScroll:true});
+            });
+            button(actions,"返回券商年表","cl-link",()=>historyFor());
             node(box,"p","cl-note","只合并同一法人、组内原件彼此关联的材料。区间取已知发布日。生效或适用日逐份列明，缺失或多日期的组按生效日排序时置后。" +
                 (retained ? "同址旧存档 "+retained+" 份，见券商年表。" : ""));
             const form = node(box,"form","cl-change-filters");
@@ -264,6 +434,6 @@
         }
         return {open};
     }
-    if (typeof module !== "undefined" && module.exports) module.exports = {compile,select,csv};
+    if (typeof module !== "undefined" && module.exports) module.exports = {compile,select,csv,calendar,datesCSV};
     else site.ContractChanges = {create};
 })(globalThis);

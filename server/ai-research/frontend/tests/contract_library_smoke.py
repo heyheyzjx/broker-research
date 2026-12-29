@@ -273,6 +273,74 @@ def failure(browser):
     page.close()
 
 
+def calendar_dates(browser, width):
+    page = browser.new_page(viewport={"width": width, "height": 790}, accept_downloads=True)
+    page.set_default_timeout(6500)
+    data, library, _ = fixture()
+    docs = library["documents"]
+    for i, date in {1: DAY, 2: "2025-03-12", 3: "2025-03-11", 5: "2025-05-10",
+                    9: "2025-07-01", 10: "2025-03-27", 11: "2025-05-02"}.items():
+        docs[i].update(effective=date, evidence="＋自 " + date + " 起适用")
+    docs[1]["title"] = "=示例<img src=x>"
+    docs[6].update(effective=DAY, evidence="")
+    docs[11]["retained"] = True
+    errors, requests = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(API, lambda r: r.fulfill(json=data))
+    page.route(INDEX, lambda r: r.fulfill(json=library))
+    page.route(INDEX + "/*", lambda r: (requests.append(r.request.url), r.abort()))
+    page.goto(PAGE + "?view=contracts&category=history")
+    page.get_by_role("button", name="适用日历").click()
+    count = page.locator(".cl-calendar-body .cl-count")
+    cards = page.locator(".cl-date-event")
+    expect(count).to_contain_text("2 家券商 · 9 份材料")
+    expect(cards).to_have_count(6)
+    expect(cards.first).to_contain_text("2025-05-08")
+    expect(cards.nth(3)).to_contain_text("核对日当天")
+    expect(page.locator(".cl-calendar-body img")).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+    page.locator(".cl-calendar-body .mc-pages").get_by_text("下一页").click()
+    expect(cards).to_have_count(3)
+    page.reload()
+    expect(cards).to_have_count(3)
+    if width == 1440:
+        rows = export(page, ".cl-calendar-body .cl-file-count button")
+        assert len(rows) == 9 and {r["核对日"] for r in rows} == {DAY}
+        assert [r["相隔自然日"] for r in rows] == ["28", "30", "82", "0", "14", "29", "30", "", ""]
+        assert rows[3]["相对核对日"] == "当天" and rows[6]["相对核对日"] == "之前"
+        assert rows[3]["原件标题"].startswith("'=") and rows[3]["原文依据"].startswith("'＋")
+    page.locator(".cl-periods button").last.click()
+    expect(cards).to_have_count(2)
+    page.get_by_label("日历材料类别").select_option("comparison")
+    expect(cards).to_have_count(0)
+    expect(page.get_by_text("导出日历明细")).to_be_disabled()
+    page.locator(".cl-periods button").first.click()
+    page.get_by_label("日历内查找").fill("示例")
+    page.get_by_label("日历内查找").press("Enter")
+    expect(cards).to_have_count(1)
+    page.reload()
+    expect(cards).to_have_count(1)
+    expect(page.get_by_label("日历材料类别")).to_have_value("comparison")
+    expect(page.get_by_label("日历内查找")).to_have_value("示例")
+    cards.first.get_by_role("button", name="查看材料组").click()
+    expect(page.locator(".cl-file-group [aria-expanded=true]")).to_have_count(1)
+    expect(page.locator(".cl-file-list:visible")).to_contain_text("示例")
+    page.get_by_role("button", name="适用日历").click()
+    expect(cards).to_have_count(1)
+    page.get_by_role("button", name="重置日历").click()
+    expect(count).to_contain_text("9 份材料")
+    page.get_by_label("日历券商").select_option("晴湾证券")
+    expect(count).to_contain_text("1 家券商 · 1 份材料")
+    data["asOf"] = "2025-02-29"
+    page.reload()
+    expect(page.locator(".cl-pane")).to_contain_text("缺少有效核对日")
+    expect(page.locator(".cl-date-event")).to_have_count(0)
+    page.get_by_role("button", name="按材料组查看").click()
+    expect(page.get_by_label("变更材料范围")).to_be_visible()
+    assert not requests and not errors, (requests, errors)
+    page.close()
+
+
 def changes(browser, width):
     page = browser.new_page(viewport={"width": width, "height": 810}, accept_downloads=True)
     page.set_default_timeout(7000)
@@ -541,6 +609,7 @@ if __name__ == "__main__":
             check(browser, width)
             revisions(browser, width)
             changes(browser, width)
+            calendar_dates(browser, width)
             searches(browser, width)
         failure(browser)
         optional_script(browser)
