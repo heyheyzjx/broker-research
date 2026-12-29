@@ -16,7 +16,6 @@ import {
   table,
   jump,
   details,
-  icon,
   input,
   select,
   label,
@@ -25,8 +24,11 @@ import {
   pager,
   slice,
 } from "./elements.js";
+import { sampleSummary, accountTable, points } from "./evidence.js?v=windows1";
+import { check, idFor } from "../engine/common.js";
+import { csv } from "../engine/csv.js";
 import { reasons } from "../engine/matching.js";
-import { sides } from "../engine/archive.js";
+import { sides } from "../engine/archive.js?v=windows1";
 import { orderFields } from "../engine/policy.js";
 import { templateNames } from "../engine/templates.js";
 
@@ -224,76 +226,153 @@ function walkMatrix(s) {
   if (!w) return "";
   const valid = w.windows.filter((r) => !r.skipped);
   const ahead = valid.filter((r) => r.outcome.excess > 0).length;
-  const caption =
-    "共 " +
-    w.windows.length +
-    " 段，通过训练门槛 " +
-    w.selected +
-    " 段" +
-    (w.selected ? "，其中 " + ahead + " 段在后续区间超过持有基准" : "") +
-    (w.unused ? "。末尾 " + w.unused + " 日尚不足一个完整窗口" : "");
+  const sub = w.windows.length
+    ? "完整窗口 " +
+      w.windows.length +
+      " 段，跳过 " +
+      (w.windows.length - valid.length) +
+      " 段。各段独立重置，收益不拼接。"
+    : "当前没有完整的检验窗口。";
+  const omitted = w.omitted;
   const cards = w.windows.map((r, i) => {
-    const outcome = r.outcome;
-    const item = r.selected == null ? null : w.models[r.selected];
+    const chosen = r.selected == null ? null : r.scores[r.selected];
+    const t = r.outcome;
+    const label = !t
+      ? "跳过"
+      : !t.filled && r.sample.triggered
+        ? "触发未成交"
+        : t.excess > 0
+          ? "超过持有"
+          : t.excess < 0
+            ? "低于持有"
+            : "持平";
     return (
       '<div class="walk-window">' +
       flex(
         "<strong>第 " +
           (i + 1) +
           " 段</strong>" +
-          tag(r.skipped ? "跳过" : "入选", r.skipped ? "quiet" : "ok") +
-          "<span>训练 " +
+          tag(label, t && t.excess > 0 ? "ok" : "quiet") +
+          (chosen ? "<b>" + h(chosen.name) + "</b>" : "") +
+          (t ? btn("window-open", "核对样本外", { cls: "text", arg: "test~" + i, after: "arrow" }) : ""),
+        "wrap",
+      ) +
+      flex(
+        "<span>训练 " +
           r.from +
           " — " +
           r.until +
           "</span>" +
-          icon("arrow", 14) +
           "<span>检验 " +
           r.testFrom +
           " — " +
           r.testUntil +
           "</span>",
-        "wrap",
+        "wrap lab-sub",
       ) +
-      (item
-        ? flex(
-            "<b>" +
-              h(item.policy.name) +
-              "</b> · 净收益 " +
-              paint(outcome.returnPct) +
-              "　持有 " +
-              paint(r.benchmark) +
-              "　回撤 " +
-              pct(outcome.drawdown, 2, false) +
-              "　平仓 " +
-              outcome.n +
-              " 笔" +
-              btn("walk-open", "检验期复盘", { cls: "text", arg: i, after: "arrow" }),
-            "wrap",
+      (t
+        ? accountTable(
+            [
+              ["训练期", chosen.stats],
+              ["样本外", t],
+            ],
+            "第 " + (i + 1) + " 段训练与样本外",
+          ) +
+          flex(
+            "<span>样本外触发 " +
+              r.sample.triggered +
+              " 次，可观察 " +
+              r.sample.observable +
+              " 次，去重叠后纳入 " +
+              r.sample.n +
+              " 次。</span>" +
+              btn("walk-open", "载入检验期", { cls: "text", arg: i, after: "arrow" }),
+            "between wrap lab-sub",
           )
-        : '<p class="lab-sub">训练期无合格方案。同期持有收益 ' + h(pct(r.benchmark)) + "，不计算策略收益。</p>") +
+        : '<p class="lab-sub">' +
+          h(r.skipReason) +
+          "。" +
+          (r.benchmark == null ? "同期持有缺少可用行情" : "同期持有 " + pct(r.benchmark)) +
+          "，不计策略收益。</p>") +
       details(
         "训练期的候选与筛选依据",
         table(
-          ["候选", "胜 / 平仓", "胜率下界", "最大回撤", "净收益", "评分", "状态", "核对"],
+          [
+            "候选",
+            "核对",
+            "状态",
+            "胜 / 平仓",
+            "胜率下界",
+            "最大回撤",
+            "净收益",
+            "持有",
+            "超额（百分点）",
+            "成本",
+            "成交",
+            "评分",
+            "回放",
+          ],
           r.scores.map((a) => [
             h(a.name),
+            btn("window-open", "看训练期", { arg: "train~" + i + "~" + a.index, cls: "text" }),
+            h(a.failed.join(" · ") || (r.selected === a.index ? "入选" : "通过")),
             a.stats.wins + " / " + a.stats.n,
             a.stats.interval ? pct(a.stats.interval[0], 1, false) : "—",
             pct(a.stats.drawdown, 2, false),
             paint(a.stats.returnPct),
+            paint(a.stats.benchmark),
+            points(a.stats.excess),
+            money(a.stats.cost),
+            a.stats.filled,
             num(a.score),
-            h(a.failed.join(" · ") || (r.selected === a.index ? "入选" : "通过")),
-            btn("train-open", "复算", { arg: i + "~" + a.index, cls: "text" }),
+            btn("train-open", "载入", { arg: i + "~" + a.index, cls: "text" }),
           ]),
           "候选依据",
         ),
-        i === 0,
+        !t && i === 0,
       ) +
       "</div>"
     );
   });
-  return panel(heading("样本外结果", btn("export-walk", "下载检验明细", { icon: "down" }), caption) + cards.join(""));
+  return panel(
+    heading(
+      "样本外结果",
+      flex(
+        btn("export-walk-csv", "窗口 CSV", { icon: "down" }) + btn("export-walk", "完整明细 JSON", { icon: "down" }),
+        "wrap",
+      ),
+      sub,
+    ) +
+      (valid.length
+        ? stats(
+            [
+              ["实际检验", valid.length + " 段"],
+              ["超过持有", ahead + " / " + valid.length],
+              ["负超额", valid.filter((r) => r.outcome.excess < 0).length + " 段"],
+              ["没有成交", valid.filter((r) => !r.outcome.filled).length + " 段"],
+            ],
+            "compact",
+          )
+        : "") +
+      (omitted
+        ? note(
+            omitted.reason +
+              " · " +
+              omitted.from +
+              " 至 " +
+              omitted.until +
+              " 共 " +
+              omitted.sessions +
+              " 日，需要 " +
+              omitted.required +
+              " 日。",
+          )
+        : "") +
+      (valid.length
+        ? '<p class="lab-sub">触发按复核日五层通过计数，只在各段内观察随后 20 个交易日。超额按策略净收益减同期持有计算。</p>'
+        : "") +
+      cards.join(""),
+  );
 }
 export function walkForward(s) {
   const c = s.gate;
@@ -372,7 +451,11 @@ export function frozen(s) {
       ? panel(
           heading(
             "续验结果",
-            btn("test-tab", "查看连续回放", { arg: "overview", cls: "text" }),
+            flex(
+              btn("window-open", "核对续验期", { arg: "extension", cls: "subtle", after: "arrow" }) +
+                btn("test-tab", "查看连续回放", { arg: "overview", cls: "text" }),
+              "wrap",
+            ),
             p.start + " 至 " + p.end + " · 承接 " + p.entryQty + " 份持仓",
           ) +
             stats([
@@ -380,7 +463,12 @@ export function frozen(s) {
               ["同期持有", pct(p.benchmark), "沿用原基准仓位"],
               ["续验平仓", p.later.n + " 笔", "另有跨期 " + p.crossing + " 笔"],
               ["续验胜率", pct(p.later.winRate, 1, false), "剔除冻结前信号"],
-            ]),
+            ]) +
+            accountTable([["承接冻结账户", p.window]], "续验账户表现") +
+            sampleSummary(p.window.sample, p.window) +
+            note(
+              "仅统计冻结日之后的交易日。触发按五层通过计数，观察期按段内 20 日去重叠。续验胜率只用冻结后形成并已平仓的交易。",
+            ),
         )
       : "")
   );
@@ -391,7 +479,7 @@ export function segmentView(s) {
   const initial = panel(
     heading(
       "分段检验",
-      data ? btn("export-segments", "导出 CSV", { icon: "down" }) : "",
+      data ? btn("export-segments", s.independent ? "导出独立账户 CSV" : "导出连续账户 CSV", { icon: "down" }) : "",
       "把持仓从前段带入，或每段从现金起步。指标均保留此前的预热，交易成本与当前方案一致。",
     ) +
       flex(
@@ -413,28 +501,31 @@ export function segmentView(s) {
                     'min="' + s.result.from + '" max="' + s.result.to + '"',
                   ),
                 ) + btn("segments", "检验", { cls: "primary" }),
-                "controls",
+                "controls segment-cut",
               )
             : ""),
         "between wrap",
       ),
   );
   if (!data) return initial;
-  const { rows, worst, worstNet, positive, ahead } = data;
-  const current = rows.slice().reverse(),
-    shown = slice(current, s);
-  const selected = shown.map((r, i) => [
-    h(r.label),
-    jump(r.from),
-    jump(r.until),
-    num(r.sessions, 0),
+  const rows = data.rows.map((r, index) => ({ ...(s.independent ? r.independent : r), index, label: r.label }));
+  const worst = rows.reduce((a, b) => (a.net <= b.net ? a : b));
+  const shown = slice(rows.slice().reverse(), s);
+  const selected = shown.map((r) => [
+    btn("window-open", r.label, { cls: "text", arg: "segment~" + r.index, after: "arrow" }),
     paint(r.net),
+    points(r.excess),
     paint(r.benchmark),
-    paint(r.excess, (r.excess > 0 ? "+" : "") + num(r.excess)),
     pct(r.drawdown, 2, false),
-    paint(r.fresh),
-    paint(r.freshBenchmark),
-    btn("segment-run", "独立复算", { cls: "text", arg: rows.length - 1 - s.page * 12 - i }),
+    money(r.cost),
+    r.filled,
+    r.n,
+    r.unfilled,
+    r.pending,
+    s.independent ? r.from : jump(r.from),
+    s.independent ? r.until : jump(r.until),
+    num(r.sessions, 0),
+    ...(s.independent ? [btn("segment-run", "载入", { cls: "text", arg: r.index })] : []),
   ]);
   const cash = shown.map((r) => [
     h(r.label),
@@ -446,46 +537,75 @@ export function segmentView(s) {
     paint(r.realized, num(r.realized)),
     paint(r.floatingChange, num(r.floatingChange)),
     num(r.income),
-    num(r.fees + r.slippage),
+    num(r.fees),
+    num(r.slippage),
     r.wins + " / " + r.n,
     r.carried,
-    r.bottom ? jump(r.bottom) : "—",
+    r.bottom ? (s.independent ? r.bottom : jump(r.bottom)) : "—",
   ]);
   return (
     initial +
     panel(
       heading(
-        "连续账户",
-        tag(rows.length + " 段", "indigo"),
-        "从上段期末权益开始，保留持仓、分红应收、未成交委托和复核节奏。",
+        "分段结果",
+        tabs(
+          { continuous: "连续账户", independent: "独立账户" },
+          s.independent ? "independent" : "continuous",
+          "segment-account",
+          "small",
+        ),
+        s.independent
+          ? "每段重置本金、持仓和复核起点，持有基准也从头计算。点击区间查看计划与执行。"
+          : "承接上期持仓、应收分红、待执行委托和复核节奏。点击区间查看计划与执行。",
       ) +
         stats(
           [
-            ["正收益", positive + " / " + rows.length],
-            ["超过持有", ahead + " / " + rows.length],
-            ["最弱区间", worst],
-            ["该段收益", pct(worstNet), "", color(worstNet)],
+            ["正收益", rows.filter((r) => r.net > 0).length + " / " + rows.length],
+            ["超过持有", rows.filter((r) => r.excess > 0).length + " / " + rows.length],
+            ["最弱区间", worst.label],
+            ["该段收益", pct(worst.net), "", color(worst.net)],
           ],
           "compact",
         ) +
         table(
           [
             "区间",
+            "净收益",
+            "超额（百分点）",
+            "同期持有",
+            "最大回撤",
+            "成本",
+            "成交",
+            "平仓",
+            "未成交",
+            "待执行",
             "起始日",
             "末日",
             "交易日",
-            "连续收益",
-            "同期持有",
-            "超额（百分点）",
-            "段内回撤",
-            "独立收益",
-            "独立持有",
-            "操作",
+            ...(s.independent ? ["回放"] : []),
           ],
           selected,
           "分段收益",
+          "account-metrics",
         ) +
         pager(s, rows.length) +
+        details(
+          "各段触发与有效样本",
+          table(
+            ["区间", "触发", "可观察", "纳入", "重叠排除", "观察期未满", "次日受限", "缺数或停牌"],
+            shown.map(({ label, sample: v }) => [
+              h(label),
+              v.triggered,
+              v.observable,
+              v.n,
+              v.skipped,
+              v.immature,
+              v.blocked,
+              v.missing,
+            ]),
+            "分段样本核对",
+          ) + note("触发按复核日五层通过计数。每段仅观察当段内的 20 个交易日，按信号先后去重叠。"),
+        ) +
         details(
           "持仓、分红和盈亏核对",
           table(
@@ -499,7 +619,8 @@ export function segmentView(s) {
               "已实现变化",
               "浮盈变化",
               "确认分红",
-              "交易成本",
+              "佣金",
+              "滑点",
               "胜 / 平仓",
               "跨段平仓",
               "回撤谷底",
@@ -508,12 +629,165 @@ export function segmentView(s) {
             "分段账本",
           ) +
             note(
-              "区间盈亏等于已实现收益变化与浮盈变化之和。已计入应收分红、滑点和佣金，勿重复加减。跨段平仓按入场信号早于本段、平仓落在本段统计。",
+              "区间盈亏等于已实现收益变化与浮盈变化之和。已计入应收分红、滑点和佣金。成交按执行日，跨段平仓按入场信号早于本段、平仓落在本段统计。",
             ),
         ) +
-        note(
-          "连续收益可以按顺序复合。独立复算会重置本金、持仓和复核起点，并重新计算持有基准。首尾可能不足整段，已观察过的历史拆分不等于独立样本外验证。",
-        ),
+        note("仅连续收益可按顺序复合。首尾可能不足整段，已观察过的历史拆分不等于独立样本外验证。"),
     )
+  );
+}
+
+const sampleColumns = ["触发", "20日可观察", "20日纳入", "排除重叠", "次日受限", "缺数或停牌", "观察期未满"];
+const sampleValues = (v) => [v?.triggered, v?.observable, v?.n, v?.skipped, v?.blocked, v?.missing, v?.immature];
+
+export function segmentsCSV(s) {
+  check(!s.blind, "请先结束盲复盘");
+  const { stamp, code } = s.result;
+  return csv(
+    [
+      "研究编号",
+      "账户",
+      "区间",
+      "起始日期",
+      "截止日期",
+      "交易日",
+      "期初份额",
+      "期末份额",
+      "期初权益",
+      "期末权益",
+      "净收益%",
+      "持有%",
+      "超额(百分点)",
+      "段内回撤%",
+      "谷底日期",
+      "盈亏",
+      "已实现变化",
+      "浮盈变化",
+      "确认分红",
+      "佣金",
+      "滑点",
+      "跨段平仓",
+      "胜",
+      "平仓",
+      "标的",
+      "数据类型",
+      "规则编号",
+      "数据编号",
+      "成本",
+      "成交",
+      "未成交",
+      "待执行",
+      ...sampleColumns,
+    ],
+    s.segments.rows
+      .slice()
+      .reverse()
+      .map((row) => {
+        const r = s.independent ? row.independent : row;
+        return [
+          stamp.runId,
+          s.independent ? "独立" : "连续",
+          row.label,
+          r.from,
+          r.until,
+          r.sessions,
+          r.startQty,
+          r.qty,
+          r.opening,
+          r.closing,
+          r.net,
+          r.benchmark,
+          r.excess,
+          r.drawdown,
+          r.bottom,
+          r.pnl,
+          r.realized,
+          r.floatingChange,
+          r.income,
+          r.fees,
+          r.slippage,
+          r.carried,
+          r.wins,
+          r.n,
+          code,
+          stamp.simulated ? "合成样本" : "本机数据",
+          stamp.ruleId,
+          stamp.dataId,
+          r.cost,
+          r.filled,
+          r.unfilled,
+          r.pending,
+          ...sampleValues(r.sample),
+        ];
+      }),
+  );
+}
+
+export function walkCSV(s) {
+  check(!s.blind, "请先结束盲复盘");
+  const { stamp, code } = s.result;
+  const { windows, omitted, models } = s.walk;
+  const rows = windows.slice();
+  if (omitted) rows.push({ testFrom: omitted.from, testUntil: omitted.until, skipReason: omitted.reason });
+  const metrics = [
+    "净收益%",
+    "持有%",
+    "超额(百分点)",
+    "最大回撤%",
+    "成本",
+    "成交",
+    "平仓",
+    "未成交",
+    "待执行",
+    ...sampleColumns,
+  ];
+  const values = (a, sample, benchmark = null) => [
+    a?.returnPct,
+    a?.benchmark ?? benchmark,
+    a?.excess,
+    a?.drawdown,
+    a?.cost,
+    a?.filled,
+    a?.n,
+    a?.unfilled,
+    a?.pending,
+    ...sampleValues(sample),
+  ];
+  return csv(
+    [
+      "研究编号",
+      "标的",
+      "数据类型",
+      "数据编号",
+      "段次",
+      "训练起始日",
+      "训练截止日",
+      "检验或跳过起始日",
+      "检验或跳过截止日",
+      "入选方案",
+      "入选规则编号",
+      "跳过原因",
+      ...metrics.map((k) => "训练" + k),
+      ...metrics.map((k) => "样本外" + k),
+    ],
+    rows.map((w, i) => {
+      const pick = w.selected == null ? null : w.scores[w.selected];
+      return [
+        stamp.runId,
+        code,
+        stamp.simulated ? "合成样本" : "本机数据",
+        stamp.dataId,
+        i + 1,
+        w.from,
+        w.until,
+        w.testFrom,
+        w.testUntil,
+        pick?.name,
+        pick ? idFor(models[w.selected].policy) : null,
+        w.skipReason,
+        ...values(pick?.stats, pick?.sample),
+        ...values(w.outcome, w.sample, w.benchmark),
+      ];
+    }),
   );
 }

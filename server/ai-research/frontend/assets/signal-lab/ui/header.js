@@ -1,5 +1,5 @@
 import { h, icon, btn, flex, heading, input, select, label, tag, note, details, tabs } from "./elements.js";
-import { researchModes, scenarios, icons, sections, names } from "./overview.js";
+import { researchModes, scenarios, icons, sections, names } from "./overview.js?v=windows1";
 
 export function appHeader(s) {
   const r = s.result;
@@ -81,6 +81,10 @@ export function helpPane() {
     details(
       "时点与成交",
       "<p>只读取北京时间决策时点前已发布且已可用的资料，历史修订只影响新决策。外部指标按观察日期向前沿用至下一次公布。未复权价格用于模拟成交，total 为含息指数。次日开盘按整手撮合，不计队列深度、现金利息和持仓冲击成本。</p>",
+    ) +
+    details(
+      "窗口与判断复核",
+      "<p>点分段区间、核对样本外或核对续验期，可逐日对照计划、成交和个人记录。各段按复核日五层通过计数，只在段内观察随后 20 个交易日。先判断能否观察，再排除重叠。</p><p>费用加倍从账户起始日重新撮合。展开窗口内的“成本、分母与版本”可下载窗口研究包。要保留笔记全文，请从原研究导出完整研究包。</p>",
     ) +
     details(
       "数据与保存",

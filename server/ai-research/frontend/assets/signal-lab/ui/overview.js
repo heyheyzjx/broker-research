@@ -20,7 +20,7 @@ import {
   empty,
 } from "./elements.js";
 import { reasons } from "../engine/matching.js";
-import { decisions, sides } from "../engine/archive.js";
+import { decisions, sides } from "../engine/archive.js?v=windows1";
 import { layers, layerKeys, ops, ruleLabel, rightValue } from "../engine/policy.js";
 import { chartShell } from "./chart.js";
 
@@ -307,6 +307,7 @@ export function diagnostics(s) {
 }
 export function overview(s) {
   const a = s.result.stats;
+  const restored = s.restoredWindow?.summary;
   const extra = [];
   if (a.stale) extra.push(note(a.stale + " 日无当时可用行情，未撮合，持仓暂按最近已知价格估值。", "warn"));
   if (s.extension) {
@@ -328,6 +329,15 @@ export function overview(s) {
     );
   }
   return (
+    (restored
+      ? panel(
+          heading(
+            "已复算窗口 · " + restored.from + " 至 " + restored.until,
+            btn("window-open", "核对窗口", { arg: "restored", cls: "subtle", after: "arrow" }),
+            "窗口净收益 " + pct(restored.net) + "。下方总览从账户起始日 " + s.result.from + " 计算。",
+          ),
+        )
+      : "") +
     kpi(s) +
     extra.join("") +
     graphPanel(s) +

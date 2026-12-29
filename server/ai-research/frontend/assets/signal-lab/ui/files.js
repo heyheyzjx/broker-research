@@ -1,6 +1,6 @@
 import { check, text } from "../engine/common.js";
 import { columns, fileNames } from "../engine/csv.js";
-import { readRecipe, reviewNote } from "../engine/archive.js";
+import { actions, readRecipe, reviewNote } from "../engine/archive.js?v=windows1";
 import {
   h,
   btn,
@@ -23,7 +23,7 @@ import {
   tag,
   slice,
 } from "./elements.js";
-import { actions } from "../engine/archive.js";
+
 export function download(name, data, mime = "application/json") {
   const url = URL.createObjectURL(
     new Blob([typeof data === "string" || data instanceof Uint8Array ? data : JSON.stringify(data)], { type: mime }),
@@ -128,6 +128,15 @@ export function localBook(key) {
       throw new Error("当前浏览器无法保存或空间不足。请下载本次研究包后再离开。");
     }
   }
+  function notes(run) {
+    return load("notes." + run).flatMap((n) => {
+      try {
+        return [reviewNote(n)];
+      } catch {
+        return [];
+      }
+    });
+  }
   return {
     library: () =>
       load("plans").filter((rec) => {
@@ -148,15 +157,22 @@ export function localBook(key) {
       check(records.length <= 120, "本机最多保存 120 份方案，请先导出旧方案");
       save("plans", records);
     },
-    notes: (id) =>
-      load("notes." + id).flatMap((n) => {
-        try {
-          return [reviewNote(n)];
-        } catch {
-          return [];
-        }
-      }),
-    write: (id, data) => save("notes." + id, data.map(reviewNote)),
+    notes,
+    write(run, data, removed = null) {
+      const next = data.map(reviewNote);
+      const byDate = new Map(next.map((n) => [n.date, n]));
+      check(byDate.size === next.length, "同日有多条笔记，请核对后再保存");
+      // Another tab or an older imported report may not know the local blind judgment.
+      for (const old of notes(run)) {
+        if (old.mode !== "blind") continue;
+        const current = byDate.get(old.date) ?? removed;
+        check(
+          ["date", "mode", "action", "confidence", "thesis", "saved"].every((k) => old[k] === current?.[k]),
+          old.date + " 的本机盲复盘判断与当前记录不同，未覆盖。请另存研究包。",
+        );
+      }
+      save("notes." + run, next);
+    },
   };
 }
 export function dataPane(s) {

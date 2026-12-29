@@ -19,7 +19,8 @@ import { historyId, manifest, normalize, tape, datesFor } from "./data.js";
 import { evaluate } from "./formulas.js";
 import { model, settings, signals, layers, layerKeys, ruleLabel, orderFields } from "./policy.js";
 import { simulate } from "./matching.js";
-import { tradeSummary, performance, funnel } from "./analytics.js";
+import { tradeSummary, performance, funnel, signalSample } from "./analytics.js?v=windows1";
+import { accountWindow } from "./segments.js?v=windows1";
 
 function normalizeRun(data, raw) {
   fields(raw, ["code", "start", "end", "policy", "settings"], "研究参数");
@@ -316,8 +317,29 @@ export class Laboratory {
         returnPct: round((rows.at(-1).equity / origin.equity - 1) * 100),
         benchmark: round((rows.at(-1).benchmark / origin.benchmark - 1) * 100),
         later: tradeSummary(later),
+        window: accountWindow(current, current.days.length - rows.length),
       },
     };
+  }
+  windowAnalysis(result, from, continuous) {
+    // Stop both runs at the same close so an order on that day stays pending.
+    // In continuous mode the cost change applies from the original account start.
+    dateOf(from, "窗口起始日");
+    flag(continuous, "是否连续账户");
+    const start = result.days.findIndex((d) => d.date === from);
+    check(continuous || start === 0, "独立账户应从窗口起始日重置");
+    const summary = accountWindow(result, start);
+    const variant = candidates(result.request, { kind: "cost" }).find((v) => v.x === 2);
+    let stress = null,
+      stressError = null;
+    try {
+      const request = this.request(variant.request);
+      stress = accountWindow({ ...this.quick(request), request }, start);
+    } catch (error) {
+      if (error.name !== "ResearchError") throw error;
+      stressError = error.message;
+    }
+    return { format: "lab-window/1", continuous, summary, stress, stressError };
   }
   walk(raw, config, notify = () => {}) {
     this.work = 0;
@@ -336,8 +358,18 @@ export class Laboratory {
     const requireExcess = flag(config.requireExcess ?? false, "超额门槛");
     const mode = choice(config.mode ?? "rolling", ["rolling", "expanding"], "前推方式");
     const dates = datesFor(this.data, base.code).filter((d) => d >= base.start && d <= base.end);
-    const n = Math.floor((dates.length - train) / test);
-    check(n > 0 && n <= 24, "当前区间需容纳 1–24 个完整检验窗口，请调整训练和检验天数");
+    const n = Math.max(0, Math.floor((dates.length - train) / test));
+    check(n <= 24, "最多支持 24 个完整检验窗口，请调整训练和检验天数");
+    const unused = n ? dates.length - train - n * test : dates.length;
+    const omitted = unused
+      ? {
+          from: dates.at(-unused),
+          until: dates.at(-1),
+          sessions: unused,
+          required: n ? test : train + test,
+          reason: n ? "尾段不足一个检验窗口" : "数据不足，无法组成训练期和检验期",
+        }
+      : null;
     check(
       models.length * (train + test) * n * (mode === "expanding" ? Math.max(n / 2, 1) : 1) <= 750000,
       "训练规模过大，请减少候选或窗口数",
@@ -355,6 +387,7 @@ export class Laboratory {
     // No end-of-data selection: features are computed chronologically, the cash ledger is reset per window.
     // Compute the locked candidate scorecard first. Never expose held-out results to the selector.
     models.forEach((request, j) => {
+      if (!n) return;
       const prepared = this.prepare(request);
       for (const w of windows) {
         const r = this.quick({ ...request, start: w.from, end: w.until }, prepared);
@@ -368,6 +401,7 @@ export class Laboratory {
           index: j,
           name: request.policy.name,
           stats: s,
+          sample: signalSample(r.days),
           failed,
           score: round(s.returnPct - s.drawdown),
         });
@@ -381,10 +415,19 @@ export class Laboratory {
       const selected = pool[0] ?? null;
       w.selected = selected?.index ?? null;
       const request = { ...models[w.selected ?? 0], start: w.testFrom, end: w.testUntil };
-      const reference = this.quick(request).stats;
-      w.benchmark = reference.benchmark;
-      w.outcome = selected ? reference : null;
-      w.skipped = !selected;
+      const reference = this.quick(request);
+      const missing = reference.stats.stale === reference.days.length;
+      w.skipReason = !selected
+        ? w.scores.every((a) => a.stats.stale === a.stats.sessionCount)
+          ? "训练期无可用日线"
+          : "训练期无合格候选"
+        : missing
+          ? "检验期无可用日线"
+          : null;
+      w.skipped = !!w.skipReason;
+      w.benchmark = missing ? null : reference.stats.benchmark;
+      w.outcome = w.skipped ? null : reference.stats;
+      w.sample = w.skipped ? null : signalSample(reference.days);
       notify(models.length + j + 1, models.length + n);
     }
     return {
@@ -397,8 +440,10 @@ export class Laboratory {
       lower,
       mode,
       requireExcess,
-      unused: dates.length - train - n * test,
-      selected: windows.filter((w) => !w.skipped).length,
+      unused,
+      omitted,
+      selected: windows.filter((w) => w.selected != null).length,
+      evaluated: windows.filter((w) => !w.skipped).length,
     };
   }
 }

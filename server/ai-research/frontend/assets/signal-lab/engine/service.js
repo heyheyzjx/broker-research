@@ -1,12 +1,12 @@
 import { check } from "./common.js";
 import { fromCSV, parseCSV } from "./csv.js";
 import { inspectValue } from "./data.js";
-import { segments } from "./segments.js";
-import { Laboratory } from "./research.js";
+import { segments } from "./segments.js?v=windows1";
+import { Laboratory } from "./research.js?v=windows1";
 import { template } from "./templates.js";
 import { demonstration } from "./demo.js";
-import { calibrate, stability, study } from "./analytics.js";
-import { verifyReport, packageReport, sourceFiles, ledgerFiles, recipe, readRecipe } from "./archive.js";
+import { calibrate, stability, study } from "./analytics.js?v=windows1";
+import { verifyReport, packageReport, sourceFiles, ledgerFiles, recipe, readRecipe } from "./archive.js?v=windows1";
 
 // A study is isolated to the current tab. A failed preview or backtest never overwrites the active run.
 export class Workspace {
@@ -47,7 +47,7 @@ export class Workspace {
     this.lab = lab;
     this.full = this.result = result;
     this.candidate = null;
-    return { info: lab.info, result, notes: imported?.notes ?? [] };
+    return { info: lab.info, result, notes: imported?.notes ?? [], analysis: imported?.analysis ?? null };
   }
   handle(type, args = {}, progress = () => {}) {
     if (this.full && this.full !== this.result) {
@@ -95,6 +95,20 @@ export class Workspace {
         return calibrate(result, args);
       case "segments":
         return segments(lab, result, args);
+      case "window": {
+        const request = lab.request(args.request);
+        check(
+          request.code === result.code &&
+            request.settings.clock === result.request.settings.clock &&
+            request.start >= result.from &&
+            request.end <= result.to,
+          "请在本次研究的标的、决策时间和日期范围内核对窗口",
+        );
+        const replay = lab.run(request);
+        const audit = lab.windowAnalysis(replay, args.from, args.continuous);
+        // A window replay has its own run ID. Never attach the main journal to it.
+        return args.report ? packageReport(lab, replay, [], audit) : { result: replay, ...audit };
+      }
       case "groups":
         return stability(result, args);
       case "events":

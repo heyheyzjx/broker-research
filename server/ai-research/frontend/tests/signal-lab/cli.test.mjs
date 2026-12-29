@@ -90,3 +90,25 @@ test("independent Decimal ledger rejects altered accounts, commission, rights an
   }
   assert.ok(fails("verify", bad).length > 0);
 });
+
+test("a restored continuous window verifies each closing ledger, dividends and the independent cost replay", (t) => {
+  const p = paths(t);
+  const data = make(47);
+  div(data, 2, 6);
+  quote(data, 4, 11);
+  const lab = new Laboratory(data);
+  const result = lab.run(strategy({ feeBps: 1, minimum: 1, slipTicks: 1, limitPct: 3 }));
+  const analysis = lab.windowAnalysis(result, data.calendar[3], true);
+  const packet = packageReport(lab, result, [], analysis);
+  writeFileSync(p("window.json"), JSON.stringify(packet));
+  const verified = run("verify", p("window.json"), "--step", "1");
+  assert.equal(verified.checked, data.calendar.length);
+  const books = command(0, process.env.PYTHON || "python3", "-I", "-B", ledger, p("window.json"));
+  assert.equal(books.strategy.closed, result.trades.length);
+  assert.equal(books.strategy.fills, result.stats.filled);
+  assert.equal(books.strategy.events, result.events.length);
+  assert.equal(books.baseline.events, result.benchmark.events.length);
+  packet.analysis.stress.cost += 1;
+  writeFileSync(p("changed.json"), JSON.stringify(packet));
+  assert.match(fails("verify", p("changed.json")), /复算不一致/);
+});

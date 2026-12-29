@@ -185,24 +185,73 @@ export function rankIC(a, b) {
   const denom = Math.sqrt(sum(x.map((v) => (v - m) ** 2)) * sum(y.map((v) => (v - m) ** 2)));
   return denom ? round(sum(x.map((v, i) => (v - m) * (y[i] - m))) / denom) : null;
 }
-function excursion(days, i, h) {
-  if (i + h >= days.length) return { status: "immature" };
+// Establish observability before removing overlaps. A rejected window never
+// reserves future sessions. This also works with compact account replays.
+function observationStatus(days, i, h, next) {
+  if (i + h >= days.length) return "immature";
   const first = days[i + 1];
-  if (!first.canBuy || !first.tradedOpen) return { status: "blocked" };
-  const open = first.tradedOpen;
+  if (!first.tradedOpen) return "missing";
+  if (!first.canBuy) return "blocked";
+  if (days[i + h].status === "suspended") return "missing";
+  for (let j = i + 1; j <= i + h; j++) if (days[j].close == null) return "missing";
+  return i < next ? "overlap" : "mature";
+}
+function excursion(days, i, h, status) {
+  const until = days[i + h]?.date ?? null;
+  if (status !== "mature" && status !== "overlap") return { status, until };
+  const open = days[i + 1].tradedOpen;
   let low = 0,
     high = 0,
     ret = 0,
     cash = 0;
   for (let j = i + 1; j <= i + h; j++) {
     const d = days[j];
-    if (d.close == null || (j === i + h && d.status === "suspended")) return { status: "missing" };
     if (j > i + 1) cash += d.values.cash_div;
     ret = 100 * ((d.close + cash) / open - 1);
     low = Math.min(low, ret);
     high = Math.max(high, ret);
   }
-  return { status: "mature", until: days[i + h].date, move: round(ret), worst: round(low), best: round(high) };
+  return { status, until, move: round(ret), worst: round(low), best: round(high) };
+}
+function reviewSample(days, h, mode, separate, visit) {
+  const counts = { mature: 0, overlap: 0, immature: 0, blocked: 0, missing: 0 };
+  let next = 0;
+  for (const [i, d] of days.entries()) {
+    if (!d.review || d.status === "unavailable" || d.status === "suspended") continue;
+    const hit = mode === "raw" ? d.checks.entry.pass === true : mode === "edge" ? d.edge : d.qualified;
+    if (!hit && !visit) continue;
+    const status = observationStatus(days, i, h, next);
+    if (hit) {
+      counts[status]++;
+      if (status === "mature" && separate) next = i + h;
+    }
+    visit?.(i, d, hit, status);
+  }
+  const { mature: n, overlap: skipped, immature, blocked, missing } = counts;
+  const observable = n + skipped;
+  return {
+    h,
+    triggered: observable + immature + blocked + missing,
+    observable,
+    n,
+    skipped,
+    immature,
+    blocked,
+    missing,
+  };
+}
+export function signalSample(days, onSignal = null) {
+  const h = 20;
+  return reviewSample(
+    days,
+    h,
+    "all",
+    true,
+    onSignal &&
+      ((i, d, hit, status) => {
+        if (hit) onSignal(d.date, excursion(days, i, h, status));
+      }),
+  );
 }
 // Event study and fill simulation answer different questions. Observe all eligible review dates,
 // including when a position would block a new order. The outcome is never an input to the strategy.
@@ -214,21 +263,16 @@ export function study(
   const windows = [...new Set(list(horizons, 8, "观察窗口", 1).map((n) => integer(n, 1, 250, "观察窗口")))];
   check(windows.includes(focus), "观察窗口未包含选定持有期");
   const rows = [],
-    points = [];
+    points = [],
+    excluded = [];
   for (const h of windows) {
     const events = [],
       control = [],
       x = [],
       y = [];
-    let next = -1,
-      immature = 0,
-      blocked = 0,
-      skipped = 0;
-    for (const [i, d] of days.entries()) {
-      if (!d.review || d.status === "unavailable" || d.status === "suspended") continue;
-      const forward = excursion(days, i, h);
-      const hit = mode === "raw" ? d.checks.entry.pass === true : mode === "edge" ? d.edge : d.qualified;
-      if (forward.status === "mature") {
+    const sample = reviewSample(days, h, mode, separate, (i, d, hit, status) => {
+      const forward = excursion(days, i, h, status);
+      if (forward.move != null) {
         control.push(forward.move);
         const val = d.values[metric];
         if (Number.isFinite(val)) {
@@ -236,36 +280,27 @@ export function study(
           y.push(forward.move);
         }
       }
-      if (!hit) continue;
-      if (separate && i < next) {
-        skipped++;
-        continue;
+      if (!hit) return;
+      if (status === "mature") events.push(forward);
+      if (h === focus) {
+        const list = status === "overlap" ? excluded : points;
+        list.push({ ...forward, date: d.date, value: d.values[metric] ?? null });
       }
-      if (forward.status === "immature") immature++;
-      else if (forward.status !== "mature") blocked++;
-      else {
-        next = i + h;
-        events.push(forward);
-      }
-      if (h === focus) points.push({ ...forward, date: d.date, value: d.values[metric] ?? null });
-    }
+    });
     const group = distribution(events.map((e) => e.move)),
       baseline = distribution(control);
     rows.push({
       ...group,
-      h,
+      ...sample,
       baseline,
       ic: rankIC(x, y),
       icN: x.length,
       diff: group.n && baseline.n ? round(group.mean - baseline.mean) : null,
-      immature,
-      blocked,
-      skipped,
       mae: round(mean(events.map((e) => e.worst))),
       mfe: round(mean(events.map((e) => e.best))),
     });
   }
-  return { mode, separate, focus, metric, rows, points };
+  return { mode, separate, focus, metric, rows, points, excluded };
 }
 
 // A note can be written on any session. Compare the same underlying, not a
@@ -290,10 +325,8 @@ export function noteOutcomes(days, notes, { mode = "blind", horizon = 20, separa
     byDate.delete(d.date);
     if (n.mode !== mode) continue;
     if (!groups.has(n.action)) groups.set(n.action, []);
-    const f = excursion(days, i, horizon);
-    let status = f.status;
-    if (status === "blocked" && !days[i + 1].tradedOpen) status = "missing";
-    if (status === "mature" && separate && i < next) status = "overlap";
+    const status = observationStatus(days, i, horizon, separate ? next : 0);
+    const f = excursion(days, i, horizon, status);
     counts[status]++;
     if (status === "mature") {
       groups.get(n.action).push(f.move);

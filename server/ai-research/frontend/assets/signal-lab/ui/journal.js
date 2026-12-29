@@ -30,10 +30,11 @@ import {
 } from "./elements.js";
 import { check } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
-import { noteOutcomes } from "../engine/analytics.js?v=notes1";
-import { layerDetails, graphPanel, reviewModes } from "./overview.js";
+import { noteOutcomes } from "../engine/analytics.js?v=windows1";
+import { layerDetails, graphPanel, reviewModes } from "./overview.js?v=windows1";
+import { observationLabels as outcomeLabels } from "./evidence.js?v=windows1";
 import { reasons } from "../engine/matching.js";
-import { actions, decisions, sides } from "../engine/archive.js";
+import { actions, decisions, sides } from "../engine/archive.js?v=windows1";
 import { layerKeys, layers } from "../engine/policy.js";
 const eventName = { record: "权益登记", ex: "确认应收", pay: "分红到账" };
 const stateNames = {
@@ -328,13 +329,6 @@ function forecast(s) {
       : empty("观察日之前没有可用的买入委托"))
   );
 }
-const outcomeLabels = {
-  mature: "已纳入",
-  immature: "观察期未满",
-  blocked: "次日不可买入",
-  missing: "行情不足或期末停牌",
-  overlap: "重叠已排除",
-};
 function noteReport(s) {
   check(!s.blind, "请先结束盲复盘");
   const report = noteOutcomes(s.result.days, s.notes, s.outcomes);
@@ -368,6 +362,8 @@ export function outcomesCSV(s) {
       "观察状态",
       "标的含息涨跌(%)",
       "已写复核",
+      "规则编号",
+      "数据编号",
     ],
     report.visible.map((r) => [
       s.result.stamp.runId,
@@ -387,6 +383,8 @@ export function outcomesCSV(s) {
       outcomeLabels[r.status],
       r.move,
       r.note.review ? "是" : "否",
+      s.result.stamp.ruleId,
+      s.result.stamp.dataId,
     ]),
   );
 }
@@ -417,7 +415,11 @@ function outcomes(s) {
   const page = slice(r.visible, s);
   const summary = stats(
     [
-      ["纳入统计", counts.mature + " / " + r.rows.length, "排除重叠 " + counts.overlap + " 条"],
+      [
+        "纳入 / 全部判断",
+        counts.mature + " / " + r.rows.length,
+        "可观察 " + (counts.mature + counts.overlap) + " · 排除重叠 " + counts.overlap,
+      ],
       ["待写复核", counts.pending, "仅统计已纳入的判断"],
       ["观察期未满", counts.immature, "截至 " + s.result.to],
       ["无法观察", counts.missing + counts.blocked, "受限 " + counts.blocked + " · 缺数或停牌 " + counts.missing],
@@ -430,6 +432,8 @@ function outcomes(s) {
     mature: "已纳入",
     immature: "观察期未满",
     unavailable: "无法观察",
+    blocked: outcomeLabels.blocked,
+    missing: outcomeLabels.missing,
     overlap: "重叠已排除",
   };
   const filter = flex(
@@ -623,7 +627,7 @@ export function journalTable(s) {
       qualified: "通过日",
       tickets: "有委托",
       fills: "有执行",
-      notes: "有笔记",
+      ...(s.blind ? {} : { notes: "有笔记" }),
       ...Object.fromEntries(layerKeys.map((k) => [k, layers[k] + " 阻断"])),
     },
   );

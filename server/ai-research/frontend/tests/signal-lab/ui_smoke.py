@@ -1,6 +1,7 @@
 """Playwright smoke tests. Only a private loopback server is used. No market data or credentials needed."""
 
 import argparse
+import csv
 import io
 import json
 import os
@@ -169,6 +170,11 @@ class Lab:
         assert not f.value.failure(), f.value.failure()
         return f.value.path().read_bytes()
 
+    def rows(self, act):
+        rows = list(csv.DictReader(io.StringIO(self.download(act).decode("utf-8-sig"))))
+        assert all(None not in row and None not in row.values() for row in rows)
+        return rows
+
     def upload(self, act, content):
         with self.page.expect_file_chooser() as chooser:
             self.btn(act).click()
@@ -213,11 +219,21 @@ class Lab:
         self.click("note")
         assert not self.root.locator('[data-input="note~review"]').count()
         noted = self.field("jump-date").input_value()
+        self.noted = noted
         self.field("note~action").select_option("avoid")
+        self.field("note~confidence").fill("67")
         self.field("note~thesis").fill("开盘前保存的判断")
         self.root.locator("[data-form=note] button[type=submit]").click()
         self.ready()
+        for _ in range(5):
+            self.click("reveal")
+        through = self.field("jump-date").input_value()
         self.click("toggle-blind")
+        self.click("export-dialog")
+        before = json.loads(self.download("export", "report"))
+        self.original = next(n for n in before["notes"] if n["date"] == noted)
+        assert self.original["mode"] == "blind" and self.original["review"] == ""
+        self.click("close")
         self.click("tab", "outcomes")
         self.field("outcomes~horizon").select_option("5")
         self.field("outcomes~separate").uncheck()
@@ -226,6 +242,9 @@ class Lab:
         line = journal.get_by_role("region", name="判断复核明细")
         assert "回避" in line.inner_text() and noted in line.inner_text()
         assert "复核后才知道" not in journal.inner_text()
+        self.field("filter").select_option("pending")
+        pending = self.rows("export-outcomes")
+        assert len(pending) == 1 and pending[0]["截止日收盘"] == through
         self.click("outcome-note", noted)
         assert self.field("note~thesis").is_editable() is False
         self.field("note~review").fill("信号触发后未成交")
@@ -252,6 +271,69 @@ class Lab:
         self.click("view", "library")
         assert "复核后才知道" in self.root.inner_text() and not self.root.locator("img").count()
 
+    def windows(self):
+        self.click("tab", "segments")
+        self.click("period-mode", "month")
+        self.click("page", "1")
+        monthly = self.rows("export-segments")
+        assert len(monthly) > 12 and all(r["账户"] == "连续" for r in monthly)
+        self.click("segment-account", "independent")
+        fresh = self.rows("export-segments")
+        assert len(fresh) == len(monthly) and all(r["账户"] == "独立" for r in fresh)
+        assert all(r["期初份额"] == "0" for r in fresh)
+        self.click("period-mode", "cut")
+        self.click("segments")
+        self.click("window-open", "segment~1")
+        assert "独立账户" in self.root.locator("dialog").inner_text()
+        self.click("close")
+        self.click("segment-account", "continuous")
+        self.capture("segments")
+        self.click("window-open", "segment~1")
+        self.capture("window")
+        dialog = self.root.locator("dialog")
+        assert "连续账户" in dialog.inner_text() and "费用 ×2" in dialog.inner_text()
+        assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+        self.field("window-filter").select_option("closed")
+        self.click("window-trade")
+        self.click("jump")
+        assert "当时可见" in dialog.inner_text()
+        self.click("window-back")
+        assert self.field("window-filter").input_value() == "closed"
+        dialog.locator("summary").first.click()
+        self.window_report = self.download("window-report")
+        packet = json.loads(self.window_report)
+        assert packet["analysis"]["summary"]["net"] != packet["result"]["stats"]["returnPct"]
+        self.click("close")
+        self.click("tab", "walk")
+        self.click("walk")
+        self.capture("walk")
+        skipped = self.rows("export-walk-csv")
+        assert len(skipped) == 5 and all(r["跳过原因"] and not r["样本外净收益%"] for r in skipped)
+        self.click("window-open", "train~0~0")
+        self.click("close")
+        for key, value in [("min", "1"), ("lower", "0"), ("drawdown", "100")]:
+            self.field("gate~" + key).fill(value)
+        self.click("walk")
+        walk = json.loads(self.download("export-walk"))
+        first = walk["windows"][0]
+        self.root.get_by_text("样本外结果", exact=True).evaluate(
+            "el => { el.closest('.lab-panel').scrollIntoView(); window.scrollBy(0, -70); }"
+        )
+        self.capture("held-out")
+        self.click("window-open", "test~0")
+        self.field("window-filter").select_option("signal")
+        self.click("page", "1")
+        rows = self.rows("export-window")
+        assert len(rows) == first["sample"]["triggered"] > 12
+        assert all(first["testFrom"] <= r["日期"] <= first["testUntil"] for r in rows)
+        assert all(r["策略"] == first["scores"][first["selected"]]["name"] for r in rows)
+        assert f"共 {len(rows)} 条" in dialog.inner_text()
+        self.capture("execution")
+        self.click("window-day")
+        self.click("window-back")
+        assert "2 / " in dialog.inner_text()
+        self.click("close")
+
     def sections(self):
         self.ready()
         self.capture("overview")
@@ -263,6 +345,12 @@ class Lab:
         self.click("tab", "events")
         self.click("horizon", "5")
         self.capture("events")
+        self.click("horizon", "20")
+        self.field("event-filter").select_option("overlap")
+        self.click("page", "1")
+        overlap = self.rows("export-events")
+        assert len(overlap) > 12 and all(r["观察状态"] == "重叠已排除" for r in overlap)
+        assert f"共 {len(overlap)} 条" in self.root.inner_text()
         self.click("tab", "scan")
         assert "SAMPLE-3" in self.root.inner_text()
         self.click("view", "backtest")
@@ -277,15 +365,7 @@ class Lab:
         self.click("experiment", "phase")
         self.click("tab", "ablation")
         self.click("experiment", "ablation")
-        self.click("tab", "segments")
-        self.click("period-mode", "month")
-        self.click("page", "1")
-        self.click("period-mode", "cut")
-        self.click("segments")
-        self.capture("segments")
-        self.click("tab", "walk")
-        self.click("walk")
-        self.capture("walk")
+        self.windows()
         self.click("tab", "freeze")
         self.click("settings")
         self.field("setting~hold").fill("35")
@@ -299,12 +379,31 @@ class Lab:
 
     def files(self):
         self.click("view", "backtest")
+        self.click("tab", "segments")
+        self.click("period-mode", "cut")
+        self.field("period-cut").fill(self.noted)
+        self.click("segments")
+        self.click("window-open", "segment~0")
+        self.field("window-filter").select_option("notes")
+        rows = self.rows("export-window")
+        assert len(rows) == 2 and rows[0]["个人判断"] == "回避"
+        assert "开盘前保存" not in str(rows) and "信号触发后" not in str(rows)
+        self.click("window-note", self.noted)
+        assert not self.field("note~action").is_enabled()
+        assert not self.field("note~confidence").is_editable() and not self.field("note~thesis").is_editable()
+        self.field("note~review").fill("从窗口核对后补记")
+        self.root.locator("[data-form=note] button[type=submit]").click()
+        self.ready()
+        assert self.field("window-filter").input_value() == "notes"
+        self.click("close")
         self.click("export-dialog")
         report = self.download("export", "report")
         stored = json.loads(report)
         if self.screenshots:
             (self.screenshots / "roundtrip.json").write_bytes(report)
         assert len(stored["notes"]) == 2 and len(stored["result"]["days"]) == 1100
+        after = next(n for n in stored["notes"] if n["date"] == self.noted)
+        assert after == {**self.original, "review": "从窗口核对后补记"}
         tables = zipfile.ZipFile(io.BytesIO(self.download("export", "tables")))
         assert len(tables.namelist()) >= 6 and tables.testzip() is None
         csv = zipfile.ZipFile(io.BytesIO(self.download("export", "sources")))
@@ -315,6 +414,24 @@ class Lab:
         self.upload("open-freeze", frozen)
         self.root.get_by_text("续验结果", exact=True).wait_for()
         self.ready()
+        self.click("window-open", "extension")
+        assert "连续账户" in self.root.locator("dialog").inner_text()
+        self.click("close")
+        self.click("data")
+        self.click("data-tab", "json")
+        invalid = json.loads(self.window_report)
+        invalid["analysis"]["stress"]["cost"] += 1
+        self.upload("pick-report", json.dumps(invalid).encode())
+        self.root.locator("[data-modal-error]:visible").wait_for()
+        self.ready("复算不一致")
+        assert not self.btn("accept").count()
+        self.upload("pick-report", self.window_report)
+        self.btn("accept").wait_for()
+        self.ready()
+        self.click("accept")
+        self.click("window-open", "restored")
+        assert "费用 ×2" in self.root.locator("dialog").inner_text()
+        self.click("close")
         self.click("data")
         self.click("data-tab", "json")
         self.upload("pick-report", report)
@@ -361,6 +478,13 @@ def account_flow(browser, base, state, args):
     assert not any(p.startswith("/api/") and p != ME for _, p in state["seen"])
     lab.click("save")
     assert page.evaluate("JSON.parse(localStorage.getItem('lab1.admin-11.plans')).length") == 1
+    lab.click("view", "review")
+    lab.click("toggle-blind")
+    lab.click("note")
+    lab.field("note~thesis").fill("账号甲原判断")
+    lab.root.locator("[data-form=note] button[type=submit]").click()
+    lab.ready()
+    lab.click("toggle-blind")
     lab.click("help")
     page.evaluate("location.hash = 'signals'")
     page.wait_for_selector("#cond-list .cond-ind")
@@ -381,6 +505,23 @@ def account_flow(browser, base, state, args):
     lab.ready()
     lab.click("view", "library")
     assert "暂无本机方案" in lab.root.inner_text()
+    assert "账号甲原判断" not in lab.root.inner_text()
+    lab.click("export-dialog")
+    assert json.loads(lab.download("export", "report"))["notes"] == []
+    lab.click("close")
+    lab.click("view", "review")
+    lab.click("note")
+    lab.field("note~thesis").fill("账号乙事后笔记")
+    lab.root.locator("[data-form=note] button[type=submit]").click()
+    lab.ready()
+    state.update(user=11)
+    with page.expect_navigation():
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    lab.ready()
+    lab.click("export-dialog")
+    own = json.loads(lab.download("export", "report"))["notes"]
+    assert len(own) == 1 and own[0]["thesis"] == "账号甲原判断" and own[0]["mode"] == "blind"
+    lab.click("close")
     page.click("#logout-link")
     page.wait_for_url("**/login.html*")
     assert not page.locator(READY).count() and state["user"] is None
