@@ -33,6 +33,7 @@ import { reasons } from "../engine/matching.js";
 import { templateNames } from "../engine/templates.js";
 import { orderStatus, decisions } from "../engine/archive.js?v=paths1";
 import { flowPanel, names } from "./overview.js?v=paths1";
+import { eventModes, executionPane } from "./disposition.js";
 import { sampleSummary, observationLabels } from "./evidence.js?v=paths1";
 
 export function assumptions(s) {
@@ -301,7 +302,6 @@ export function templatePane(s) {
     note("模板会载入对应的持有、复核和风控参数。资金、费率、滑点与决策时点沿用当前输入。模板仅供研究。")
   );
 }
-const eventModes = { all: "五层全部通过", raw: "仅入场层", edge: "首次转为通过" };
 function eventRows(s) {
   check(!s.blind, "请先结束盲复盘");
   const e = s.events;
@@ -369,7 +369,7 @@ export function events(s) {
   const opts = s.eventConfig;
   const controls = flex(
     label("信号口径", select("event~mode", eventModes, opts.mode, "信号口径")) +
-      label("相关性指标", select("event~metric", namesOf(s.result), opts.metric, "相关性指标")) +
+      (s.eventExec ? "" : label("相关性指标", select("event~metric", namesOf(s.result), opts.metric, "相关性指标"))) +
       label(
         "查看持有期",
         select("event~focus", { 1: "1 日", 5: "5 日", 10: "10 日", 20: "20 日", 60: "60 日" }, opts.focus, "持有期"),
@@ -377,8 +377,13 @@ export function events(s) {
       toggle("event~separate", opts.separate, "剔除重叠信号"),
     "controls",
   );
-  const title = heading("条件触发后，价格怎么走", "", "按所选口径观察信号。成交与平仓取自全期策略账户，独立计数。");
+  const title = heading(
+    s.eventExec ? "信号触发后的成交去向" : "条件触发后，价格怎么走",
+    e ? btn("event-view", s.eventExec ? "返回价格观察" : "查看成交去向") : "",
+    s.eventExec ? "按所选信号统计，点击去向查看每一笔。" : "按所选口径观察信号。成交与平仓取自全期策略账户，独立计数。",
+  );
   if (!e) return panel(title + controls);
+  if (s.eventExec) return executionPane(s, title + controls);
   const rows = e.rows.map((r) => [
     btn("horizon", r.h + " 日", { arg: r.h, cls: "text" }),
     r.n,

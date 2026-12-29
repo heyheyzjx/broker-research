@@ -13,7 +13,8 @@ import { trajectoryCSV, updateTrajectory } from "./trajectory.js";
 import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js?v=paths1";
 import { draw, cursor, point } from "./chart.js";
 import { names, overview, dayPanel } from "./overview.js?v=paths1";
-import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=paths1";
+import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=execution1";
+import { executionCSV } from "./disposition.js";
 import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=stability1";
 import { stabilityCSV } from "./stability.js";
 import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=paths1";
@@ -214,6 +215,9 @@ export function launch(root, { worker, owner, offline = false }) {
     }
     return req;
   }
+  function resetExecution() {
+    s.execFilter = { stage: "all", status: "all", page: 0 };
+  }
   function clearPage() {
     s.page = 0;
     s.filter = "";
@@ -246,6 +250,8 @@ export function launch(root, { worker, owner, offline = false }) {
     s.pathDay = null;
     s.cohort = { mode: "all", horizon: 20, phase: 0, year: "", filter: "all" };
     s.events = null;
+    s.eventExec = false;
+    resetExecution();
     s.risk = { sort: "depth", state: "all", selected: null, page: 0 };
     s.scanned = null;
     s.walk = null;
@@ -653,6 +659,14 @@ export function launch(root, { worker, owner, offline = false }) {
           $('[data-input="' + input + '"]').focus({ preventScroll: true });
         }
         return;
+      case "exec-status":
+        if (changed) {
+          s.execFilter.status = v;
+          s.execFilter.page = 0;
+          render();
+          $('[data-input="exec-status"]').focus({ preventScroll: true });
+        }
+        return;
       case "event-filter":
         if (changed) {
           s.filter = v;
@@ -666,6 +680,7 @@ export function launch(root, { worker, owner, offline = false }) {
           s.eventConfig[k] = k === "focus" ? +v : v;
           guard(async () => {
             s.events = await compute("events", s.eventConfig);
+            resetExecution();
             clearPage();
             render();
           });
@@ -1005,6 +1020,12 @@ export function launch(root, { worker, owner, offline = false }) {
         return;
       }
       case "page":
+        if (s.view === "study" && s.tab === "events" && s.eventExec && !currentModal) {
+          s.execFilter.page = Number(arg);
+          render();
+          $(".exec-list").scrollIntoView({ block: "start" });
+          return;
+        }
         if (s.view === "study" && s.tab === "cohorts" && !currentModal) {
           s.page = Number(arg);
           render();
@@ -1054,6 +1075,22 @@ export function launch(root, { worker, owner, offline = false }) {
           "text/csv;charset=utf-8",
         );
         return;
+      case "event-view":
+        check(!s.blind && s.view === "study" && s.tab === "events" && s.events, "请先打开触发后表现");
+        s.eventExec = !s.eventExec;
+        render();
+        $('[data-act="event-view"]').focus({ preventScroll: true });
+        return;
+      case "exec-stage":
+        s.execFilter.stage = arg;
+        s.execFilter.page = 0;
+        render();
+        $('.exec-stage[aria-pressed="true"]').focus({ preventScroll: true });
+        return;
+      case "export-execution":
+        cleanOnly();
+        download(s.result.code + "-" + s.events.focus + "d-execution.csv", executionCSV(s), "text/csv;charset=utf-8");
+        return;
       case "export-events":
         cleanOnly();
         download(s.result.code + "-" + s.events.focus + "d-events.csv", eventsCSV(s), "text/csv;charset=utf-8");
@@ -1061,6 +1098,7 @@ export function launch(root, { worker, owner, offline = false }) {
       case "horizon":
         s.eventConfig.focus = +arg;
         s.events = await compute("events", s.eventConfig);
+        resetExecution();
         clearPage();
         render();
         return;
