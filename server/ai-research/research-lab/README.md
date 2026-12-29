@@ -2,9 +2,9 @@
 
 同一套规则可以从信号触发一直追踪到次日成交、持仓、平仓和复盘。适用于收盘后决策、下一交易日开盘执行的日线研究。示例完全由程序生成，日期、价格、收益和分红都不代表真实投资品种。
 
-**直接试用**　下载单文件 `Signal-Lab.html`，用支持 Web Worker 的浏览器打开。无需安装，不需要登录或联网。若在压缩包内，先解压再打开。企业策略禁止本地脚本时，可用下方的本机预览方式。
+**在主站使用**　管理员打开「指标信号 → 投研实验室」，地址为 `/signals.html#research`。切换回「指标总览」可继续使用原页面。本机试用可先按[仓库首页](../../../README.md)启动临时预览。
 
-**站内入口**　候选代码位于管理员的「指标信号 → 投研实验室」，地址 `/signals.html#research`。切换回「指标总览」可继续使用原页面。站内改动需另行发布。
+**离线使用**　如需单文件版本，按下方的[构建方法](#可选的开发与复算工具)生成 `Signal-Lab.html`，用支持 Web Worker 的浏览器打开。生成的页面在本机运行，无需登录。若本地脚本被禁用，可使用同一节给出的本机服务方式。
 
 ## 用一条规则走完研究流程
 
@@ -74,6 +74,6 @@ node --test frontend/tests/signal-lab/*.test.mjs
 
 `verify` 默认完整复算并逐笔核对预测样本的可见日期。`--step 1` 会额外把截止日依次移至每个交易日，逐日对照账户、基准、平仓、分红与预测。Python 工具用 Decimal 独立验证两本账户的执行价格、费用、整手预算、交易时序、现金、分红和权益。它把信号作为输入，信号计算由 JavaScript 引擎复核。
 
-前端及批量工具共用 `frontend/assets/signal-lab/engine`。站内通过模块 Worker 运行，离线文件内嵌同一套程序。构建时在 PATH 提供 esbuild 0.25.12，运行 `node research-lab/build.mjs ./Signal-Lab.html`。浏览器冒烟测试另需 Python Playwright 和 Chromium 或 WebKit，可执行 `python3 frontend/tests/signal-lab/ui_smoke.py --help` 查看选项。只在正确的主站代码基线上运行站内模式。
+前端及批量工具共用 `frontend/assets/signal-lab/engine`。站内通过模块 Worker 运行，离线文件内嵌同一套程序。构建时在 PATH 提供 esbuild 0.25.12，运行 `node research-lab/build.mjs ./Signal-Lab.html`。浏览器冒烟测试另需 Python Playwright 和 Chromium 或 WebKit，可执行 `python3 frontend/tests/signal-lab/ui_smoke.py --help` 查看选项。请在同一份检出目录构建和验证单文件版本。
 
 如浏览器禁止本地 HTML 中的工作线程，可将单文件放进空目录，仅在该目录运行 `python3 -m http.server --bind 127.0.0.1 8765`，访问 `http://127.0.0.1:8765/Signal-Lab.html`。用完按 Ctrl+C。勿将包含私人研究或凭据的目录作为服务目录。
