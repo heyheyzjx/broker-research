@@ -240,7 +240,7 @@
         let query = initial.get("category") === "compare" ? (initial.get("topic") || "").trim().slice(0, 48) : TOPICS[0];
         let columns = [], badLink = false;
         const incoming = initial.get("category");
-        let editionGroups, revisions, amendments, search, revision, changes;
+        let editionGroups, revisions, amendments, search, revision, changes, conditions;
         const size = bytes => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.ceil(bytes / 1024) + " KB";
         const valid = token => !signal.aborted && token === serial && root.isConnected;
         const dates = r => [r.published ? r.published + " 发布" : "发布日未注明", r.effective && r.effective + " 生效或适用"].filter(Boolean).join("  ·  ");
@@ -667,6 +667,12 @@
                 save();
                 return;
             }
+            if (site.ContractConditions && all.some(d => d.conditionCount)) {
+                const entry = node(box, "div", "cl-actions cc-entry");
+                node(entry, "span", "cl-note", "查看合约展期和提取担保物的条件原句，可按版本并排对读。");
+                button(entry, conditions ? "返回关键条件对读" : "关键条件对读", "cl-action",
+                    () => show("conditions", {scroll:true}));
+            }
             const toolbar = node(box, "div", "cl-compare-tools");
             const form = node(toolbar, "form", "cl-search");
             const input = node(form, "input");
@@ -788,7 +794,8 @@
             const previous = view;
             view = mode;
             const token = ++serial;
-            for (const [key, item] of tabs) item.setAttribute("aria-pressed", String(key === (mode === "changes" ? "history" : mode)));
+            const activeTab = mode === "changes" ? "history" : mode === "conditions" ? "compare" : mode;
+            for (const [key, item] of tabs) item.setAttribute("aria-pressed", String(key === activeTab));
             for (const element of directory) element.hidden = !!mode;
             box.hidden = !mode;
             box.replaceChildren();
@@ -816,6 +823,41 @@
             const catalog = opts.record && all.find(r => r.catalogId === opts.record.id && !r.retained);
             const row = opts.row || catalog;
             badLink = !!opts.record && !row;
+            if (mode === "conditions") {
+                const state = (opts.first ? initial : conditions) || new URLSearchParams();
+                if (!site.ContractConditions || !revision) {
+                    message(box,"关键条件暂时不可用，可在条款对比中查看原件。");
+                    return;
+                }
+                message(box,"正在核对原文版本…");
+                try {
+                    const report = await site.App.fetchJson(URL_BASE+"?conditions=true", {signal,cache:"no-store"});
+                    if (!valid(token)) return;
+                    const rows = site.ContractConditions.reviewed(all,revision,report);
+                    box.replaceChildren();
+                    site.ContractConditions.open({
+                        box, node, button, field, message, files, source, offer, encodeTable,
+                        back: () => show("compare", {scroll:true}),
+                        save(q) {
+                            if (!valid(token)) return;
+                            conditions = q;
+                            history.replaceState(null,"","?"+q);
+                        },
+                        compare(selected) {
+                            columns = selected.map(r=>({row:r.doc, key:"a"+r.item.ordinal}));
+                            query = "";
+                            show("compare", {scroll:true});
+                        }
+                    },all,rows,state,revision);
+                } catch {
+                    if (!valid(token)) return;
+                    box.replaceChildren();
+                    message(box,"暂时无法核对条件和原件版本。请刷新页面后重试。");
+                    button(box,"返回条款对比","cl-link",()=>show("compare"));
+                }
+                if (opts.scroll) nav.scrollIntoView({block:"start"});
+                return;
+            }
             if (mode === "changes") {
                 if (!site.ContractChanges) {
                     message(box, "变更追踪暂时无法加载。请刷新重试，或在版本演进查看原件。");
@@ -916,7 +958,7 @@
                 nav.scrollIntoView({block: "start"});
         }
 
-        if (incoming !== "changes" && !modes.some(([key]) => key === incoming && key)) {
+        if (incoming !== "changes" && incoming !== "conditions" && !modes.some(([key]) => key === incoming && key)) {
             tabs.get("").setAttribute("aria-pressed", "true");
             box.hidden = true;
             // Measure the directory rail after the mode buttons have their final height.

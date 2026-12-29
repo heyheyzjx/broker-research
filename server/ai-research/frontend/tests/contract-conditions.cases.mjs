@@ -1,0 +1,70 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+const require = createRequire(import.meta.url);
+const {reviewed,select,restore,csv} = require("../assets/contract-conditions.js");
+const key = "a".repeat(64);
+function source() {
+    const docs = [0,1,2,3,4].map(i=>({id:String(i).padStart(32,"0"),conditionCount:2,version:"示例"+i,
+        legal:"示例有限责任公司",broker:"示例",title:"演示合同",verified:true,kind:"contract",retained:false,
+        count:27,fileType:i===4 ? "docx" : "pdf",state:"indexed",readingKey:key,pages:i===4 ? 0 : 9}));
+    const term = "每次展期不得超过180天（自然日）";
+    const line = "每次展期期限不得超过证券交易所规定的期限";
+    const before = "维持担保比例超过250％";
+    const after = "提取后维持担保比例不得低于提取线";
+    const report = {searchKey:key,documents:docs.map((d,i)=>{
+        const pos = {firstPage:i===4 ? 0 : 2,lastPage:i===4 ? 0 : 3};
+        return {id:d.id,readingKey:key,items:[
+            {topic:"renewal",ordinal:8,label:"第八条",...pos,quote:line+"。经甲方按约申请，"+term+"。另有约定的，"+term+"。",
+                marks:[{text:line,role:"term",unit:"rule"},...Array(2).fill({text:term,role:"term",unit:"calendar"})]},
+            {topic:"withdrawal",ordinal:18,label:"第十八条",...pos,quote:"若"+before+"，可以申请提取。"+after+"。",
+                marks:[{unit:"percent",role:"before",text:before},{unit:"line",role:"after",text:after}]}
+        ]};
+    }).reverse()};
+    return [docs,key,report];
+}
+
+test("以原件顺序排版，混合口径可各自命中，标记不会改写重复原话",()=>{
+    const input = source();
+    const rows = reviewed(...input).filter(r=>r.item.topic==="renewal");
+    assert.deepEqual(rows.map(r=>r.doc.id),input[0].map(d=>d.id));
+    assert.equal(select(rows,"示例","calendar","180 天").length,5);
+    assert.equal(select(rows,"","rule","示例1").length,1);
+    assert.equal(select(rows,"","days","").length,0);
+    assert.equal(rows[0].parts.map(p=>p.text).join(""),rows[0].item.quote);
+    assert.deepEqual(rows[0].parts.filter(p=>p.role),rows[0].item.marks);
+    const picks = rows.map(r=>r.doc.id);
+    assert.deepEqual(restore(rows,picks.slice(2).reverse().join(".")),rows.slice(2).reverse());
+    for (const s of [picks.join("."),"old",picks[0]+"."+picks[0]]) assert.equal(restore(rows,s),null);
+});
+
+test("过期、缺行、同址旧档、标记不匹配、条号或跨页不符，都不能生成对读表",()=>{
+    for (const change of [
+        (a,b)=>b.searchKey="b".repeat(64), (a,b)=>b.documents.pop(), a=>a[0].conditionCount=1,
+        a=>a[0].readingKey="c".repeat(64), a=>a[0].kind="supplement", a=>a[0].retained=true,
+        a=>a[0].verified=false, a=>a[0].state="scan", a=>a[0].pages=2, a=>a[1].id=a[0].id,
+        (a,b)=>b.documents[0].id=b.documents[1].id, (a,b)=>b.documents[0].items[0].firstPage=1,
+        (a,b,c)=>c.ordinal=28, (a,b,c)=>c.label="", (a,b,c)=>c.marks.reverse(), (a,b,c)=>c.quote="已变更。",
+        (a,b,c)=>c.marks[0].role="term", (a,b,c)=>c.marks[0].unit="days", (a,b,c)=>c.topic="renewal"
+    ]) {
+        const [docs,revision,data] = source();
+        change(docs,data,data.documents[1].items[1]);
+        assert.throws(()=>reviewed(docs,revision,data),/不符/);
+    }
+});
+
+test("提取条件和提取后的要求分别导出，保留正文、定位、文字版本和转写提示",()=>{
+    const args = source();
+    args[0][0].outline = {marks:[{ordinal:18,page:2}]};
+    const rows = reviewed(...args).filter(r=>r.item.topic==="withdrawal");
+    assert.equal(select(rows,"","line","250%").length,5);
+    const out = csv(rows,(fields,lines)=>lines.map(line=>Object.fromEntries(fields.map((k,i)=>[k,line[i]]))));
+    assert.equal(out[0]["提取条件原话"],"维持担保比例超过250％");
+    assert.equal(out[0]["提取后原话"],"提取后维持担保比例不得低于提取线");
+    assert.equal(out[0]["每次展期原话"],"");
+    assert.equal(out[0]["条文摘录（已合并空白）"],rows[0].item.quote);
+    assert.equal(out[0]["页码"],"PDF 第 2–3 页");
+    assert.match(out.at(-1)["页码"],/无固定页码/);
+    assert.match(out[0]["转写提示"],/原件疑字/);
+    assert.equal(out[0]["文字版本"],"t-"+key);
+});

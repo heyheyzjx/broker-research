@@ -131,6 +131,7 @@
             const table = node(wrap,"table","co-table co-cols-"+selected.length);
             node(table,"caption","","按选择顺序排列 · 同行对照相同类型的表述");
             const jumps = node(tray,"div","co-jumps");
+            wrap.before(jumps);
             jumps.setAttribute("aria-label","横向定位公告列");
             jumps.setAttribute("role","group");
             node(jumps,"span","cl-date","横向定位");
@@ -142,6 +143,7 @@
                 node(h,"strong","",d.broker);
                 node(h,"div","cl-date",d.published+" 发布");
                 const jump = button(jumps,String(jumps.children.length),"",()=>{
+                    jumps.scrollIntoView({block:"start"});
                     wrap.scrollLeft += h.getBoundingClientRect().left - headers.firstChild.getBoundingClientRect().right;
                 });
                 jump.setAttribute("aria-label","定位第 "+jump.textContent+" 列 "+d.broker+" "+d.published);
