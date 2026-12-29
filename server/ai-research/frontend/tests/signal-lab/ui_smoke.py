@@ -431,6 +431,37 @@ class Lab:
         assert self.field("jump-date").input_value() == recovered[0]["谷底日"]
         self.click("view", "backtest")
 
+    def disposition(self, overlap):
+        self.click("event-view")
+        report = self.rows("export-execution")
+        assert len(report) == len({r["信号日"] for r in report}) > 12
+        assert self.root.locator(".exec-rows li").count() == 12
+        assert self.root.locator(".exec-list").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+        self.root.locator(".exec-stats").evaluate("e=>e.scrollIntoView({block:'start'})")
+        self.capture("disposition")
+        self.click("page", "1")
+        assert report[12]["信号日"] in self.root.locator(".exec-rows li").first.inner_text()
+        self.field("exec-status").select_option("overlap")
+        assert [r["信号日"] for r in self.rows("export-execution")] == [r["信号日"] for r in overlap]
+        self.field("exec-status").select_option("all")
+        self.click("exec-stage", "closed")
+        closed = self.rows("export-execution")
+        assert closed and closed == [r for r in report if r["成交去向"] == "已平仓"]
+        assert all(r["已平仓盈亏(元)"] and r["卖出成交日"] > r["执行日"] for r in closed)
+        self.click("trade", closed[0]["交易编号"])
+        assert "交易拆解" in self.root.inner_text()
+        self.click("close")
+        self.click("event-view")
+        assert self.field("event-filter").input_value() == "overlap"
+        assert "2 / " in self.root.inner_text()
+        self.click("event-view")
+        assert self.btn("exec-stage", "closed").get_attribute("aria-pressed") == "true"
+        self.click("event-view")
+        self.click("horizon", "5")
+        self.click("event-view")
+        assert self.btn("exec-stage", "all").get_attribute("aria-pressed") == "true"
+        self.click("event-view")
+
     def cohorts(self):
         self.click("tab", "cohorts")
         self.capture("cohorts")
@@ -517,6 +548,7 @@ class Lab:
         overlap = self.rows("export-events")
         assert len(overlap) > 12 and all(r["观察状态"] == "重叠已排除" for r in overlap)
         assert f"共 {len(overlap)} 条" in self.root.inner_text()
+        self.disposition(overlap)
         self.cohorts()
         self.click("tab", "scan")
         assert "SAMPLE-3" in self.root.inner_text()

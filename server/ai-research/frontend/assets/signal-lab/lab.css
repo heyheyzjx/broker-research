@@ -2555,3 +2555,26 @@
   .siglab .wc-entry { justify-content: space-between; }
   .siglab .wc-stats .lab-stat strong { font-size: 16px; }
 }
+
+.siglab .exec-stats { margin: 14px 0; }
+.siglab .exec-options { display: flex; flex-wrap: wrap; gap: 7px; margin: 9px 0; }
+.siglab .exec-stage { font-variant-numeric: tabular-nums; border-radius: 20px; padding: 6px 12px; }
+.siglab .exec-stage[aria-pressed="true"] { background: var(--tint); color: var(--indigo); border-color: #aaaaf4; }
+.siglab .exec-rows { list-style: none; padding: 0; margin: 8px 0; }
+.siglab .exec-rows li {
+  display: grid; grid-template-columns: 1fr 1.6fr 1fr 1fr 1.2fr; align-items: center;
+  border-top: 1px solid var(--line); gap: 6px 12px; padding: 12px 4px;
+}
+.siglab .exec-rows li > div { display: grid; align-content: center; justify-items: start; gap: 3px; overflow-wrap: anywhere; }
+.siglab .exec-rows .lab-button.text { padding: 0; min-height: 22px; }
+.siglab .exec-rows small { color: var(--muted); font-size: 12px; }
+.siglab .exec-rows li > .exec-settled { text-align: right; justify-items: end; }
+@container lab (max-width: 780px) {
+  .siglab .lab-stats.exec-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .siglab .exec-stats .lab-stat small { display: block; }
+  .siglab .exec-rows li { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px 6px; }
+  .siglab .exec-rows li > div:nth-child(even) { justify-items: end; text-align: right; }
+  .siglab .exec-rows .exec-settled { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 5px; flex-wrap: wrap; }
+  .siglab .exec-rows .exec-settled:has(small) { display: none; }
+  .siglab .exec-options .exec-stage { padding-inline: 9px; font-size: 12px; }
+}
