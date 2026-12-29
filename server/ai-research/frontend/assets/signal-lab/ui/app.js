@@ -6,13 +6,14 @@ import { csv, fileNames } from "../engine/csv.js";
 
 import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=windows1";
 import { h, num, compact, icon, flex, heading, note, table, jump, input, label, toggle, tag, btn } from "./elements.js";
-import { appHeader, innerTabs, helpPane } from "./header.js?v=windows1";
+import { appHeader, innerTabs, helpPane } from "./header.js?v=risk1";
+import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js";
 import { draw, cursor, point } from "./chart.js";
-import { names, overview, dayPanel } from "./overview.js?v=windows1";
-import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=windows1";
+import { names, overview, dayPanel } from "./overview.js?v=risk1";
+import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=risk1";
 import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=windows1";
 import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=windows1";
-import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=windows1";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=risk1";
 
 export function launch(root, { worker, owner, offline = false }) {
   const book = localBook(owner);
@@ -154,6 +155,7 @@ export function launch(root, { worker, owner, offline = false }) {
     if (s.view === "study") return s.tab === "events" ? events(s) : s.tab === "scan" ? scan(s) : design(s);
     if (s.view === "review") return journal(s);
     if (s.view === "library") return library(s);
+    if (s.tab === "drawdowns") return drawdownView(s);
     if (s.tab === "walk") return walkForward(s);
     if (s.tab === "segments") return segmentView(s);
     if (s.tab === "freeze") return frozen(s);
@@ -236,6 +238,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.mode = "equity";
     s.experiment = null;
     s.events = null;
+    s.risk = { sort: "depth", state: "all", selected: null, page: 0 };
     s.scanned = null;
     s.walk = null;
     s.extension = null;
@@ -609,6 +612,13 @@ export function launch(root, { worker, owner, offline = false }) {
           $('[data-input="window-filter"]').focus({ preventScroll: true });
         }
         return;
+      case "risk":
+        if (changed && !s.blind && (k === "state" || k === "sort")) {
+          Object.assign(s.risk, { [k]: v, selected: null, page: 0 });
+          render();
+          $('[data-input="' + input + '"]').focus({ preventScroll: true });
+        }
+        return;
       case "event-filter":
         if (changed) {
           s.filter = v;
@@ -944,7 +954,29 @@ export function launch(root, { worker, owner, offline = false }) {
         return jumpDate(s.result.counts.layers.find((x) => x.key === arg).first, arg);
       case "explain":
         return modal(arg + " · 信号依据", dayExplanation(s, await compute("vintage", { date: arg })), "detail");
+      case "risk-select":
+        s.risk.selected = Number(arg);
+        render();
+        $(".dd-detail").scrollIntoView({ block: "start" });
+        return;
+      case "risk-export":
+      case "risk-days": {
+        cleanOnly();
+        const daily = act === "risk-days";
+        download(
+          s.result.code + (daily ? "-drawdown-days.csv" : "-drawdowns.csv"),
+          daily ? pathCSV(s) : drawdownCSV(s),
+          "text/csv;charset=utf-8",
+        );
+        return;
+      }
       case "page":
+        if (s.view === "backtest" && s.tab === "drawdowns" && !currentModal) {
+          Object.assign(s.risk, { page: Number(arg), selected: null });
+          render();
+          $(".dd-list").scrollIntoView({ block: "start" });
+          return;
+        }
         if (currentModal === "window") {
           s.evidence.page = +arg;
           updateEvidenceList();
