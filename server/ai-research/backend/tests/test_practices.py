@@ -11,11 +11,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
 
 from app import peer_research
+from app.app_identity import catalog
 from app.aihot_client import AIHOTUpstreamError
 from app.broker_relevance import review_item
 from app.main import app
 from app.models import AppVersion
-from app.practices import app_evidence, comparison, news_evidence, release_evidence
+from app.practices import app_evidence, comparison, news_evidence, practice_changes, release_evidence
 from app.routers import broker
 
 
@@ -40,6 +41,80 @@ def news(rows, signals=None):
 
 
 class NewsTests(TestCase):
+    def test_equivalent_credit_steps_keep_their_own_words_on_both_channels(self):
+        meta = dict(kind="app", version="1", broker=catalog()[0]["broker"], app_key="sample", stage="版本说明")
+        for scene, label, left, right in [
+            ("credit", "开通", "信用账户支持线上开户", "新增线上开通两融"),
+            ("credit", "调额", "两融支持额度调整", "两融新增提额申请"),
+            ("collateral", "转入", "两融支持担保品划入", "信用账户新增担保证券转入"),
+            ("collateral", "转出", "两融支持担保品划出", "信用账户新增担保证券转出"),
+            ("order", "条件单", "信用账户支持触发委托", "两融新增条件委托"),
+            ("order", "批量委托", "普通账户和信用账户均支持批量委托", "信用账户、普通账户同时支持批量下单"),
+            ("order", "委托拆分", "信用交易新增委托拆分", "两融新增自动拆单"),
+            ("position", "持仓明细", "两融支持查询持仓", "两融新增持仓明细"),
+            ("debt", "负债查询", "信用账户新增负债查询", "信用交易支持查询负债"),
+            ("extension", "自助办理", "两融新增自助展期", "信用交易支持线上申请合约续期"),
+            ("extension", "批量展期", "信用账户支持批量合约续约", "两融新增批量展期"),
+            ("repay", "买券还券", "两融支持买券还券", "信用账户新增买入还券"),
+            ("repay", "现金还款", "两融支持直接还款", "信用交易新增现金还款"),
+            ("risk", "追保", "两融支持追保通知", "信用账户新增追加保证金提醒"),
+            ("risk", "到期提醒", "信用账户新增到期通知", "两融新增合约到期提醒"),
+        ]:
+            for quote in (left, right):
+                with self.subTest(quote=quote):
+                    item = article(1, meta["broker"] + quote)
+                    for records, original in [(news([item]), item["title"]), (release_evidence(quote, meta), quote)]:
+                        matching = [r for r in records if r["scene"] == scene and label in r["mentions"]]
+                        self.assertEqual([r["quote"] for r in matching], [original])
+                        if "普通账户" in quote:
+                            self.assertIn("普通账户", matching[0]["audience"])
+                    body = dict(zhKind="original", zh="<p>" + item["title"] + "</p>")
+                    self.assertIn(item["title"], peer_research.verified_quotes(item, body, practice_changes))
+
+    def test_no_action_from_descriptions_questions_negation_or_another_account(self):
+        meta = dict(kind="app", version="1", broker=catalog()[0]["broker"], app_key="sample", stage="版本说明")
+        for quote in [
+            "APP 介绍：新增两融批量还款", "应用简介。信用交易支持批量展期", "两融开通条件", "两融支持合约展期吗？",
+            "信用账户支持批量下单？", "信用账户新增条件单，暂未开放", "两融暂缓推出合约续期",
+            "信用账户不允许批量下单", "两融未计划新增自助展期", "两融曾经支持合约展期",
+            "信用账户新增批量展期记录查询", "信用账户现支持批量撤单查询", "两融批量委托记录支持导出",
+            "信用账户优化，普通账户新增条件委托", "普通账户新增批量下单，信用账户仅优化展示",
+            "信用卡新增直接还款", "期权账户支持合约续期", "模拟两融新增批量展期", "两融公告解读：新增批量展期"
+        ]:
+            with self.subTest(quote=quote):
+                self.assertFalse([r for r in news([article(1, meta["broker"] + quote)]) if not r["reference"]])
+                self.assertFalse([r for r in release_evidence(quote, meta) if not r["reference"]])
+        self.assertFalse(news([article(1, meta["broker"] + "调整交易入口", summary="产品简介。两融支持批量下单")]))
+        self.assertFalse(news([article(1, meta["broker"] + "两融支持调额")], {("1", "margin"): {"suggested":"wealth"}}))
+
+    def test_scope_reprints_and_discovery_dates_are_kept_until_after_period_selection(self):
+        issuer = catalog()[0]["broker"]
+        summary = "两融新增批量展期，仅限部分客户。" + "这是同题转载的合成公开摘要。" * 5
+        items = [
+            article(1, issuer + "试点信用交易", summary=summary, discoveredAt="2026-12-25T17:00:00Z"),
+            article(2, issuer + "试点信用交易", summary=summary, publishedAt="2026-12-15T04:00:00Z"),
+            article(3, issuer + "试点信用交易", summary=summary, source="公开示例"),
+            article(4, issuer + "试点信用交易", summary=summary + "另有调整"),
+            article(5, issuer + "两融即将上线批量下单"),
+            article(6, issuer + "两融仅向白名单客户开放批量委托"),
+            article(7, issuer + "两融拟向部分客户开放批量委托"),
+            article(8, issuer + "信用账户新增合约续期，限于专业投资者"),
+        ]
+        found = {r["id"]:r for r in news(pool_of(items))}
+        self.assertEqual(len(found), 8)
+        self.assertEqual(found["1"]["day"], "2026-12-26")
+        self.assertEqual(found["1"]["collected"], "2026-12-26")
+        self.assertEqual(found["2"]["day"], "2026-12-15")
+        self.assertEqual(found["2"]["collected"], "")
+        self.assertEqual({found[i]["report"] for i in ("1","2","3")}, {found["1"]["report"]})
+        self.assertNotEqual(found["1"]["report"], found["4"]["report"])
+        self.assertEqual(found["1"]["audience"], "仅限部分客户")
+        self.assertEqual(found["1"]["stage"], "试点或灰度")
+        self.assertEqual(found["5"]["stage"], "预告待核实")
+        self.assertEqual(found["6"]["stage"], "范围受限")
+        self.assertEqual(found["7"]["stage"], "预告待核实")
+        self.assertEqual(found["8"]["audience"], "限于专业投资者")
+
     def test_batch_orders_align_across_periods_without_promoting_other_operations(self):
         meta = dict(kind="app", version="4.9", broker="国金证券", app_key="sample", stage="版本说明")
 
@@ -132,6 +207,7 @@ class NewsTests(TestCase):
         result = news(pool_of([row]))
         self.assertFalse(result[0]["disclosed"])
         self.assertEqual(result[0]["day"], "2026-12-23")
+        self.assertEqual(result[0]["collected"], "2026-12-23")
 
     def test_match_only_exact_public_original(self):
         item = article(1, "红塔证券新增两融批量展期")
@@ -202,6 +278,54 @@ class ApplicationTests(TestCase):
             app_key="app-cc", broker="长城证券", app_name="长城炼金术", store_app_id="801000001",
             url="https://apps.apple.com/cn/app/id801000001?signature=private", external_version_id=version,
             published_at=datetime(2026, 12, 25, 16, 0)), **extra)))
+
+    def test_directory_checks_use_catalog_metadata_and_never_serialize_disputed_material(self):
+        self.add("1.0", "两融新增在线开户", first_observed_at=datetime(2026, 12, 25, 18, 0))
+        initial, = self.db.new
+        product = next(p for p in catalog() if p["source_id"] == initial.app_key)
+        track = str(product["trackId"])
+        unknown = track + "99"
+        store_url = "https://apps.apple.com/cn/app/id"
+        self.add("disputed", "信用账户新增自助展期，隔离样例",
+                 url=store_url + unknown + "?debug=private")
+        self.add("unsourced", "两融新增持仓明细", published_at=None,
+                 first_observed_at=datetime(2026, 12, 25, 16, 0))
+        self.add("future", "两融新增批量展期", published_at=None,
+                 first_observed_at=datetime(2026, 12, 26, 16, 0))
+        self.add("wrong", "新增提现功能。应用简介：信用交易支持触发委托。两融支持自助展期。")
+        self.add("preview", "两融拟向部分客户开放批量委托。两融试点自助展期，仅限白名单客户。")
+        self.db.commit()
+        self.sql.clear()
+        audit = {}
+        with patch("app.app_features.httpx.post") as post:
+            payload = comparison(app_evidence(self.db, TODAY, TODAY, audit=audit), TODAY, TODAY,
+                                 {"app":"ok","news":"disabled"}, audit=audit)
+        post.assert_not_called()
+        self.assertEqual(self.sql, ["SELECT", "SELECT"])
+        self.assertEqual(payload["conflicts"], [{"app_key":product["source_id"],"provenance":"app_store","day":"2026-12-26"}])
+        listed = next(p for p in payload["products"] if p["app_key"] == product["source_id"])
+        self.assertEqual(set(listed), {"app_key", "broker", "app_name", "stores"})
+        self.assertEqual(listed["stores"]["app_store"], track)
+        self.assertTrue(listed["stores"]["xiaomi"])
+        records = payload["records"]
+        self.assertEqual({r["version"] for r in records}, {"1.0", "unsourced", "preview"})
+        self.assertEqual(len(records), 4)
+        published = next(r for r in records if r["version"] == "1.0")
+        self.assertTrue(published["disclosed"])
+        self.assertEqual(published["collected"], "2026-12-26")
+        unsourced = next(r for r in records if not r["disclosed"])
+        self.assertEqual((unsourced["version"], unsourced["day"], unsourced["collected"]),
+                         ("unsourced", "2026-12-26", "2026-12-26"))
+        self.assertEqual({r["stage"] for r in records if r.get("clue")}, {"试点或灰度","预告待核实"})
+        self.assertTrue(all("feature_key" not in r for r in records if r.get("clue")))
+        for value in [unknown, "private", "disputed", "隔离样例", "触发委托", "future"]:
+            self.assertNotIn(value, json.dumps(payload, ensure_ascii=False))
+        # 冲突解除后重新核对，不能沿用前次身份判断。
+        self.db.query(AppVersion).filter_by(version="disputed").update({"url":store_url + track})
+        self.db.commit()
+        next_audit = {}
+        self.assertIn("disputed", [r["version"] for r in app_evidence(self.db, TODAY, audit=next_audit)])
+        self.assertFalse(next_audit["conflicts"])
 
     def test_lazy_notes_keep_canonical_version_and_skip_reference_only_lookups(self):
         # 规范键有非空说明但没有功能，不应回捞另一个键下的旧说法。
@@ -351,6 +475,8 @@ class AccessTests(TestCase):
         self.assertEqual(result.json()["sources"], {"news":"ok", "app":"restricted"})
         self.assertIn("红塔证券", result.json()["brokers"])
         self.assertIsNone(result.json()["appBrokers"])
+        self.assertNotIn("products", result.json())
+        self.assertNotIn("conflicts", result.json())
         self.assertNotIn("不可外发", result.text)
         self.assertNotIn("secret", result.text)
         self.assertEqual(result.json()["records"][0]["broker"], "长城证券")
@@ -374,3 +500,39 @@ class AccessTests(TestCase):
         self.pool.side_effect = None
         self.assertEqual(self.client.get("/broker/practices").json()["sources"],
                          {"news":"ok", "app":"unavailable"})
+
+    def test_failed_store_read_discards_even_partially_completed_audit(self):
+        self.menu("feed","terminal")
+        def interrupted(*args, audit):
+            audit.update(products=[{"broker":"private"}], conflicts=[{"app_key":"private"}])
+            yield {"kind":"app", "quote":"private"}
+            raise SQLAlchemyError("private")
+        self.read.side_effect = interrupted
+        data = self.client.get("/broker/practices").json()
+        self.assertEqual(data["sources"], {"news":"ok", "app":"unavailable"})
+        self.assertNotIn("private", str(data))
+        self.assertNotIn("products", data)
+        self.assertNotIn("conflicts", data)
+
+    def test_collection_only_dates_in_practices_do_not_change_the_shared_timeline(self):
+        self.menu("feed")
+        title = catalog()[0]["broker"] + "新增两融批量展期"
+        receipt = "2026-12-25T17:00:00Z"
+        old = "2026-12-20T01:00:00Z"
+        pool = self.pool.return_value = pool_of([
+            article(1, title, publishedAt=None, discoveredAt=receipt),
+            article(2, title, publishedAt=None, discoveredAt=receipt, timelineAt=old),
+            article(3, title, publishedAt=old, discoveredAt=receipt),
+            article(4, title, publishedAt=None, discoveredAt="2026-12-27T00:00:00Z", timelineAt=old),
+        ])
+        def ordinary():
+            return {r["id"]: r["day"] for r in peer_research.research_rows(
+                pool, broker._TOPIC_META, broker._aihot_cn_date, TODAY, days=30, signals={})}
+        expected = {"2":"2026-12-20", "3":"2026-12-20", "4":"2026-12-20"}
+        for _ in range(2):
+            records = self.client.get("/broker/practices?days=1").json()["records"]
+            self.assertEqual({r["id"] for r in records}, {"1", "2"})
+            for r in records:
+                self.assertEqual((r["day"], r["collected"], r["disclosed"]), ("2026-12-26", "2026-12-26", False))
+            self.assertEqual(ordinary(), expected)
+            self.assertFalse(pool.window(TODAY, TODAY, broker._aihot_cn_date))

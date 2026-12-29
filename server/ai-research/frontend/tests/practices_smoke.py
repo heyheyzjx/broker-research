@@ -1,11 +1,12 @@
 """对读实路由与浏览器验收。仅使用内存台账、合成资讯和本地静态资源。"""
 import sys
 from collections import Counter
+from csv import DictReader
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from shutil import which
 from unittest.mock import patch
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 from fastapi.testclient import TestClient
 from playwright.sync_api import sync_playwright
@@ -16,15 +17,202 @@ from sqlalchemy.pool import StaticPool
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root.parent / "backend"))
 from app.main import app
-from app.models import AppVersion, BrokerFeedback
+from app.models import AppVersion, Base
 from app.app_identity import registry
 from app.peer_research import DatedItem
 
 
+def review(browser, fixture, user, session, pool, collected, now, reads, dual_store):
+    # 沿用已核验的双店样例，同一机构的其他产品不另占一个名额。
+    by_broker = {dual_store["broker"]: dual_store}
+    for product in registry().apps.values():
+        by_broker.setdefault(product["broker"], product)
+        if len(by_broker) == 4:
+            break
+    products, brokers = list(by_broker.values()), list(by_broker)
+    unknown = str(products[0]["trackId"]) + "99"
+    with session() as db:
+        def put(i, version, text, *, undated=False, conflict=False):
+            app = products[i]
+            track = unknown if conflict else str(app["trackId"])
+            stamp = now.replace(tzinfo=None)
+            db.add(AppVersion(app_key=app["source_id"], app_name=app["app_name"], broker=app["broker"],
+                store="app_store", store_app_id=app["trackId"], platform="ios", version=version, notes=text,
+                external_version_id=version, published_at=None if undated else stamp, first_observed_at=stamp,
+                url="https://apps.apple.com/cn/app/id" + track))
+        for i in range(10):
+            put(0, f"6.{i}", f"信用账户支持在线开户，申请入口调整第{i}项")
+        put(0, "6.20", "信用交易支持追加保证金提醒。新增两融指定合约偿还。")
+        put(1, "6.21", "两融支持担保品转入。信用账户新增批量委托。")
+        put(2, "6.22", "两融新增授信额度调整。信用账户新增负债查询。")
+        put(3, "6.23", "两融新增现券还券。信用交易新增持仓明细。")
+        put(1, "6.24", "两融拟向部分客户开放批量委托。应用简介。两融新增模拟操作。")
+        put(2, "6.25", "两融新增自助展期，只有收录日期", undated=True)
+        put(0, "9.88", "信用账户新增批量展期，隔离样例", conflict=True)
+        db.commit()
+    copy = dict(pool[0], id="original", title=brokers[2] + "更新交易入口",
+                summary="信用账户支持触发委托功能，适用于专业投资者。")
+    undated = DatedItem(dict(collected, title=brokers[1] + "试点两融批量下单"), collected.day, disclosed=False)
+    pool.extend([undated, copy, dict(copy, id="copy", source="转载示例"),
+        dict(pool[0], id="prior", title=brokers[1] + "将上线两融批量展期", summary="",
+             publishedAt=(now - timedelta(days=35)).isoformat()),
+        dict(pool[0], id="trial", title=brokers[1] + "试点两融批量展期，仅限部分客户", summary="")])
+
+    def address(scope, **filters):
+        return "http://localhost/broker-research.html?" + urlencode(dict(workspace="practices", scene="extension",
+            brokers=",".join(brokers), scope=scope, days=30, **filters))
+
+    for width, height in [(1366, 880), (320, 430)]:
+        page = browser.new_page(viewport={"width":width, "height":height})
+        page.route("**/*", fixture)
+        errors = []
+        page.on("pageerror", lambda e:errors.append(str(e)))
+        page.set_default_timeout(8000)
+
+        def download(name):
+            with page.expect_download() as file:
+                page.get_by_role("button", name=name, exact=True).click()
+            with file.value.path().open(encoding="utf-8-sig", newline="") as stream:
+                rows = list(DictReader(stream))
+            assert "导出 " + str(len(rows)) + " 行" in page.locator(".pc-review-count").inner_text()
+            assert not any(key in str(rows) for key in ("隔离样例", "9.88", unknown, "应用简介"))
+            return rows
+
+        def step(key, text):
+            if page.locator(".pc-quick").is_visible():
+                page.get_by_label("选择业务环节").select_option(key)
+            else:
+                page.locator(".pc-choice").get_by_text(text).click()
+
+        reads.clear()
+        page.goto(address("audit"))
+        page.wait_for_selector(".pc-audit-row")
+        assert page.locator(".pc-audit-row").count() == 8
+        levels = page.locator(".pc-levels")
+        for label in ["无证据","仅线索","版本原句","仅收录日","产品冲突"]:
+            assert label in levels.inner_text()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        checked = download("导出核查")
+        assert {r["机构"] for r in checked} == set(brokers)
+        assert len({r["业务环节"] for r in checked}) == 8  # 七步和单列的目录冲突
+        levels.get_by_text("产品冲突").click()
+        conflicts = download("导出核查")
+        assert len(conflicts) == 1 and not conflicts[0]["版本"] and not conflicts[0]["回查入口"]
+        assert conflicts[0]["商店标识"] == str(products[0]["trackId"]) and conflicts[0]["冲突天数"] == "1"
+        levels.get_by_text("仅收录日").click()
+        undated = download("导出核查")
+        assert all(r["收录日"] and not r["披露日"] for r in undated)
+        assert {r["版本"] for r in undated} == {"","6.25"}
+        levels.get_by_text("版本原句").click()
+        step("credit","开户与授信")
+        assert len(download("导出核查")) == 11
+        page.locator(".pc-audit-row").get_by_text("核对 10 份", exact=True).click()
+        details = page.locator("dialog.pc-evidence")
+        assert details.locator("article").count() == 8
+        details.get_by_text("查看更多").click()
+        assert details.locator("article").count() == 10
+        assert details.get_by_text("关闭", exact=True).bounding_box()["y"] >= 0
+        assert details.evaluate("e=>e.scrollWidth<=e.clientWidth")
+        details.get_by_text("关闭", exact=True).click()
+        step("", "全部环节")
+        page.get_by_text("周会清单", exact=True).click()
+        assert page.get_by_label("只看两期差异").is_checked()
+        assert page.locator(".pc-brief").count() == 8
+        delta = download("导出清单")
+        assert all(r["待核实问题"] and r["证据"] and r["回查入口"] for r in delta)
+        assert not any(r["版本"] in ("5.2","4.9","6.25") for r in delta)
+        page.get_by_text("下一页", exact=True).click()
+        assert "page=2" in page.url
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        if width == 320:
+            assert page.locator(".pc-review-count").bounding_box()["y"] >= 54
+        assert download("导出清单") == delta
+        assert reads["/api/broker/practices"] == 1
+        page.reload()
+        page.wait_for_selector(".pc-brief")
+        assert "page=2" in page.url and "2 /" in page.locator(".pc-review-pages").inner_text()
+        step("extension","合约展期")
+        assert "预告 → 试点或灰度" in page.locator(".pc-brief").inner_text()
+        assert "仅限部分客户" in page.locator(".pc-brief").inner_text()
+        phase = download("导出清单")
+        assert len(phase) == 2 and {r["所属期间"] for r in phase} == {"本期","上期"}
+        page.locator(".pc-brief footer button").click()
+        assert details.locator("article").count() == 2
+        assert not reads["/api/broker/research/trial"]
+        page.keyboard.press("Escape")
+        step("position","持仓与负债")
+        page.get_by_label("只看两期差异").uncheck()
+        all_rows = download("导出清单")
+        same = [r for r in all_rows if r["对照结果"] == "两期同文"]
+        assert len(same) == 3 and len({r["来源"] for r in same}) == 2
+        page.locator(".pc-brief").filter(has_text="两期同文").locator("footer button").click()
+        assert details.locator("article").count() == 2
+        details.locator("summary").click()
+        assert details.locator('a[href*="store=xiaomi"]').count() == 1
+        page.keyboard.press("Escape")
+        page.get_by_label("披露来源").select_option("xiaomi")
+        mi = download("导出清单")
+        assert len(mi) == 1 and mi[0]["版本"] == "5.2" and mi[0]["来源"] == "小米应用商店"
+        page.goto(mi[0]["回查入口"])
+        page.wait_for_selector("#versions-content .release-row")
+        assert page.input_value("#version-store") == "xiaomi" and page.input_value("#version-search") == "v5.2"
+        assert "两融交易持仓增加展示内容" in page.inner_text("#versions-content")
+        page.goto(phase[0]["回查入口"])
+        details.wait_for()
+        assert phase[0]["证据"] in details.inner_text()
+        page.keyboard.press("Escape")
+
+        with patch("app.routers.broker._pool_all", side_effect=ValueError("fixture upstream")):
+            page.goto(address("meeting"))
+            page.wait_for_selector(".pc-brief")
+            assert page.get_by_label("只看两期差异").is_disabled()
+            assert {r["对照结果"] for r in download("导出清单")} == {"暂缓比较"}
+            page.get_by_text("证据核查", exact=True).click()
+            levels.get_by_text("来源故障").click()
+            assert len(download("导出核查")) == 4 * 7
+            page.goto(address("meeting", source="news"))
+            page.wait_for_selector(".pc-review-count")
+            assert page.get_by_label("披露来源").input_value() == "news"
+            assert page.get_by_text("导出清单", exact=True).is_disabled()
+            assert not page.locator(".pc-brief").count()
+        with patch.dict(user, menus=user["menus"][:1]):
+            page.goto(address("audit", source="app"))
+            page.wait_for_selector(".pc-audit-row")
+            assert "产品冲突" not in levels.inner_text()
+            permitted = download("导出核查")
+            assert all(not r["APP 标识"] and not r["版本"] for r in permitted)
+            page.get_by_text("周会清单", exact=True).click()
+            allowed = download("导出清单")
+            assert "broker-terminal" not in str(allowed) and "小米应用商店" not in str(allowed)
+            assert not any(r["APP 名称"] or r["商店标识"] for r in allowed)
+            step("order","信用委托")
+            page.locator(".pc-brief").filter(has_text="触发委托").locator("footer button").click()
+            details.locator("summary").click()
+            assert details.get_by_text("核对原文", exact=True).count() == 2
+            page.keyboard.press("Escape")
+            page.get_by_text("证据核查", exact=True).click()
+            row = page.locator(".pc-audit-row").filter(has_text="触发委托")
+            row.get_by_role("button").click()
+            with patch("app.routers.broker.get_json", return_value={
+                "links":{"original":"https://example.invalid/story"},
+                "body":{"zhKind":"original","zh":"<p>" + copy["summary"] + "</p>"},
+            }):
+                details.locator("footer").get_by_role("button", name="核对原文", exact=True).click()
+                details.locator('a[href*="/story"]').wait_for()
+            details.get_by_text("关闭", exact=True).click()
+            levels.get_by_text("已核原句").wait_for()
+            # 仅升级逐字匹配的那一份，转载来源仍须单独核对。
+            matches = [r for r in download("导出核查") if "触发委托" in r["证据"]]
+            assert len(matches) == 2 and {r["对照结果"] for r in matches} == {"已核原句","仅线索"}
+            assert not reads["/api/broker/apps/vision"]
+        assert not errors, errors
+        print("七步证据与周会清单通过", width, "核查", len(checked), "差异", len(delta))
+        page.close()
+
+
 def run():
     engine = create_engine("sqlite:///:memory:", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    for model in (AppVersion, BrokerFeedback):
-        model.__table__.create(engine)
+    Base.metadata.create_all(engine)
     session = sessionmaker(bind=engine)
     now = datetime.now(timezone.utc)
     with session() as db:
@@ -67,6 +255,7 @@ def run():
         url = urlsplit(route.request.url)
         if url.hostname != "localhost":
             return route.abort()
+        assert route.request.method == "GET"
         reads[url.path] += 1
         if url.path.startswith("/api/"):
             response = client.get(url.path[4:] + "?" + url.query)
@@ -255,6 +444,8 @@ def run():
             assert not errors, errors
             print("做法对读通过", width)
             page.close()
+        with patch("app.deps.redis_client.mget", side_effect=lambda keys: [None] * len(keys)):
+            review(browser, fixture, user, session, pool, collected, now, reads, org)
         browser.close()
     engine.dispose()
 

@@ -4,6 +4,17 @@
     const normalize = text => String(text || "").normalize("NFKC").toLowerCase();
     const distinct = values => [...new Set(values)];
     const byBroker = rows => distinct(rows.map(row => row.broker));
+    const steps = [
+        ["credit","开户与授信",["credit"],"开户与调额各需要哪些授权和审批？"],
+        ["collateral","担保品划转",["collateral"],"哪些证券可以划转，提交后如何查询结果？"],
+        ["order","信用委托",["order","entry"],"涉及哪些委托方式和账户，失败后如何处理？"],
+        ["position","持仓与负债",["position","debt"],"能否从持仓和负债汇总追到合约明细？"],
+        ["extension","合约展期",["extension"],"哪些合约可以申请，审批进度在哪里查询？"],
+        ["repay","还款还券",["repay"],"可否指定合约，如何确认偿还顺序和金额？"],
+        ["risk","风险与提醒",["risk"],"按什么条件触发，如何触达客户并留存记录？"]
+    ].map(([key, name, scenes, question]) => ({key, name, scenes, question}));
+    const stepByScene = new Map(steps.flatMap(step => step.scenes.map(scene => [scene, step])));
+    const stores = {app_store:"Apple App Store", xiaomi:"小米应用商店"};
     const safeURL = value => {
         try {
             const u = new URL(value);
@@ -13,8 +24,15 @@
     const versionLabel = value => "v" + String(value).trim().replace(/^v/i, "");
     const hasDisclosureDay = r => r.disclosed !== false && (r.kind !== "news" || r.disclosed === true);
     const dateLabel = r => hasDisclosureDay(r) ? "披露日" : "收录日";
+    const disclosedDay = r => hasDisclosureDay(r) ? r.day : "";
+    const collectedDay = r => r.collected || (hasDisclosureDay(r) ? "" : r.day);
+    const statedScope = r => r.audience || r.condition || "未明确";
+    const restrictedStage = r => r.clue || ["预告待核实","试点或灰度","范围受限"].includes(r.stage);
     function origin(row) {
-        if (row.kind === "app") return row.provenance === "xiaomi" ? "小米应用商店版本说明" : "App Store 版本说明";
+        if (row.kind === "app") {
+            const label = row.provenance === "xiaomi" ? "小米应用商店版本说明" : "App Store 版本说明";
+            return restrictedStage(row) ? label + " · " + row.stage : label;
+        }
         const field = {title:"AIHOT 标题", summary:"AIHOT 摘要"}[row.provenance] || "公开动态";
         return field + (row.verified ? " · 已核验原文片段" : " · 线索待核对");
     }
@@ -22,8 +40,17 @@
         return value === "xiaomi" || value === "app_store";
     }
     function versionPath(row) {
+        if (!row.app_key || !storeQuery(row.provenance) || !/^v?\d+(?:\.\d+){0,6}$/i.test(row.version || "")) return "";
         const query = new URLSearchParams({tab:"versions", appKey:row.app_key, store:row.provenance, version:row.version});
         return "/broker-terminal.html?" + query;
+    }
+    function evidencePath(row) {
+        const path = row.kind === "app" ? versionPath(row) :
+            row.kind === "news" && row.id ? "/broker-research.html?" + new URLSearchParams({
+                workspace:"practices", scene:row.scene, source:"news", brokers:row.broker, selected:row.id
+            }) : "";
+        if (!path || !root) return path;
+        return /^https?:$/.test(root.location.protocol) ? safeURL(new URL(path, root.location.origin).href) : "";
     }
     function absence(data, source, broker) {
         if (storeQuery(source)) source = "app";
@@ -35,10 +62,14 @@
     }
     function prepare(data) {
         const names = new Map(data.scenes.map(scene => [scene.key, scene.name]));
-        return data.records.map(row => ({
-            ...row, search: normalize([names.get(row.scene), row.broker, row.app_name, row.version,
-                row.source, row.title, row.quote, row.rule ? "规则" : "", row.effective, row.condition, row.action, ...row.mentions].join(" "))
-        })).sort((a, b) => b.day.localeCompare(a.day));
+        const products = new Map((data.products || []).map(item => [item.app_key, item]));
+        return data.records.filter(row => !data.sources || data.sources[row.kind] === "ok").map(row => {
+            const storeId = products.get(row.app_key)?.stores[row.provenance] || "";
+            const search = normalize([names.get(row.scene), stepByScene.get(row.scene)?.name, row.broker,
+                row.app_name, row.app_key, storeId, row.version, row.source, row.title, row.quote, row.rule ? "规则" : "",
+                row.effective, row.condition, row.audience, row.stage, row.action, ...row.mentions].join(" "));
+            return {...row, search, storeId};
+        }).sort((a, b) => b.day.localeCompare(a.day));
     }
     function filter(rows, query, kind) {
         const terms = normalize(query).trim().split(/\s+/).filter(Boolean);
@@ -82,8 +113,8 @@
     // 跨期核对原句与披露口径。忽略转载次数和版本号，保留产品、阶段和适用条件。
     function periodSignature(r) {
         return JSON.stringify([
-            r.broker, r.scene, r.kind, r.kind === "app" ? r.app_key : [r.source, r.provenance],
-            r.quote, r.stage, !!r.rule, r.action, r.condition, r.effective
+            r.broker, r.scene, r.kind, r.kind === "app" ? r.app_key : [r.report || r.source, r.provenance, r.title],
+            r.quote, r.stage, !!r.rule, r.action, r.condition, r.effective, r.audience
         ]);
     }
     function periodMatches(rows, span) {
@@ -110,8 +141,8 @@
     function editions(rows) {
         const groups = new Map();
         for (const row of rows) {
-            const id = JSON.stringify(row.kind === "app" ? ["app", row.broker, row.app_key, row.quote] :
-                ["news", row.broker, row.id, row.provenance, row.quote]);
+            const id = JSON.stringify([periodSignature(row), hasDisclosureDay(row),
+                row.kind === "news" && !row.report ? row.id : null]);
             if (!groups.has(id)) groups.set(id, []);
             groups.get(id).push(row);
         }
@@ -148,10 +179,12 @@
     function matrix(scene, groups, picked) {
         return scene.checks.map(name => {
             const cells = picked.map(org => groups.get(org).filter(row => row.mentions.includes(name)));
-            const strength = rows => rows.some(r => r.kind === "app") ? "app" :
+            const strength = rows => rows.some(r => r.kind === "app" && !restrictedStage(r) && hasDisclosureDay(r)) ? "app" :
+                rows.length && rows.every(r => r.disclosed === false) ? "undated" :
                 rows.some(r => r.rule) ? "rule" :
                 rows.some(r => r.stage === "进展待核实") ? "news" :
-                rows.some(r => r.stage === "试点或灰度") ? "pilot" : rows.length ? "plan" : "";
+                rows.some(r => r.stage === "试点或灰度") ? "pilot" :
+                rows.some(r => r.stage === "范围受限") ? "limited" : rows.length ? "plan" : "";
             const states = cells.map(strength);
             return {name, cells, states, different: new Set(states).size > 1};
         });
@@ -167,16 +200,20 @@
                 different: states.some(state => ["current", "prior", "changed"].includes(state))};
         });
     }
-    function csv(scene, rows, span = null, changesOnly = false) {
+    function csvTable(table) {
         const protect = value => {
             const s = String(value ?? "");
             const prefix = /^[\s\uFEFF]*[=+\-@＝＋－＠]/.test(s) || /^[\t\r\n]/.test(s) ? "'" : "";
             return '"' + prefix + s.replaceAll('"', '""') + '"';
         };
+        return "\uFEFF" + table.map(line => line.map(protect).join(",")).join("\r\n");
+    }
+    function csv(scene, rows, span = null, changesOnly = false) {
         const table = [["业务场景", "材料类别", "机构", "APP 名称", "版本", "日期", "日期口径", "来源", "标题", "披露阶段",
                         "证据来源", "动作", "生效日表述（待核实）", "适用条件",
                         "证据提及", "证据", "借鉴问题", "公开链接或资讯编号"]];
         if (span) table[0].push("所属期间", "本期起", "本期止", "上期起", "上期止", "机构在本场景的材料对照", "原句与披露口径对照");
+        table[0].push("APP 标识", "商店标识", "披露日", "首次收录", "适用范围", "回查入口");
         const states = new Map();
         const matches = span && periodMatches(rows, span);
         if (span) {
@@ -190,8 +227,148 @@
                         safeURL(r.url) || (r.id ? "资讯 " + r.id : "")]);
             if (span) table[table.length-1].push(periodLabels[periodName(r, span)], span.start, span.end,
                 span.priorStart, span.priorEnd, states.get(r.broker), stateLabels[matches.get(r)]);
+            table[table.length-1].push(r.app_key, r.storeId, disclosedDay(r), collectedDay(r), r.audience, evidencePath(r));
         }
-        return "\uFEFF" + table.map(line => line.map(protect).join(",")).join("\r\n");
+        return csvTable(table);
+    }
+
+    const auditLabels = {
+        version:"版本原句", verified:"已核原句", lead:"仅线索", undated:"仅收录日",
+        empty:"无证据", outside:"目录未覆盖", conflict:"产品冲突", failed:"来源故障"
+    };
+    function evidenceLevel(row) {
+        if (!hasDisclosureDay(row)) return "undated";
+        if (restrictedStage(row)) return "lead";
+        return row.kind === "app" ? "version" : row.verified ? "verified" : "lead";
+    }
+    function auditRows(data, rows, picked, source = "", from = "", query = "") {
+        const all = [], channels = [], buckets = new Map();
+        const allowed = kind => data.sources[kind] === "ok" &&
+            (!source || (storeQuery(source) ? "app" : source) === kind);
+        const products = new Map();
+        if (allowed("app")) {
+            for (const product of data.products || []) {
+                if (picked.includes(product.broker)) products.set(product.app_key, product);
+            }
+        }
+        function key(item, step) {
+            return JSON.stringify([item.broker, step.key, item.kind,
+                item.kind === "app" ? [item.app_key, item.provenance] : null]);
+        }
+        for (const r of rows) {
+            const step = stepByScene.get(r.scene);
+            if (!step || r.reference || !allowed(r.kind) || !picked.includes(r.broker) ||
+                (storeQuery(source) && r.provenance !== source) || r.day < from || r.day > data.asOf) continue;
+            // 离线档案可能只提供有原句的产品。
+            if (r.kind === "app" && !data.products) {
+                if (!products.has(r.app_key)) products.set(r.app_key, {
+                    broker:r.broker, app_key:r.app_key, app_name:r.app_name, stores:{}
+                });
+                products.get(r.app_key).stores[r.provenance] = r.storeId;
+            }
+            const id = key(r, step);
+            if (!buckets.has(id)) buckets.set(id, []);
+            buckets.get(id).push(r);
+        }
+        for (const broker of picked) {
+            for (const [kind, label] of [["news","公开动态"],["app","APP 更新"]]) {
+                if ((!source || (storeQuery(source) ? "app" : source) === kind) && data.sources[kind] === "unavailable")
+                    channels.push({broker, kind, source:label, level:"failed"});
+            }
+            if (allowed("news")) channels.push({broker, kind:"news", source:"公开动态"});
+            if (!allowed("app")) continue;
+            const releases = [];
+            for (const app of products.values()) {
+                if (broker !== app.broker) continue;
+                for (const [store, storeId] of Object.entries(app.stores)) {
+                    if (!storeQuery(store) || (storeQuery(source) && source !== store)) continue;
+                    releases.push({broker, kind:"app", app_name:app.app_name, app_key:app.app_key,
+                        provenance:store, storeId, source:stores[store]});
+                }
+            }
+            if (releases.length) channels.push(...releases);
+            else channels.push({broker, kind:"app", source:stores[source] || "APP 更新", level:"outside"});
+        }
+        // 冲突材料不得归入任何业务或参与跨期比较，只展示目录中的产品和商店。
+        const issues = new Map();
+        for (const issue of data.conflicts || []) {
+            const app = products.get(issue.app_key);
+            if (!app || issue.day < from || issue.day > data.asOf || (storeQuery(source) && issue.provenance !== source)) continue;
+            const label = stores[issue.provenance];
+            const storeId = app.stores[issue.provenance];
+            if (!storeId || !label) continue;
+            const text = normalize([app.broker, app.app_name, app.app_key, label, storeId].join(" "));
+            if (!normalize(query).trim().split(/\s+/).every(term => text.includes(term))) continue;
+            const id = JSON.stringify([issue.app_key, issue.provenance]);
+            if (!issues.has(id)) issues.set(id, {broker:app.broker, app_name:app.app_name, app_key:app.app_key,
+                source:label, storeId, level:"conflict", items:[], dates:new Set(), lastDay:issue.day});
+            const unit = issues.get(id);
+            unit.dates.add(issue.day);
+            if (issue.day > unit.lastDay) unit.lastDay = issue.day;
+        }
+        all.push(...issues.values());
+        for (const step of steps) {
+            for (const channel of channels) {
+                const items = buckets.get(key(channel, step)) || [];
+                // 同一目录项内的预告、未核实线索和无披露日记录不可借用另一版本的证明。
+                if (!items.length) all.push({...channel, step, level:channel.level || "empty", items});
+                for (const level of ["version","verified","lead","undated"]) {
+                    const batch = items.filter(r => evidenceLevel(r) === level);
+                    if (batch.length) all.push({...channel, step, level, first:batch[0], items:batch});
+                }
+            }
+        }
+        return all;
+    }
+    function meetingRows(rows, picked, span, changesOnly = true) {
+        const items = rows.filter(r => stepByScene.has(r.scene) && picked.includes(r.broker));
+        const matches = periodMatches(items, span);
+        const agenda = new Map();
+        for (const row of items) {
+            if (!matches.has(row) || (changesOnly && matches.get(row) === "same")) continue;
+            const step = stepByScene.get(row.scene);
+            const operation = row.mentions.join("、");
+            const id = JSON.stringify([step.key, row.broker, row.scene, operation]);
+            if (!agenda.has(id)) agenda.set(id, {step, broker:row.broker, operation, items:[]});
+            agenda.get(id).items.push(row);
+        }
+        for (const item of agenda.values()) {
+            const cell = periodCell(item.items, span);
+            const channel = r => r.kind + ":" + (r.kind === "app" ? r.app_key : r.source);
+            const transition = cell.state === "changed" && item.operation && distinct(item.items.map(channel)).length === 1 &&
+                cell.prior.every(r => r.stage === "预告待核实") && cell.current.every(r => r.stage === "试点或灰度");
+            item.label = transition ? "预告 → 试点或灰度" : stateLabels[cell.state];
+            item.parts = cell;
+            item.question = span.warning ? "来源或日期不全，补齐材料后两期披露是否仍有差异？" :
+                item.items.some(r => r.stage === "范围受限") ? "范围限制适用哪些版本，后续是否有调整？" :
+                item.items.some(restrictedStage) ? "预告或试点涉及哪些客户和版本，是否已有后续公告？" :
+                item.items.some(r => r.rule) ? "适用条件与生效日期能否从正式公告中核实？" :
+                item.step.question;
+        }
+        return [...agenda.values()].sort((a,b) => steps.indexOf(a.step) - steps.indexOf(b.step) ||
+            picked.indexOf(a.broker) - picked.indexOf(b.broker));
+    }
+    const reviewCount = units => units.reduce((sum, unit) => sum + Math.max(1, unit.items.length), 0);
+    function reviewCSV(units, span, from, asOf) {
+        const includeConflict = units.some(u => u.level === "conflict");
+        const table = [[span ? "周会议题" : "核查项", "业务环节", "机构", "对照结果", "提及做法", "待核实问题",
+            "本期起", "本期止", "上期起", "上期止", "所属期间", "APP 名称", "APP 标识", "商店标识", "来源", "版本",
+            "披露日", "收录日", "披露阶段", "证据类型", "适用范围", "适用条件", "生效日表述", "标题", "证据", "回查入口", "商店原页"]];
+        if (includeConflict) table[0].push("最近冲突材料日期", "冲突天数", "标识口径");
+        units.forEach((unit, index) => {
+            for (const row of unit.items.length ? unit.items : [null]) {
+                table.push([index + 1, unit.step?.name || "目录核查", unit.broker, unit.label || auditLabels[unit.level],
+                    unit.operation || row?.mentions.join("、"), unit.question, span?.start || from, asOf,
+                    span?.priorStart, span?.priorEnd, span && row ? periodLabels[periodName(row, span)] : "",
+                    row?.app_name || unit.app_name, row?.app_key || unit.app_key, row?.storeId || unit.storeId,
+                    row?.source || unit.source, row?.version, row && disclosedDay(row), row && collectedDay(row),
+                    row?.stage, row && origin(row), row && statedScope(row), row?.condition, row?.effective,
+                    row?.title, row?.quote, row && (evidencePath(row) || "入口待核实"), row?.kind === "app" ? safeURL(row.url) : ""]);
+                if (includeConflict) table.at(-1).push(unit.lastDay, unit.dates?.size,
+                    unit.level === "conflict" ? "仅目录标识，冲突材料未归属" : "");
+            }
+        });
+        return csvTable(table);
     }
 
     function el(parent, tag, text = "", cls = "") {
@@ -236,8 +413,12 @@
         let sceneKey = params.get("scene") || "", picked = (params.get("brokers") || "").split(",").filter(Boolean);
         let manual = picked.length > 0;
         let references = params.get("scope") === "reference", differences = false, onlyPicked = false;
-        let comparing = params.get("scope") === "periods";
-        let changesOnly = comparing && params.get("view") === "changes";
+        let review = ["audit","meeting"].includes(params.get("scope")) ? params.get("scope") : "";
+        let stepKey = review && steps.some(s => s.key === params.get("step")) ? params.get("step") : "";
+        let level = review === "audit" && Object.hasOwn(auditLabels, params.get("view")) ? params.get("view") : "";
+        let page = review && /^\d{1,5}$/.test(params.get("page")) ? Math.max(1, Number(params.get("page"))) : 1;
+        let comparing = params.get("scope") === "periods" || review === "meeting";
+        let changesOnly = review === "meeting" ? params.get("view") !== "all" : comparing && params.get("view") === "changes";
         const toolbar = el(host, "form", "", "pc-toolbar");
         toolbar.setAttribute("role", "search");
         const search = el(toolbar, "input");
@@ -254,6 +435,8 @@
             search.value = source.value = sceneKey = "";
             picked = [];
             manual = differences = onlyPicked = references = comparing = changesOnly = false;
+            review = stepKey = level = "";
+            page = 1;
             period.value = "0"; refresh();
         }, "pc-reset");
         const state = el(host, "p", "", "pc-state");
@@ -272,7 +455,13 @@
             if (period.value !== "0") url.set("days", period.value);
             if (source.value) url.set("source", source.value);
             if (search.value.trim()) url.set("q", search.value.trim());
-            if (comparing) {
+            if (review) {
+                url.set("scope", review);
+                if (stepKey) url.set("step", stepKey);
+                if (review === "meeting" && !changesOnly) url.set("view", "all");
+                if (review === "audit" && level) url.set("view", level);
+                if (page > 1) url.set("page", page);
+            } else if (comparing) {
                 url.set("scope", "periods");
                 if (changesOnly) url.set("view", "changes");
             }
@@ -300,12 +489,18 @@
                 if (status.news === "disabled") messages.push("公开动态未启用");
                 if (status.app === "unavailable") messages.push("APP 更新暂不可用");
                 if (status.app === "restricted") messages.push("当前账号仅显示公开动态");
-                const android = status.app === "ok" && records.some(r => r.kind === "app" && r.provenance === "xiaomi");
+                const android = status.app === "ok" && (records.some(r => r.kind === "app" && r.provenance === "xiaomi")
+                    || data.products?.some(p => p.stores.xiaomi));
                 const requested = source.value || params.get("source");
                 const choices = [["","全部来源"]];
                 if (status.app === "ok") choices.push(["app","APP 版本说明"]);
-                if (android) choices.push(["app_store","仅苹果商店"],["xiaomi","仅小米商店"]);
+                if (android || (status.app === "ok" && storeQuery(requested)))
+                    choices.push(["app_store","仅苹果商店"],["xiaomi","仅小米商店"]);
                 if (status.news === "ok") choices.push(["news","公开动态"]);
+                // 已选来源发生读取故障时保留选择，避免静默换成另一来源。
+                if (status.app === "unavailable" && (requested === "app" || storeQuery(requested)))
+                    choices.push([requested, (stores[requested] || "APP 更新") + "暂不可用"]);
+                if (status.news === "unavailable" && requested === "news") choices.push(["news","公开动态暂不可用"]);
                 source.replaceChildren(...choices.map(([v,label])=>new Option(label,v)));
                 source.hidden = choices.length < 3 && !Object.values(status).includes("unavailable");
                 source.value = (!source.hidden && choices.some(([v])=>v === requested)) ? requested : "";
@@ -315,10 +510,54 @@
                 }
                 body.hidden = false;
                 refresh();
+                const id = params.get("selected");
+                if (id && !review && !references && !comparing) {
+                    const items = records.filter(r => r.kind === "news" && !r.reference && r.id === id &&
+                        r.scene === sceneKey && picked.includes(r.broker));
+                    if (items.length) evidence(items, "公开动态 · " + items[0].broker, search);
+                    else el(state, "span", "对应动态目前无法回查，仍待核实。");
+                }
             } catch {
                 if (current.signal.aborted) return;
                 state.textContent = "暂时无法读取对读材料。";
                 button(state, "重试", load, "pc-text");
+            }
+        }
+        function modes(box, hasRefs = false) {
+            const switcher = el(box, "div", "", "pc-switch");
+            const options = [["direct","两融披露"],["periods","两期对读"],["audit","证据核查"],["meeting","周会清单"]];
+            if (hasRefs) options.push(["reference","其他业务借鉴"]);
+            for (const [value, label] of options) {
+                const b = button(switcher, label, () => {
+                    if (b.getAttribute("aria-pressed") === "true") return;
+                    const next = ["audit","meeting"].includes(value) ? value : "";
+                    if (!manual && !next && !review && comparing !== (value === "periods")) picked = [];
+                    if (review && !next && stepKey) sceneKey = stepKey;
+                    comparing = value === "periods" || value === "meeting";
+                    references = value === "reference";
+                    if (comparing && !Number(period.value)) period.value = "30";
+                    review = next;
+                    changesOnly = value === "meeting";
+                    level = "";
+                    page = 1;
+                    if (!review) stepKey = "";
+                    refresh();
+                    panel.querySelector('.pc-switch [aria-pressed="true"]')?.focus({preventScroll:true});
+                });
+                pressed(b, value === (review || (comparing ? "periods" : references ? "reference" : "direct")));
+            }
+        }
+        function showPeriods(box, span, undated, scope) {
+            const dates = el(box, "div", "", "pc-periods");
+            for (const [label, from, to] of [["本期",span.start,span.end],["上期",span.priorStart,span.priorEnd]]) {
+                const part = el(dates, "p");
+                el(part, "strong", label);
+                el(part, "span", from + " 至 " + to);
+            }
+            if (span.warning) el(box, "p", span.warning + "，暂缓比较。可核对已读取的材料。", "pc-warning");
+            if (undated.length) {
+                const open = button(box, scope + "另有 " + editions(undated).length + " 条仅有收录日，未计入两期",
+                    () => evidence(undated, scope + " · 仅收录日", open), "pc-text pc-undated");
             }
         }
         function refresh(filterChanged = false) {
@@ -326,9 +565,18 @@
             const days = Number(period.value);
             const span = comparing ? periods(data, days, source.value) : null;
             for (const option of period.options) {
+                option.disabled = review === "meeting" && option.value === "0";
                 if (option.value !== "0") option.text = (span ? "每期 " : "近 ") + option.value + " 天";
             }
             const visible = filter(within(records, data.asOf, span ? days * 2 : days), search.value, source.value);
+            side.replaceChildren();
+            panel.replaceChildren();
+            if (review) {
+                body.classList.remove("pc-empty");
+                if (!data.scenes.some(s => s.key === sceneKey)) sceneKey = steps[0].key;
+                drawReview(visible, span, days);
+                return;
+            }
             const options = data.scenes.map(s => {
                 const rows = visible.filter(r => r.scene === s.key && (!span || (!r.reference && hasDisclosureDay(r))));
                 return {scene:s, rows, count:byBroker(rows.filter(r => !r.reference)).length};
@@ -338,8 +586,6 @@
                     (filterChanged && (references ? !option.rows.length : !option.count))))) {
                 option = options.find(o => o.count) || options.find(o => o.rows.length) || option || options[0];
             }
-            side.replaceChildren();
-            panel.replaceChildren();
             if (!option) {
                 body.classList.add("pc-empty");
                 const box = el(panel, "div", "", "card pc-blank");
@@ -393,21 +639,7 @@
             el(name, "h2", scene.name);
             el(name, "p", scene.question);
             const actions = el(title, "div", "", "pc-controls");
-            const switcher = el(box, "div", "", "pc-switch");
-            const modes = [["direct","两融披露"],["periods","两期对读"]];
-            if (refs.length) modes.push(["reference","其他业务借鉴"]);
-            for (const [value, label] of modes) {
-                const b = button(switcher, label, () => {
-                    if (!manual && comparing !== (value === "periods")) picked = [];
-                    comparing = value === "periods";
-                    references = value === "reference";
-                    if (comparing && !Number(period.value)) period.value = "30";
-                    changesOnly = false;
-                    refresh();
-                    panel.querySelector('.pc-switch [aria-pressed="true"]')?.focus({preventScroll:true});
-                });
-                pressed(b, value === (comparing ? "periods" : references ? "reference" : "direct"));
-            }
+            modes(box, !!refs.length);
             if (references) {
                 el(box, "p", "其他业务的做法，仅供研究，不计入两融披露。", "pc-warning");
                 button(actions, "导出借鉴", () => download(scene.name + "-借鉴-" + data.asOf, csv(scene, refs)));
@@ -416,17 +648,7 @@
             }
             if (span) {
                 const undated = visible.filter(r => r.scene === scene.key && periodName(r, span) === "undated");
-                const dates = el(box, "div", "", "pc-periods");
-                for (const [label, from, to] of [["本期",span.start,span.end],["上期",span.priorStart,span.priorEnd]]) {
-                    const part = el(dates, "p");
-                    el(part, "strong", label);
-                    el(part, "span", from + " 至 " + to);
-                }
-                if (span.warning) el(box, "p", span.warning + "，暂缓比较。可核对已读取的材料。", "pc-warning");
-                if (undated.length) {
-                    const open = button(box, "本场景另有 " + editions(undated).length + " 条仅有收录日，未计入两期",
-                        () => evidence(undated, "全场景 · 仅收录日", open), "pc-text pc-undated");
-                }
+                showPeriods(box, span, undated, "本场景");
             }
             const pick = el(box, "div", "", "pc-pick");
             const tableArea = el(box, "div", "", "pc-table-area");
@@ -492,6 +714,189 @@
                 });
             }
             draw();
+        }
+        function drawReview(visible, span, days) {
+            const direct = visible.filter(r => !r.reference && stepByScene.has(r.scene));
+            const groups = group(direct);
+            const available = new Map(groups);
+            for (const broker of data.brokers || []) if (!available.has(broker)) available.set(broker, []);
+            picked = distinct(picked.filter(b => available.has(b))).slice(0, 4);
+            if (!picked.length) {
+                picked = choose(groups, []);
+                if (!picked.length && !span && data.sources.app === "ok")
+                    picked = distinct((data.products || []).map(p => p.broker)).slice(0, 3);
+            }
+            const from = days ? offsetDay(data.asOf, 1 - days) : data.since || "";
+            const all = span ? meetingRows(direct, picked, span, changesOnly) :
+                auditRows(data, direct, picked, source.value, from, search.value);
+            const stepItems = all.filter(item => !stepKey || item.step?.key === stepKey);
+            const units = stepItems.filter(item => !level || item.level === level);
+            const size = 8, pages = Math.max(1, Math.ceil(units.length / size));
+            page = Math.min(page, pages);
+            save();
+            function reset(focus) {
+                page = 1;
+                refresh();
+                if (focus) host.querySelector(focus)?.focus({preventScroll:true});
+            }
+            const heading = el(side, "div");
+            el(heading, "strong", "业务环节");
+            el(heading, "span", span ? "议题数" : "核查项");
+            const options = [{key:"", name:"全部环节"}, ...steps].map(s => [s.key, s.name,
+                all.filter(item => (!s.key || item.step?.key === s.key) && (!level || item.level === level)).length]);
+            const quick = el(side, "label", "", "pc-quick");
+            el(quick, "strong", "业务环节");
+            const selector = select(quick, "选择业务环节", options.map(([key,name,n]) => [key,name + " · " + n + " 项"]), stepKey);
+            function changeStep(key, focus) {
+                stepKey = key;
+                if (stepKey && level === "conflict") level = "";
+                reset(focus);
+            }
+            selector.onchange = () => changeStep(selector.value, ".pc-quick select");
+            const choices = el(side, "div", "", "pc-choice");
+            for (const [key, name, count] of options) {
+                const b = button(choices, name, () => changeStep(key, '.pc-choice [aria-pressed="true"]'));
+                el(b, "span", String(count));
+                pressed(b, key === stepKey);
+            }
+            const box = el(panel, "section", "", "card pc-comparison pc-review");
+            const title = el(box, "div", "", "pc-heading");
+            const caption = el(title, "div");
+            el(caption, "h2", span ? "两融周会清单" : "七项业务证据核查");
+            el(caption, "p", picked.join("、") || "选择机构后查看材料");
+            const actions = el(title, "div", "", "pc-controls");
+            const exportButton = button(actions, span ? "导出清单" : "导出核查", () => {
+                download((span ? "两融周会清单-" : "两融证据核查-") + data.asOf, reviewCSV(units, span, from, data.asOf));
+            });
+            exportButton.disabled = !units.length;
+            const picker = button(actions, "调整机构", () => dialog({name:"七项业务"}, available,
+                () => reset(".pc-review .primary"), picker), "primary");
+            picker.disabled = !available.size;
+            modes(box);
+            if (span) {
+                const extra = direct.filter(r => picked.includes(r.broker) && periodName(r, span) === "undated" &&
+                    (!stepKey || stepByScene.get(r.scene).key === stepKey));
+                showPeriods(box, span, extra, "所选机构");
+            } else {
+                const date = from ? from + " 至 " + data.asOf : "截至 " + data.asOf;
+                el(box, "p", date + "，按机构、产品和来源核查。无证据仅指当前筛选未见材料。", "pc-note");
+                const statuses = el(box, "div", "", "pc-levels");
+                for (const [key, label] of Object.entries({"":"全部", ...auditLabels})) {
+                    const count = key ? stepItems.filter(item => item.level === key).length : stepItems.length;
+                    if (key && !count && level !== key) continue;
+                    const b = button(statuses, label + " " + count, () => { level = key; reset('.pc-levels [aria-pressed="true"]'); });
+                    pressed(b, key === level);
+                }
+            }
+            const meta = el(box, "div", "", "pc-pick pc-review-count");
+            meta.tabIndex = -1;
+            const lines = reviewCount(units);
+            el(meta, "strong", units.length + (span ? " 项议题" : " 项核查") + " · 导出 " + lines + " 行");
+            if (span) {
+                const toggle = el(meta, "label");
+                const input = el(toggle, "input");
+                input.type = "checkbox";
+                input.disabled = !!span.warning;
+                input.checked = changesOnly && !input.disabled;
+                input.onchange = () => { changesOnly = input.checked; reset(".pc-review-count input"); };
+                toggle.append("只看两期差异");
+            }
+            if (!units.length) {
+                const empty = el(box, "div", "", "pc-blank");
+                el(empty, "p", span && changesOnly && !span.warning ?
+                    "未见两期差异。可取消勾选查看同文，或在证据核查中查看缺口。" :
+                    "当前筛选没有匹配项。请检查机构、业务环节和来源。");
+                return;
+            }
+            const list = el(box, "div", "", span ? "pc-briefs" : "pc-audit");
+            const offset = (page - 1) * size;
+            for (const item of units.slice(offset, offset + size)) {
+                if (span) briefEntry(list, item, span);
+                else auditEntry(list, item);
+            }
+            if (pages > 1) {
+                const nav = el(box, "div", "", "pc-review-pages");
+                const go = n => {
+                    page += n;
+                    refresh();
+                    const heading = panel.querySelector(".pc-review-count");
+                    heading.focus({preventScroll:true});
+                    heading.scrollIntoView({block:"start"});
+                };
+                button(nav, "上一页", () => go(-1)).disabled = page === 1;
+                el(nav, "span", page + " / " + pages);
+                button(nav, "下一页", () => go(1)).disabled = page === pages;
+            }
+            el(box, "p", span ? "仅对照披露内容。预告、试点和商店说明均需核实适用范围。同文合并阅读，导出保留每份材料。" :
+                "核查按来源分列，仅有收录日的材料不参加两期对读。产品冲突只列目录项，不归入业务。", "pc-note");
+        }
+        function auditEntry(list, item) {
+            const row = el(list, "article", "", "pc-audit-row");
+            const title = el(row, "div");
+            const step = item.step?.name || "目录核查";
+            el(title, "small", step);
+            el(title, "h3", item.broker);
+            const product = el(row, "div");
+            el(product, "strong", item.app_name || item.source);
+            if (item.app_name) el(product, "small", item.source + " · " + item.app_key);
+            const content = el(row, "div");
+            const r = item.first;
+            if (r) {
+                const details = [r.version && versionLabel(r.version), r.stage, dateLabel(r) + " " + r.day];
+                if (disclosedDay(r) && collectedDay(r)) details.push("收录日 " + collectedDay(r));
+                const line = el(content, "small", "", "pc-audit-date");
+                for (const text of details.filter(Boolean)) el(line, "span", text);
+                el(content, "p", r.quote);
+            } else {
+                const notes = {conflict:"目录商店标识 " + item.storeId + " · 最近冲突材料 " + item.lastDay +
+                        "，共 " + item.dates?.size + " 天。", failed:"来源暂不可读，无法判断。",
+                    outside:"当前目录未覆盖这家机构或商店。", empty:"当前筛选未见对应材料。"};
+                el(content, "small", notes[item.level]);
+            }
+            const proof = el(row, "div", "", "pc-audit-status");
+            el(proof, "span", auditLabels[item.level], "pc-level pc-level-" + item.level);
+            if (r) {
+                const b = button(proof, "核对 " + item.items.length + " 份", () => {
+                    evidence(item.items, step + " · " + item.broker, b);
+                }, "pc-text");
+                b.setAttribute("aria-label", [item.broker, step, item.app_name, item.source, b.textContent].filter(Boolean).join(" · "));
+            }
+        }
+        function briefEntry(list, item, span) {
+            const row = el(list, "article", "", "pc-brief");
+            const head = el(row, "div", "", "pc-heading");
+            const title = item.step.name + " · " + item.broker;
+            const h = el(head, "h3", title);
+            if (item.operation) el(h, "span", item.operation);
+            el(head, "strong", item.label, "pc-level pc-level-" + item.parts.state);
+            const bands = el(row, "div", "", "pc-bands");
+            for (const key of ["current","prior"]) {
+                const band = el(bands, "div");
+                const items = item.parts[key];
+                if (!items.length) {
+                    const caption = el(band, "small");
+                    el(caption, "strong", periodLabels[key]);
+                    caption.append(span.warning ? "材料待补" : "未见对应披露");
+                    continue;
+                }
+                // 两类来源同时出现时各列最近一条，范围仅随该条材料展示。
+                const sample = distinct(items.map(r => r.kind)).map(kind => items.find(r => r.kind === kind));
+                for (const first of sample) {
+                    const block = el(band, "div");
+                    const caption = el(block, "small");
+                    if (first === sample[0]) el(caption, "strong", periodLabels[key]);
+                    caption.append([first.app_name || first.source, first.version && versionLabel(first.version),
+                        first.stage, first.day].filter(Boolean).join(" · "));
+                    el(block, "p", first.quote);
+                    el(block, "small", "适用范围 · " + statedScope(first));
+                }
+                if (items.length > sample.length) el(band, "small", "另有 " + (items.length - sample.length) + " 份材料");
+            }
+            const foot = el(row, "footer");
+            const question = el(foot, "p");
+            el(question, "strong", "待核实");
+            question.append(item.question);
+            const proof = button(foot, "核对 " + item.items.length + " 份材料", () => evidence(item.items, title, proof, span));
         }
         function dialog(scene, groups, onSave, trigger) {
             const modal = el(host, "dialog", "", "pc-picker");
@@ -559,7 +964,7 @@
                 el(th, "span", !groups.get(org).length ? missing(org) : apps.join(" / ") || "公开动态");
             }
             const cells = el(grid, "tbody");
-            const labels = {app:"版本提及", rule:"规则待核实", news:"动态提及", pilot:"试点或灰度", plan:"预告"};
+            const labels = {app:"版本提及", rule:"规则待核实", news:"动态提及", pilot:"试点或灰度", limited:"范围受限", plan:"预告", undated:"仅收录日"};
             const displayed = rows.filter(r => diffOnly ? r.different : r.states.some(Boolean));
             if (!displayed.length) {
                 const empty = showPair ? "本次筛选未见有披露日的材料" : "证据未提及细分操作";
@@ -631,7 +1036,7 @@
             }
             wrap.onscroll = updateColumns;
             updateColumns();
-            const scope = diffOnly ? "表格、原句与导出均已排除两期同文。" : "按披露日对照可读材料，同一 APP 的同文每期计一次。";
+            const scope = diffOnly ? "表格、原句与导出均已排除两期同文。" : "按披露日对照，同一 APP 的同文及同题同摘要的转载每期计一次。";
             el(area, "p", showPair ?
                 scope + "点击格子核对两期原句，材料差异不能证明功能上线或下线。" :
                 "按所选期间汇总，点击提及项可核对证据。未发现披露不代表不支持。", "pc-note");
@@ -664,15 +1069,29 @@
             }
         }
         window.addEventListener("resize", () => panel.querySelector(".pc-scroll")?.onscroll());
-        function evidence(items, title, trigger) {
+        function evidence(items, title, trigger, span = null) {
             const modal = el(host, "dialog", "", "pc-picker pc-evidence");
             modal.setAttribute("aria-label", title);
             const bar = el(modal, "div", "", "pc-heading");
             el(bar, "h2", title);
             button(bar, "关闭", () => modal.close());
-            const details = el(modal, "div", "", "pc-entries");
-            for (const batch of editions(items)) record(details, batch);
-            modal.onclose = () => { modal.remove(); trigger.focus({preventScroll:true}); };
+            const details = el(modal, "div", "", "pc-detail-scroll");
+            const verified = items.filter(r => r.verified).length;
+            if (span) {
+                const parts = splitPeriods(items, span);
+                for (const key of ["current","prior"]) {
+                    if (!parts[key].length) continue;
+                    el(details, "h3", periodLabels[key] + " · " + parts[key].length + " 份材料", "pc-detail-period");
+                    pagedEntries(details, editions(parts[key]), false);
+                }
+            } else pagedEntries(details, editions(items), false);
+            modal.onclose = () => {
+                modal.remove();
+                if (review === "audit" && items.filter(r => r.verified).length !== verified) {
+                    refresh();
+                    panel.querySelector(".pc-review-count")?.focus({preventScroll:true});
+                } else trigger.focus({preventScroll:true});
+            };
             modal.showModal();
         }
         function record(container, batch, match) {
@@ -689,18 +1108,28 @@
             entriesByNode.set(box, item);
             el(box, "p", caption(item), "pc-note pc-origin");
             el(box, "blockquote", item.quote);
+            if (item.audience) el(box, "p", "适用范围 · " + item.audience);
             if (item.effective) el(box, "p", "生效日表述（待核实） · " + item.effective);
             if (item.condition) el(box, "p", "适用条件 · " + item.condition);
+            el(box, "p", [item.app_key && "APP 标识 " + item.app_key, item.storeId && "商店标识 " + item.storeId,
+                hasDisclosureDay(item) ? "收录日 " + (collectedDay(item) || "未提供") : "披露日未提供"].filter(Boolean).join(" · "), "pc-metadata");
             if (batch.length > 1) {
                 const same = el(box, "details", "", "pc-repeats");
                 const stores = distinct(batch.map(r=>r.source)).join("、");
                 el(same, "summary", "另有 " + (batch.length - 1) + " 条同文记录 · " + stores);
                 for (const r of batch.slice(1)) {
-                    const label = [r.day,r.source,versionLabel(r.version)].join(" · ");
                     const entry = el(same, "p");
+                    const label = [dateLabel(r) + " " + r.day, r.source, r.version && versionLabel(r.version),
+                        r.storeId, disclosedDay(r) && collectedDay(r) && "收录日 " + collectedDay(r)].filter(Boolean).join(" · ");
+                    if (r.kind === "news") {
+                        entry.append(label + "　");
+                        originalLink(entry, r);
+                        continue;
+                    }
                     if (offline && openVersion) button(entry, label, () => openVersion(r), "pc-text");
                     else if (offline) entry.textContent = label;
-                    else link(entry, label + " ↗", versionPath(r));
+                    else if (versionPath(r)) link(entry, label + " ↗", versionPath(r));
+                    else entry.textContent = label + " · 版本入口待核实";
                 }
             }
             const actions = el(box, "footer");
@@ -710,19 +1139,24 @@
                 if (url) link(actions, "商店原页 ↗", url);
                 if (offline && openVersion) button(actions, "查看完整说明", () => openVersion(item), "pc-text");
                 if (!offline) {
-                    link(actions, "查看该版 ↗", versionPath(item));
+                    if (versionPath(item)) link(actions, "查看该版 ↗", versionPath(item));
+                    else el(actions, "span", "版本入口待核实");
                     if (item.feature_key) {
                         const query = new URLSearchParams({tab:"evolution", appKey:item.app_key, days:"0", featureKey:item.feature_key});
                         link(actions, "功能演进 ↗", "/broker-terminal.html?" + query);
                     }
                 }
-            } else if (urls.has(item.id)) {
+            } else originalLink(actions, item);
+        }
+        function originalLink(actions, item) {
+            if (urls.has(item.id)) {
                 link(actions, "查看原文 ↗", urls.get(item.id));
             } else if (original) {
                 const b = button(actions, "核对原文", async () => {
                     b.disabled = true;
                     try {
                         const detail = await original(item.id);
+                        if (!b.isConnected) return;
                         const url = safeURL(detail.url);
                         if (url) {
                             urls.set(item.id, url);
@@ -787,17 +1221,21 @@
         toolbar.onsubmit = e => { e.preventDefault(); refresh(); };
         function changeFilter() {
             if (!manual) picked = [];
+            page = 1;
             refresh(true);
         }
         search.oninput = source.onchange = changeFilter;
         period.onchange = () => {
-            if (!Number(period.value)) comparing = false;
+            if (!Number(period.value)) {
+                comparing = false;
+                if (review === "meeting") review = "audit";
+            }
             changeFilter();
         };
         load();
     }
     const api = {origin, absence, mount, filter, prepare, choose, group, csv, safeURL, matrix, within, editions,
-                 periods, periodCell, periodMatches, splitPeriods, periodMatrix};
+                 periods, periodCell, periodMatches, splitPeriods, periodMatrix, auditRows, meetingRows, reviewCSV, reviewCount};
     if (typeof module === "object" && module.exports) module.exports = api;
     if (root) root.PracticeStudy = api;
 })(typeof window === "undefined" ? null : window);

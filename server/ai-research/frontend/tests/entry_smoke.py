@@ -191,6 +191,20 @@ with sync_playwright() as pw:
         expect(page.locator(".pc-periods")).to_contain_text("2026-12-29")
         assert page.is_visible("#practice-room")
         assert parse_qs(urlsplit(page.url).query) == parse_qs(query)
+        # 会话失效后按原机构、业务环节、来源和两期筛选重开清单，搜索词只随片段返回。
+        meeting = dict(filters, scope="meeting", step="order", view="all")
+        failures = {me: [401, 401], "/api/broker/practices": [401]}
+        page.goto(origin + "/broker-research.html?" + urlencode(meeting) + "&unexpected=discard")
+        page.wait_for_url("**/login.html*")
+        page.wait_for_load_state("networkidle")
+        assert urlsplit(page.url).query == "from=%2Fbroker-research.html" and "discard" not in page.url
+        page.fill("#username","test")
+        page.fill("#password","local-demo-only")
+        page.click("#login-btn")
+        page.wait_for_selector(".pc-review-count")
+        expect(page.get_by_role("button", name="周会清单", exact=True)).to_have_attribute("aria-pressed", "true")
+        assert not page.get_by_label("只看两期差异").is_checked()
+        assert parse_qs(urlsplit(page.url).query) == parse_qs(urlencode(meeting))
         # 兼容完整的旧式 from，但只能回到当前账号获准的本站页面。
         def login_link(path):
             return origin + "/login.html?" + urlencode({"from": path})
