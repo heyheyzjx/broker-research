@@ -2728,3 +2728,20 @@
   .siglab .timing-pair .lab-table :is(th, td) { padding: 7px 4px; font-size: 12px; }
   .siglab .timing-pair .lab-table th:first-child { width: 28%; }
 }
+
+.siglab .touch-list, .siglab .touch-path { scroll-margin-top: 70px; }
+.siglab .touch-rows li > div { min-width: 0; }
+.siglab .touch-path .lab-table { white-space: nowrap; }
+.siglab .touch-path .lab-table tbody th { position: sticky; left: 0; z-index: 1; background: var(--paper, #fff); }
+
+.siglab .touch-chart { margin: 14px 0; color: var(--muted); font-size: 12px; }
+.siglab .touch-chart div { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.siglab .touch-chart div:first-child span:first-child { color: var(--rise); }
+.siglab .touch-chart div:first-child span:last-child { color: var(--fall); }
+.siglab .touch-chart svg { display: block; width: 100%; height: 150px; background: var(--land); margin: 4px 0; }
+.siglab .touch-chart rect { fill: var(--tint); }
+.siglab .touch-chart path { fill: none; stroke: var(--indigo); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.siglab .touch-chart path.open { stroke: var(--faint); stroke-width: 1; }
+.siglab .touch-chart path.rise, .siglab .touch-chart path.fall { stroke: currentColor; stroke-dasharray: 5 4; stroke-width: 1.5; }
+.siglab .touch-chart figcaption { margin-top: 6px; }
+.siglab .touch-chart strong { display: block; color: var(--ink); font-size: 14px; }
