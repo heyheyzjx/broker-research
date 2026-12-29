@@ -108,7 +108,7 @@ def check(browser, width):
     page.route(INDEX + "/*", serve)
     page.goto(PAGE + "?view=contracts")
     modes = page.locator(".cl-mode")
-    expect(modes).to_have_text(["材料目录", "版本演进", "条款检索", "条款对比", "整版对照", "修订表"])
+    expect(modes).to_have_text(["材料目录", "版本演进", "条款检索", "条款对比", "整版对照", "修订表", "收录核查"])
     expect(page.locator(".mc-rows > article")).to_have_count(8)
     assert not requested
     expect(page.locator(".mc-meta").filter(has_text="公告附件 1")).to_have_count(1)

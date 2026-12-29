@@ -1,0 +1,46 @@
+.mc-root .cl-nav.has-coverage { grid-template-columns: repeat(7,minmax(0,1fr)); }
+.cv-panel {
+    display: grid; gap: 10px; grid-template-columns: minmax(0,1fr);
+    padding: clamp(12px,2vw,24px); background: var(--panel);
+    border-radius: 14px; border: 1px solid var(--border);
+}
+.cv-panel :is(h3,h4,p) { margin: 0; }
+.cv-panel h3 { font-size: 18px; scroll-margin-top: 100px; }
+.cv-panel h4 { font-size: 15px; }
+.cv-panel :is(a,.cv-hint,.cv-range) { font-size: 13px; }
+.cv-panel :is(.cv-hint,.cv-range) { color: var(--text-dim); }
+.cv-panel .mc-out { color: var(--accent); }
+.cv-heading,.cv-bar,.cv-warning,.cv-tabs,.cv-pager:not([hidden]) {
+    display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+}
+.cv-warning { background: var(--bg-soft); padding: 8px 12px; border-left: 3px solid var(--accent); }
+.cv-heading { justify-content: space-between; }
+.cv-bar { margin-top: 4px; }
+.cv-panel .cv-input { flex: 1 1 250px; padding-inline: 12px; max-width: 440px; min-width: 0; }
+.cv-panel .cv-tab { border-color: transparent; color: var(--text-dim); padding: 6px 10px; }
+.cv-panel .cv-tab[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); font-weight: 650; }
+.cv-row {
+    display: grid; grid-template-columns: minmax(160px,35fr) minmax(200px,60fr) 96px;
+    align-items: center; gap: 8px 16px; padding: 15px 0; border-top: 1px solid var(--border);
+}
+.cv-name { display: grid; gap: 4px; }
+.cv-status {
+    justify-self: start; padding: 2px 8px; border-radius: 5px;
+    background: var(--bg-soft); color: var(--text-dim); font-size: 12px;
+}
+.cv-status[data-stage=indexed] { color: var(--accent); background: var(--accent-soft); }
+.cv-pager { justify-content: center; }
+@media (max-width: 1160px) {
+    .mc-root .cl-nav.has-coverage { width: 100%; grid-template-columns: repeat(4,minmax(0,1fr)); }
+    .mc-root .cl-nav.has-coverage .cl-mode { padding-inline: 2px; }
+}
+@media (max-width: 750px) {
+    .cv-row { grid-template-columns: minmax(0,1fr); }
+    .cv-row .cl-action { justify-self: start; }
+    .cv-tabs { gap: 4px; }
+    .cv-panel .cv-tab { font-size: 13px; padding: 6px; }
+}
+@media (max-width: 400px) {
+    .mc-root .cl-nav.has-coverage { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    .mc-root .cl-nav.has-coverage .cl-mode:last-child { grid-column: 1 / -1; }
+}

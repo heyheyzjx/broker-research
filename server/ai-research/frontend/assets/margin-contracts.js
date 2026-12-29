@@ -135,7 +135,8 @@
         const years = [...new Set(records.filter(r => r.published).map(r => r.published.slice(0, 4)))].sort().reverse();
         const options = [["", "全部发布年份"], ...years.map(y => [y, y + " 年发布"])];
         if (records.some(r => !r.published)) options.push(["undated", "未注明发布日"]);
-        const params = new URLSearchParams(location.search);
+        const route = new URLSearchParams(location.search);
+        const params = route.get("category") === "coverage" ? new URLSearchParams() : route;
         const state = {
             broker: firms.has(params.get("mode")) ? params.get("mode") : "",
             q: (params.get("q") || "").slice(0, 96),
@@ -375,7 +376,7 @@
         window.addEventListener("resize", revealBroker, {signal});
         info.addEventListener("toggle", revealBroker, {signal});
         const restore = () => { update(state.page); revealBroker(); };
-        const library = site.ContractLibrary.setup({root, nav, box, directory: [tools, layout], initial: params, sources: firms, asOf: data.asOf,
+        const library = site.ContractLibrary.setup({root, nav, box, directory: [tools, layout], initial: route, sources: firms, asOf: data.asOf, catalog: data, address,
             selectedBroker: () => state.broker, restore, signal, node, button, field, external, TYPES, encodeTable, offer});
     }
     if (typeof module !== "undefined" && module.exports) module.exports = {address, select, csv};

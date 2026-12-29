@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import "./app-disclosure.cases.mjs";
 import "./contract-library.cases.mjs";
+import "./contract-coverage.cases.mjs";
 import "./contract-editions.cases.mjs";
 import "./contract-amendments.cases.mjs";
 import "./contract-search.cases.mjs";
