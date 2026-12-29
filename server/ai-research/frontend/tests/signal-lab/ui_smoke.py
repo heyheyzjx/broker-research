@@ -844,6 +844,35 @@ class Lab:
         self.levels()
         self.click("tab", "scan")
         assert "SAMPLE-3" in self.root.inner_text()
+        self.click("paired-run")
+        assert "共同达标占比" in self.root.inner_text()
+        assert self.btn("paired-export").locator("svg").count() == 1
+        assert self.root.locator(".pair-summary").evaluate("(el) => el.scrollWidth <= el.clientWidth + 1")
+        self.capture("paired")
+        self.field("paired~filter").select_option("all")
+        self.ready()
+        full_pair = self.rows("paired-export")
+        assert len(full_pair) > 24 and len(full_pair) % 2 == 0
+        assert len({r["标的"] for r in full_pair}) == 2
+        assert len({r["回放标识"] for r in full_pair}) == 2
+        for a, b in zip(full_pair[::2], full_pair[1::2]):
+            assert (a["账户"], b["账户"]) == ("甲", "乙")
+            assert a["交易日"] == b["交易日"] and a["同日判断"] == b["同日判断"]
+        self.click("page", "1")
+        assert full_pair[24]["交易日"] in self.root.locator(".pair-day").first.inner_text()
+        self.click("paired-group", "left")
+        chosen = [r for r in full_pair if r["同日判断"] == "仅甲达标"]
+        if chosen:
+            assert [r["交易日"] for r in self.rows("paired-export")] == [r["交易日"] for r in chosen]
+        else:
+            assert self.btn("paired-export").is_disabled()
+        self.capture("paired-ledger")
+        self.click("paired-close")
+        assert "SAMPLE-3" in self.root.inner_text()
+        self.click("paired-run")
+        self.click("tab", "editor")
+        self.click("tab", "scan")
+        assert self.btn("paired-run").is_visible()
         self.click("view", "backtest")
         self.click("tab", "compare")
         self.click("experiment", "models")
