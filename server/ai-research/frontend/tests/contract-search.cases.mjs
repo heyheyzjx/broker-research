@@ -55,3 +55,58 @@ test("interleave legal issuers after filtering; preserve physical row order with
     assert.deepEqual(keys({broker:"南溪"}),["a.a1","a.a2","b.a1","e.4.1.2"]);
     assert.deepEqual(keys({scope:"contract"}),["a.a1","d.a1","a.a2","d.a3"]);
 });
+
+const {subjects, forSubject, reach, reachCSV} = require("../assets/contract-search.js");
+const terms = ["追加担保", "追保", "追加保证金"];
+const snapshot = {
+    query:null, searchKey:rev, subject:"追加担保", words:terms,
+    matches:[{...clause("a",1),snippet:"…追保后追加担保"},
+        {...clause("b",2),snippet:"追加保证金"},
+        {...amendment,before:"追加担保",after:"追保"},
+        {...amendment,row:3,before:"追保"},
+        {...amendment,row:4,before:null,after:"追加保证金"}]
+};
+const readRows = (fields,records) => records.map(r => Object.fromEntries(fields.map((k,i)=>[k,r[i]])));
+
+test("业务专题按公示全称汇总，保留未命中版本，逐行区分修订前、后及两侧", () => {
+    const material=[...docs.slice(0,3),{...docs[3],amendmentCount:3},{...contract,id:"f",state:"scan",count:0},
+        {...docs[3],id:"g",retained:true},{...contract,id:"h"}];
+    const rows=forSubject(material,rev,"追加担保",snapshot);
+    const all=reach(material,rows,"all");
+    assert.deepEqual(all.map(x=>[x.broker,x.total,x.old,x.files.size,x.main,x.supplement,x.prior,x.next,x.both]),[
+        ["南溪",4,1,3,1,1,1,1,1],["晴湾",1,0,0,0,0,0,0,0]
+    ]);
+    assert.deepEqual(reach(material,rows,"contract").map(x=>[x.total,x.files.size]),[[2,1],[1,0]]);
+    assert.deepEqual(reach(material,rows,"supplement").map(x=>[x.total,x.files.size]),[[1,1]]);
+    const subset=reach(material,rows,"amendment");
+    assert.equal(subset.length,1);
+    assert.equal(subset[0].total,1);
+    const csvRows=csv(rows,"追加担保",readRows,terms);
+    assert.equal(csvRows.length,5);
+    assert.equal(csvRows[0].正文首个匹配词,"追保");
+    assert.equal(csvRows[1].正文首个匹配词,"追加保证金");
+    assert.equal(csvRows[2].修订前首个匹配词,"追加担保");
+    assert.equal(csvRows[2].修订后首个匹配词,"追保");
+    assert.equal(csvRows[3].修订后首个匹配词,"");
+    assert.equal(csvRows[4].修订前首个匹配词,"");
+    const result=reachCSV(all,"追加担保","all",terms,readRows);
+    assert.equal(result[0].命中份数,"3");
+    assert.equal(result[0].前后均有行数,"1");
+    assert.equal(result[1].可检索份数,"1");
+    assert.equal(result[1].命中份数,"0");
+});
+
+test("专题拒绝未知主题、旧请求、混合关键词、不实片段和失效词表", () => {
+    assert.equal(new Set(subjects).size,15);
+    assert.throws(()=>forSubject(docs,rev,"追加担保",snapshot)); // 3 rows returned for a 2-row table.
+    const material=[...docs.slice(0,3),{...docs[3],amendmentCount:3}];
+    const read = (patch={}, topic="追加担保") => forSubject(material,rev,topic,{...snapshot,...patch});
+    assert.equal(read().length,5);
+    assert.throws(()=>read({}, "__proto__"));
+    for(const bad of [{query:"追加担保"}, {searchKey:"f".repeat(64)}, {subject:"强制平仓"},
+        {words:["<b>追保"]}, {words:[]}, {words:["追保","追保"]}, {matches:[clause("a",1)]},
+        {matches:[{...amendment, before:"追保", after:"未触发"}]}, {matches:[amendment,amendment]}]) {
+        assert.throws(()=>read(bad));
+    }
+    assert.deepEqual(read({matches:[]}),[]);
+});

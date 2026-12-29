@@ -445,6 +445,19 @@ def searches(browser, width):
     page.route(API, lambda r: r.fulfill(json=data))
     page.route(INDEX, lambda r: r.fulfill(json=library))
     page.route(INDEX + "?search=*", serve)
+
+    def by_subject(route):
+        name = parse_qs(urlsplit(route.request.url).query)["subject"][0]
+        calls.append(name)
+        if name == "授信与额度":
+            return route.fulfill(json=library)  # Old servers may ignore a new filter.
+        if name == "通知送达":
+            return route.fulfill(status=422, json={"detail": "内部消息"})
+        assert name == "合约期限"
+        return route.fulfill(json=dict(subject=name, query=None, searchKey=key, words=["合约期限", "融资期限"],
+                                       matches=[hit for hit in hits if "融资期限" in hit["snippet"]]))
+
+    page.route(INDEX + "?subject=*", by_subject)
     page.route(INDEX + "/*", lambda r: r.fulfill(json=texts[r.request.url.split("/")[-1]]))
     start = PAGE + "?view=contracts&category=search"
     page.goto(start)
@@ -521,6 +534,45 @@ def searches(browser, width):
     expect(page.locator(".cl-pane")).to_contain_text("原有筛选已失效")
     page.get_by_text("清空检索").click()
     expect(entry).to_have_value("")
+    assert n == len(calls)
+    choose = page.get_by_label("选择合同业务专题")
+    with page.expect_request(INDEX + "?search=*"):
+        enter("滞后")
+    choose.select_option("合约期限")
+    expect(note).to_contain_text("4 条正文")
+    release()
+    expect(note).to_contain_text("合约期限")
+    expect(entry).to_have_value("")
+    expect(items.locator("mark")).to_have_count(4)
+    page.locator(".cs-summary").click()
+    expect(page.locator(".cs-firm").first).to_contain_text("命中")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    if width == 1440:
+        rows = export(page, ".cs-wide button")
+        assert sum(int(r["主合同条数"]) + int(r["补充协议条数"]) for r in rows) == 4
+        assert all(r["仅修订前行数"] == "0" and r["业务专题"] == "合约期限" for r in rows)
+        lines = export(page, ".cs-filters button")
+        assert len(lines) == 4 and all(r["正文首个匹配词"] == "融资期限" for r in lines)
+    page.locator(".cs-pick").first.click()
+    page.locator(".cs-firm").filter(has_text="晴湾证券").first.click()
+    expect(note).to_contain_text("1 家券商")
+    expect(page.locator(".cs-tray")).to_contain_text("对比 1 / 4")
+    page.reload()
+    expect(choose).to_have_value("合约期限")
+    expect(note).to_contain_text("1 家券商")
+    expect(page.get_by_label("限定检索券商")).to_have_value("晴湾证券")
+    choose.select_option("授信与额度")
+    expect(note).to_contain_text("检索失败")
+    choose.select_option("通知送达")
+    expect(note).to_contain_text("关键词检索")
+    expect(result).not_to_contain_text("内部消息")
+    enter("条")
+    expect(choose).to_have_value("")
+    expect(note).to_contain_text("16 条正文")
+    assert "mode=subject" not in page.url
+    n = len(calls)
+    page.goto(start + "&mode=subject&topic=__proto__")
+    expect(page.locator(".cl-pane")).to_contain_text("原有筛选已失效")
     assert n == len(calls)
     assert not errors, errors
     page.close()
