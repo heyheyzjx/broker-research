@@ -726,6 +726,45 @@ class Lab:
         assert self.field("jump-date").input_value() == off[0]["复核日"]
         self.click("view", "study")
 
+    def revisions(self):
+        self.click("tab", "sensitivity")
+        self.click("experiment-kind", "revisions")
+        report = self.root.locator("[data-revisions-results]")
+        self.click("revisions-run")
+        pair = report.locator(".timing-pair").first
+        assert pair.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+        assert "按时纳入修订" in pair.inner_text()
+        self.capture("first-release")
+        rows = self.rows("revisions-export")
+        sides = rows[1::2]
+        assert len(rows) == 2200 and all(
+            a["账户"] == "首版侧" and not a["到达修订条数"] and b["账户"] == "正常侧"
+            and a["交易日"] == b["交易日"] and b["权益差（正常减首版）"] == "0"
+            for a, b in zip(rows[::2], sides)
+        )
+        self.field("revisions~filter").select_option("fill")
+        assert self.btn("revisions-export").is_disabled()
+        self.field("revisions~filter").select_option("values")
+        affected = self.rows("revisions-export")
+        assert len(affected) > 24 and all(r["指标值（首版侧 → 正常侧）"] for r in affected[1::2])
+        self.click("page", "1")
+        assert self.btn("jump", affected[24]["交易日"]).count()
+        self.click("revisions-view", "records")
+        records = self.rows("revisions-export")
+        assert len(records) == sum(int(r["到达修订条数"]) for r in sides) == 18
+        self.field("revisions~filter").select_option("bar")
+        bars = self.rows("revisions-export")
+        assert len(bars) == 4 and all(r["资料类别"] == "日线修订" for r in bars)
+        self.field("revisions~scope").select_option("bars")
+        assert not report.count() and not self.btn("revisions-export").count()
+        self.click("revisions-run")
+        self.click("revisions-view", "records")
+        self.capture("first-release-bars")
+        assert [r["可见交易日"] for r in self.rows("revisions-export")] == [r["可见交易日"] for r in bars]
+        self.click("jump", bars[0]["可见交易日"])
+        assert self.field("jump-date").input_value() == bars[0]["可见交易日"]
+        self.click("view", "backtest")
+
     def timing(self):
         self.click("experiment-kind", "timing")
         report = self.root.locator("[data-timing-results]")
@@ -816,6 +855,7 @@ class Lab:
         self.click("experiment-kind", "phase")
         self.click("experiment", "phase")
         self.timing()
+        self.revisions()
         self.click("tab", "ablation")
         self.click("experiment", "ablation")
         self.windows()

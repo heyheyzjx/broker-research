@@ -19,8 +19,9 @@ import { names, overview, dayPanel } from "./overview.js?v=rolling1";
 import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=touch1";
 import { touchCSV } from "./first-touch.js";
 import { executionCSV } from "./disposition.js?v=decisions1";
-import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=clocks1";
-import { timingCSV } from "./timing.js";
+import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=vintages1";
+import { revisionCSV } from "./vintages.js";
+import { timingCSV } from "./timing.js?v=vintages1";
 import { stabilityCSV } from "./stability.js";
 import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=decisions1";
 import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=decisions1";
@@ -295,6 +296,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.segments = null;
     s.independent = false;
     s.period = { mode: "year", cutoff: s.freezeDate };
+    s.vintages = { scope: "both", view: "days", filter: "all", data: null };
     s.timing = {
       clock: result.request.settings.clock === "16:00" ? "18:00" : "16:00",
       data: null,
@@ -441,7 +443,7 @@ export function launch(root, { worker, owner, offline = false }) {
     if (!date) return;
     const val = await compute("blind", { date });
     s.blind = true;
-    s.timing.data = null;
+    s.timing.data = s.vintages.data = null;
     s.result = val;
     s.index = val.days.length - 1;
     s.predict.asOf = date;
@@ -535,6 +537,9 @@ export function launch(root, { worker, owner, offline = false }) {
     if (s.view === "library" || s.tab === "walk" || s.tab === "compare") render();
     toast(old ? "本机已有相同研究，已更新摘要。" : "已保存规则、参数和摘要，完整数据请另行导出。");
   }
+  function revisionsActive() {
+    return !s.blind && s.view === "backtest" && s.tab === "sensitivity" && s.sensitivity.kind === "revisions";
+  }
   function timingActive() {
     return !s.blind && s.view === "backtest" && s.tab === "sensitivity" && s.sensitivity.kind === "timing";
   }
@@ -619,6 +624,20 @@ export function launch(root, { worker, owner, offline = false }) {
         if (changed) {
           s.chartMetric = v;
           refreshPlot();
+        }
+        return;
+      case "revisions":
+        if (!revisionsActive() || !changed) return;
+        if (k === "scope") {
+          s.vintages.scope = v;
+          s.vintages.data = null;
+          $("[data-revisions-results]")?.remove();
+          clearPage();
+        } else if (k === "filter" && s.vintages.data) {
+          s.vintages.filter = v;
+          clearPage();
+          render();
+          $('[data-input="revisions~filter"]').focus({ preventScroll: true });
         }
         return;
       case "timing":
@@ -1114,6 +1133,12 @@ export function launch(root, { worker, owner, offline = false }) {
         return;
       }
       case "page":
+        if (revisionsActive() && s.vintages.data && !currentModal) {
+          s.page = Number(arg);
+          render();
+          $(".vintage-ledger").scrollIntoView({ block: "start" });
+          return;
+        }
         if (timingActive() && s.timing.data && !currentModal) {
           s.page = Number(arg);
           render();
@@ -1328,6 +1353,31 @@ export function launch(root, { worker, owner, offline = false }) {
       case "scan-open":
         cleanOnly();
         return rerun(s.scanned[+arg].request);
+      case "revisions-run": {
+        cleanOnly();
+        check(revisionsActive(), "请先进入首版对照");
+        const { scope } = s.vintages;
+        const data = await compute("revisions", { scope });
+        if (!revisionsActive() || scope !== s.vintages.scope || data.b.runId !== s.result.stamp.runId) return;
+        s.vintages = { scope, data, view: "days", filter: "all" };
+        clearPage();
+        render();
+        $("[data-revisions-results]").scrollIntoView({ block: "start" });
+        return;
+      }
+      case "revisions-view":
+        cleanOnly();
+        check(revisionsActive() && s.vintages.data && ["days", "records"].includes(arg), "请选择修订明细");
+        s.vintages.view = arg;
+        s.vintages.filter = "all";
+        clearPage();
+        render();
+        $(".vintage-ledger").scrollIntoView({ block: "start" });
+        return;
+      case "revisions-export":
+        cleanOnly();
+        return download(s.result.code + "-revisions-" + s.vintages.scope + "-" + s.vintages.view + ".csv",
+          revisionCSV(s), "text/csv;charset=utf-8");
       case "timing-run": {
         cleanOnly();
         check(timingActive(), "请先进入决策时点对照");

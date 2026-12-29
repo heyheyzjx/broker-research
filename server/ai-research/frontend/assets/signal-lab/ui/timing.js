@@ -94,6 +94,59 @@ function filtered(s, t) {
   return t.releases.filter((r) => scope === "all" || (scope === "warmup" ? r.warmup : r.kind === scope));
 }
 
+export const accountColumns = Object.freeze([
+  "日线版本",
+  "收盘价",
+  "可见开盘价",
+  "累计缺线日",
+  "满足入场",
+  "复核日新达标",
+  "收盘动作",
+  "原因",
+  "新单方向",
+  "新单数量",
+  "新单限价",
+  "执行委托日",
+  "执行方向",
+  "执行数量",
+  "执行限价",
+  "执行结果",
+  "成交价",
+  "成交佣金",
+  "成交滑点",
+  "持仓",
+  "权益",
+  "基准权益",
+]);
+export function accountFields(d) {
+  const o = d.order,
+    e = d.execution;
+  return [
+    d.bar,
+    d.close,
+    d.open,
+    d.stale,
+    marked(d.qualified),
+    marked(d.edge),
+    decisions[d.decision],
+    reasons[d.reason] ?? d.reason,
+    o && sides[o.side],
+    o?.qty,
+    o?.limit,
+    e?.signal,
+    e && sides[e.side],
+    e?.qty,
+    e?.limit,
+    e && orderStatus(e),
+    e?.price,
+    e?.fee,
+    e?.slip,
+    d.qty,
+    d.equity,
+    d.benchmark,
+  ];
+}
+
 export function timingCSV(s) {
   const t = valid(s);
   const rows = filtered(s, t);
@@ -156,58 +209,6 @@ export function timingCSV(s) {
         t.a.clock > t.b.clock ? "当前" : "对照",
       ]),
     );
-  const cols = [
-    "日线版本",
-    "收盘价",
-    "可见开盘价",
-    "累计缺线日",
-    "满足入场",
-    "复核日新达标",
-    "收盘动作",
-    "原因",
-    "新单方向",
-    "新单数量",
-    "新单限价",
-    "执行委托日",
-    "执行方向",
-    "执行数量",
-    "执行限价",
-    "执行结果",
-    "成交价",
-    "成交佣金",
-    "成交滑点",
-    "持仓",
-    "权益",
-    "基准权益",
-  ];
-  function fields(d) {
-    const o = d.order,
-      e = d.execution;
-    return [
-      d.bar,
-      d.close,
-      d.open,
-      d.stale,
-      marked(d.qualified),
-      marked(d.edge),
-      decisions[d.decision],
-      reasons[d.reason] ?? d.reason,
-      o && sides[o.side],
-      o?.qty,
-      o?.limit,
-      e?.signal,
-      e && sides[e.side],
-      e?.qty,
-      e?.limit,
-      e && orderStatus(e),
-      e?.price,
-      e?.fee,
-      e?.slip,
-      d.qty,
-      d.equity,
-      d.benchmark,
-    ];
-  }
   // One row per account keeps the export within the shared CSV reader's 50-column bound.
   // Only write date-level counts and deltas once per pair, on the comparison row.
   return csv(
@@ -225,7 +226,7 @@ export function timingCSV(s) {
       "持仓差异",
       "权益差（对照减当前）",
       "基准权益差",
-      ...cols,
+      ...accountColumns,
     ],
     rows.flatMap((d) =>
       [false, true].map((alt) => [
@@ -242,7 +243,7 @@ export function timingCSV(s) {
         marked(d.flags.position),
         alt ? d.equityDelta : "",
         alt ? d.benchmarkDelta : "",
-        ...fields(alt ? d.b : d.a),
+        ...accountFields(alt ? d.b : d.a),
       ]),
     ),
   );

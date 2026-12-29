@@ -124,7 +124,12 @@ export function compareTiming(lab, baseline, clock) {
       baseline.stamp.ruleId === other.stamp.ruleId,
     "两个时点须使用相同标的、区间和规则",
   );
-  const releases = arrivals(lab, baseline, clock);
+  return pairAccounts(baseline, other, arrivals(lab, baseline, clock));
+}
+
+// Both diagnostics compare immutable, completed runs, with deltas from the left account to the right.
+export function pairAccounts(baseline, other, releases) {
+  const { code, from, to } = baseline;
   const counts = new Map();
   for (const entry of releases) counts.set(entry.day, (counts.get(entry.day) || 0) + 1);
   const days = baseline.days.map((left, index) => {

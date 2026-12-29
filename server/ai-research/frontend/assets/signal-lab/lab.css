@@ -2706,14 +2706,19 @@
   .siglab .roll-filter select { flex: 1 1 93px; }
 }
 
+.siglab [data-revisions-results],
 .siglab [data-timing-results] {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   min-width: 0;
 }
+.siglab [data-revisions-results],
+.siglab .vintage-ledger,
 .siglab [data-timing-results],
 .siglab .timing-ledger { scroll-margin-top: 70px; }
+.siglab .vintage-ledger .lab-field { max-width: 100%; }
+.siglab .vintage-ledger select,
 .siglab .timing-ledger select { min-width: 0; max-width: 100%; }
 .siglab .timing-ledger .lab-field { max-width: 100%; }
 
