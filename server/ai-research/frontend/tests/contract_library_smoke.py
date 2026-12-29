@@ -62,7 +62,7 @@ def check(browser, width):
     page.route(INDEX + "/*", serve)
     page.goto(PAGE + "?view=contracts")
     modes = page.locator(".cl-mode")
-    expect(modes).to_have_count(3)
+    expect(modes).to_have_count(4)
     expect(page.locator(".mc-rows > article")).to_have_count(8)
     assert not requested
     page.locator(".mc-rows > article").first.get_by_text("版本与存档").click()
@@ -148,8 +148,99 @@ def check(browser, width):
     page.locator('[data-view="all"]').first.click()
     assert all(k not in parse_qs(urlsplit(page.url).query) for k in ("tag","name","topic","category"))
     assert not errors, errors
+    editions(page, texts, width)
+    assert not errors, errors
     page.close()
     print("存档、年表、跨版本与跨券商章节对比通过", width)
+
+
+def editions(page, texts, width):
+    roles = page.locator(".ce-side .cl-prose")
+    menu = page.get_by_label("选择核对位置")
+    baseline, revised = format(7,"032x"), format(3,"032x")
+    page.goto(PAGE + "?view=contracts&category=history&mode=松屿证券")
+    page.locator(".cl-event").filter(has_text="第 3 版").locator(".cl-to-editions").click()
+    expect(page.get_by_label("基准合同版本")).to_have_value(baseline)
+    expect(page.get_by_label("对照合同版本")).to_have_value(revised)
+    expect(page.locator(".ce-filters")).to_contain_text("优先核对 3")
+    if width == 1440:
+        page.get_by_text("浏览核对清单", exact=False).click()
+        page.locator(".ce-list button").last.click()
+    else:
+        menu.select_option("a3.a3")
+    expect(menu).to_have_value("a3.a3")
+    assert roles.all_text_contents() == [texts[k]["clauses"][2]["body"] for k in (baseline, revised)]
+    expect(roles.first.locator("del")).to_have_text("8")
+    expect(roles.last.locator("ins")).to_have_text("4")
+    assert parse_qs(urlsplit(page.url).query)["name"] == ["a3.a3"]
+    page.reload()
+    expect(menu).to_have_value("a3.a3")
+    page.get_by_role("button", name="上一处").click()
+    expect(menu).to_have_value("a2.a2")
+    search = page.get_by_label("在两版合同中查找")
+    search.fill("保证金")
+    search.press("Enter")
+    expect(menu).to_have_value("a3.a3")
+    rows = export(page, ".ce-tools button:has-text('导出对照清单')")
+    assert len(rows) == 1 and rows[0]["基准条号"] == "第3条" and rows[0]["对照页码"] == "3–4"
+    assert rows[0]["基准存档编号"] == baseline and rows[0]["对照存档编号"] == revised
+    assert rows[0]["关键词"] == "保证金" and "118%" in rows[0]["基准节选"]
+    page.get_by_text("交换两版").click()
+    expect(page.get_by_label("对照合同版本")).to_have_value(baseline)
+    page.locator(".ce-filters").get_by_text("文字一致", exact=False).click()
+    expect(menu).to_have_value("a4.a4")
+    expect(roles.first).to_contain_text("<img src=x>")
+    assert not page.locator(".ce-area img").count()
+    page.get_by_text("转到条款对比").click()
+    expect(page.locator(".cl-part").first).to_have_value("a4")
+    expect(page.locator(".cl-part").last).to_have_value("a4")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+
+
+def edition_guards(browser):
+    page = browser.new_page()
+    data, library, texts = fixture()
+    calls = []
+    def get(route):
+        key = route.request.url.split("/")[-1]
+        calls.append(key)
+        if len(calls) == 1:
+            return route.fulfill(status=404, json={})
+        return route.fulfill(json=texts[key])
+    page.route(API, lambda r: r.fulfill(json=data))
+    page.route(INDEX, lambda r: r.fulfill(json=library))
+    page.route(INDEX + "/*", get)
+    path = PAGE + "?view=contracts&category=editions&tag="
+    for target in (11, 8, 3):
+        page.goto(path + format(3,"032x") + "." + format(target,"032x"))
+        expect(page.locator(".cl-pane")).to_contain_text("不具备同一法人")
+    assert not calls
+    page.get_by_text("重新选择合同").click()
+    expect(page.locator(".cl-pane")).to_contain_text("无法同时核对")
+    assert not page.get_by_text("导出对照清单").count()
+    page.get_by_text("重新核对").click()
+    expect(page.locator(".ce-side")).to_have_count(2)
+    assert len(calls) == 3
+    page.goto(path + format(7,"032x") + "." + format(3,"032x") + "&name=a99.a99")
+    expect(page.locator(".cl-pane")).to_contain_text("指定位置不在")
+    expect(page.locator(".ce-side")).to_have_count(0)
+    page.close()
+
+
+def optional_script(browser):
+    page = browser.new_page()
+    data, library, texts = fixture()
+    page.route(API, lambda r: r.fulfill(json=data))
+    page.route(INDEX, lambda r: r.fulfill(json=library))
+    page.route(INDEX + "/*", lambda r: r.fulfill(json=texts[r.request.url.split("/")[-1]]))
+    page.route("**/contract-editions.js*", lambda r: r.abort())
+    page.goto(PAGE + "?view=contracts&category=history&mode=松屿证券")
+    expect(page.locator(".cl-event")).to_have_count(10)
+    page.locator(".cl-nav").get_by_text("整版对照").click()
+    expect(page.locator(".cl-pane")).to_contain_text("整版对照暂时无法加载")
+    page.locator(".cl-nav").get_by_text("条款对比").click()
+    expect(page.locator(".cl-edition")).to_have_count(2)
+    page.close()
 
 
 def failure(browser):
@@ -174,4 +265,6 @@ if __name__ == "__main__":
         for width in (1440, 390, 320):
             check(browser, width)
         failure(browser)
+        optional_script(browser)
+        edition_guards(browser)
         browser.close()

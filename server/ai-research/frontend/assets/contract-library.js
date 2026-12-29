@@ -183,7 +183,7 @@
     function setup(opts) {
         const {root, nav, box, directory, signal, initial, restore, selectedBroker, sources,
             node, button, field, external, TYPES, encodeTable, offer} = opts;
-        const modes = [["", "材料目录"], ["history", "版本演进"], ["compare", "条款对比"]];
+        const modes = [["", "材料目录"], ["history", "版本演进"], ["compare", "条款对比"], ["editions", "整版对照"]];
         const tabs = new Map(modes.map(([key, label]) => [key, button(nav, label, "cl-mode", () => show(key))]));
         const cache = new Map();
         let view = "", serial = 0, metadata, all, byId, firms, comparable;
@@ -191,6 +191,7 @@
         let query = initial.get("category") === "compare" ? (initial.get("topic") || "").trim().slice(0, 48) : TOPICS[0];
         let columns = [], badLink = false;
         const incoming = initial.get("category");
+        let editionGroups, revisions;
         const size = bytes => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.ceil(bytes / 1024) + " KB";
         const valid = token => !signal.aborted && token === serial && root.isConnected;
         const dates = r => [r.published ? r.published + " 发布" : "发布日未注明", r.effective && r.effective + " 生效或适用"].filter(Boolean).join("  ·  ");
@@ -221,6 +222,7 @@
                 all = timeline(data.documents);
                 byId = new Map(all.map(doc => [doc.id, doc]));
                 comparable = all.filter(ready);
+                editionGroups = site.ContractEditions?.groups(comparable) || new Map();
                 firms = new Map([...sources.keys()].map(name => [name, []]));
                 for (const row of all) {
                     if (!firms.has(row.broker)) firms.set(row.broker, []);
@@ -340,6 +342,9 @@
                 if (ready(r)) {
                     button(links, "查阅 " + r.count + " 条", "cl-action", () => openChapter(r));
                     const prev = earlier(series, r);
+                    if (editionGroups.get(r.legal)?.includes(r))
+                        button(links, "整版对照", "cl-action cl-to-editions", () =>
+                            show("editions", {row: r, prior: prev, scroll: true}));
                     if (prev) {
                         const b = button(links, "与较早版本对比", "cl-action", () => openChapter(r, prev));
                         b.title = "第 1 列为已收录的较早版本 · " + caption(prev);
@@ -707,6 +712,27 @@
             const catalog = opts.record && all.find(r => r.catalogId === opts.record.id && !r.retained);
             const row = opts.row || catalog;
             badLink = !!opts.record && !row;
+            if (mode === "editions") {
+                if (!site.ContractEditions) {
+                    message(box, "整版对照暂时无法加载。请刷新重试，或先查阅版本演进和条款对比。");
+                    return;
+                }
+                revisions ??= site.ContractEditions.create({
+                    box, node, button, field, encodeTable, offer, initial, read, files, caption, dates,
+                    difference, message, types: TYPES, lookup: key => byId.get(key),
+                    rerender: () => show("editions"),
+                    showHistory: doc => show("history", {row: doc}),
+                    compare(docs, left, right) {
+                        columns = docs.map((row, i) => ({row, key: "a" + (i ? right : left).ordinal}));
+                        query = "";
+                        show("compare", {scroll: true});
+                    }
+                });
+                revisions.open({firms: editionGroups, first: opts.first, row, prior: opts.prior,
+                    broker: broker || selectedBroker(), valid: () => valid(token)});
+                if (opts.scroll) nav.scrollIntoView({block: "start"});
+                return;
+            }
             if (mode === "history") {
                 if (opts.first) focus = initial.get("tag") || "";
                 else if (row) focus = row.id;

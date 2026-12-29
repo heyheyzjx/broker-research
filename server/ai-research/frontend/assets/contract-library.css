@@ -3,7 +3,7 @@
 .cl-nav,.cl-heading,.cl-history-tools,.cl-actions,.cl-search,.cl-compare-tools,.cl-topics,.cl-references,
 .cl-colhead,.cl-location,.cl-reading-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
 .mc-root .cl-nav {
-    width: fit-content; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 3px;
+    width: fit-content; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 3px;
     margin: 14px 0 18px; padding: 4px; background: var(--panel); border: 1px solid var(--border);
     border-radius: 11px; scroll-margin-top: 62px;
 }
@@ -135,4 +135,62 @@ th:first-child .cl-pos { color: var(--accent); }
     .cl-scroll { scroll-snap-type: x proximity; }
     .cl-grid th { scroll-snap-align: start; }
     .cl-prose { font-size: 14px; }
+}
+
+/* Same-issuer edition review. Use the approved archive labels and theme. */
+.ce-pair {
+    display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px;
+}
+.ce-doc,.ce-side,.ce-area {
+    min-width: 0; border-radius: 12px; border: 1px solid var(--border); padding: 16px 19px;
+    background: var(--panel); overflow-wrap: anywhere;
+}
+.ce-doc :is(.cl-actions,.cl-references) { gap: 6px 12px; }
+.ce-doc .cl-actions select { flex: 1; width: 0; }
+.ce-doc .cl-references { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 6px; }
+.ce-doc .ce-title { font-size: 15px; line-height: 1.65; font-weight: 600; margin-top: 8px; }
+.ce-role { color: var(--accent); font-size: 14px; }
+.ce-tools { margin: 4px 0 13px; }
+.ce-tools .cl-note { margin-left: auto; }
+.ce-tools .cl-search { max-width: 550px; }
+.ce-pair + .ce-tools { justify-content: space-between; margin-top: 20px; }
+.cl-pane .ce-filters { gap: 6px; }
+.ce-area > .cl-heading { justify-content: space-between; margin: 14px 0 6px; }
+.ce-switch select { flex: 1; max-width: 560px; }
+.ce-switch .cl-count { white-space: nowrap; }
+.ce-area .ce-side { border-radius: 8px; background: var(--bg-soft); }
+.ce-side .ce-heading { font-size: 15px; margin: 5px 0; display: block; }
+.ce-side .cl-inline { margin-top: 4px; padding: 8px 6px 0 0; }
+.ce-side .cl-date { line-height: 1.6; }
+.cl-pane .ce-help { line-height: 1.75; margin: 12px 2px; }
+@media (max-width: 750px) {
+    .ce-pair { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+    .ce-doc,.ce-side,.ce-area { padding: 12px; }
+    .ce-tools .cl-note { margin: 2px 0; }
+    .ce-tools .cl-search { flex-basis: 100%; }
+    .ce-switch select { flex: 1 1 100%; width: 100%; max-width: none; }
+    .ce-tools select,.ce-doc select { max-width: 100%; font-size: 13px; }
+}
+@media (max-width: 390px) {
+    .mc-root .cl-nav .cl-mode { padding: 6px 0; font-size: 12px; }
+}
+.ce-area { scroll-margin-top: 68px; }
+.ce-catalog { margin-bottom: 12px; }
+.ce-catalog summary { color: var(--accent); font-size: 14px; font-weight: 600; cursor: pointer; }
+.ce-list { max-height: 42vh; overflow-y: auto; overscroll-behavior: contain; margin-block: 8px; }
+.mc-root .ce-list button {
+    display: grid; grid-template-columns: minmax(105px,18%) 1fr 1fr; align-items: start;
+    width: 100%; gap: 6px 20px; padding: 10px; text-align: left;
+    font-size: 13px; line-height: 1.7; border: 1px solid transparent; border-bottom-color: var(--border);
+    border-radius: 0; overflow-wrap: anywhere;
+}
+.ce-list small { display: block; color: var(--text-dim); }
+.ce-list strong { color: var(--accent); }
+.mc-root .ce-list button:hover { background: var(--bg-soft); }
+@media (max-width: 750px) {
+    .mc-root .ce-list button { display: block; padding: 10px 4px; }
+    .ce-list small { display: inline; margin-left: 6px; }
+    .ce-list button > span { display: block; }
+    .ce-list button > span:nth-child(2)::before { content: "基准　"; color: var(--text-dim); }
+    .ce-list button > span:nth-child(3)::before { content: "对照　"; color: var(--text-dim); }
 }
