@@ -242,6 +242,7 @@ class Lab:
         assert not self.btn("tab", "outcomes").count()
         assert not self.btn("tab", "holdings").count()
         assert not self.btn("export-holdings").count()
+        assert not self.root.locator(".lab-trajectory,[data-act=export-path]").count()
         assert self.btn("view", "backtest").is_disabled()
         assert not self.btn("risk-export").count()
         plot.press("ArrowLeft")
@@ -423,10 +424,35 @@ class Lab:
         assert len(all_rows) == int(summary[0]["复核日数"]) > 12
         assert sum(int(row["复核日数"]) for row in summary if row["汇总口径"] == "逐起点独立核对") == len(all_rows)
         assert all(r["研究编号"] and r["研究截止日"] for r in all_rows)
+        path = self.root.locator(".lab-trajectory")
+        path.evaluate("e=>e.scrollIntoView({block:'center'})")
+        self.capture("trajectory")
+        assert path.locator(".path-tick").evaluate_all(
+            "els => els.length && els.every(e => e.offsetHeight<24 && e.scrollWidth<=e.clientWidth+1)")
+        assert path.locator(".path-axis polyline").count() == 2
+        assert path.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        trace = self.rows("export-path", "curve")
+        assert [int(r["观察日序"]) for r in trace] == list(range(1,21))
+        assert len({(r["触发样本"], r["未触发样本"]) for r in trace}) == 1
+        slider = self.field("path-day")
+        assert slider.input_value() == "20"
+        slider.press("Home")
+        slider.press("ArrowRight")
+        assert slider.input_value() == "2"
+        assert "第 2 日" in path.locator(".path-readout").inner_text()
+        assert slider.get_attribute("aria-valuetext") == "第 2 个交易日"
+        points = self.rows("export-path", "sample")
+        assert len(points) == len(all_rows)
+        assert all(p["观察日序"] == "2" for p in points)
+        for col in ("触发", "未触发"):
+            values = [float(p["累计涨跌(%)"]) for p in points if p["信号"] == col and p["路径状态"] == "完整路径"]
+            assert len(values) == int(trace[1][col+"样本"])
+            assert abs(sum(values)/len(values)-float(trace[1][col+"均值(%)"])) < 1e-6
         self.click("page", "1")
         assert self.root.locator(".cohort-ledger tbody tr").first.inner_text().startswith(all_rows[12]["复核日"])
         self.field("cohort~phase").select_option("2")
         self.ready()
+        assert self.field("path-day").input_value() == "20"
         subset = [row for row in all_rows if row["所属起点"] == "2"]
         current = self.rows("export-cohorts", "detail")
         assert [r["复核日"] for r in current] == [r["复核日"] for r in subset]
@@ -438,6 +464,8 @@ class Lab:
         self.ready()
         assert self.field("cohort~phase").input_value() == "0"
         assert self.field("cohort~year").input_value() == ""
+        assert not self.root.locator(".lab-trajectory .path-axis").count()
+        assert len(self.rows("export-path", "curve")) == 1
         self.field("cohort~mode").select_option("raw")
         self.field("cohort~filter").select_option("off")
         off = self.rows("export-cohorts", "detail")

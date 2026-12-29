@@ -8,7 +8,8 @@ import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, lib
 import { h, num, compact, icon, flex, heading, note, table, jump, input, label, toggle, tag, btn } from "./elements.js";
 import { appHeader, innerTabs, helpPane } from "./header.js?v=paths1";
 import { holdingCSV, holdingLocation } from "./holdings.js";
-import { cohortView, cohortCSV } from "./cohorts.js?v=paths1";
+import { cohortView, cohortCSV } from "./cohorts.js?v=trace1";
+import { trajectoryCSV, updateTrajectory } from "./trajectory.js";
 import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js?v=paths1";
 import { draw, cursor, point } from "./chart.js";
 import { names, overview, dayPanel } from "./overview.js?v=paths1";
@@ -241,6 +242,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.mode = "equity";
     s.experiment = null;
     s.holdings = { key: "", filter: "all" };
+    s.pathDay = null;
     s.cohort = { mode: "all", horizon: 20, phase: 0, year: "", filter: "all" };
     s.events = null;
     s.risk = { sort: "depth", state: "all", selected: null, page: 0 };
@@ -633,10 +635,14 @@ export function launch(root, { worker, owner, offline = false }) {
           $('[data-input="' + input + '"]').focus({ preventScroll: true });
         }
         return;
+      case "path-day":
+        if (!s.blind && s.view === "study" && s.tab === "cohorts") s.pathDay = updateTrajectory(node);
+        return;
       case "cohort":
         if (changed && !s.blind && own(s.cohort, k)) {
           if (k === "horizon") s.cohort.phase = 0;
           if (k === "horizon" || k === "mode" || k === "phase") {
+            s.pathDay = null;
             s.cohort.year = "";
             s.cohort.filter = "all";
           }
@@ -1030,6 +1036,14 @@ export function launch(root, { worker, owner, offline = false }) {
       case "export-holdings":
         cleanOnly();
         download(s.result.code + "-holdings-" + arg + ".csv", holdingCSV(s, arg === "days"), "text/csv;charset=utf-8");
+        return;
+      case "export-path":
+        cleanOnly();
+        download(
+          s.result.code + "-" + s.cohort.horizon + "d-path-" + arg + ".csv",
+          trajectoryCSV(s, arg === "sample"),
+          "text/csv;charset=utf-8",
+        );
         return;
       case "export-cohorts":
         cleanOnly();

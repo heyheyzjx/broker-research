@@ -1,3 +1,4 @@
+import { pathPanel } from "./trajectory.js";
 import { check } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
 import { layers } from "../engine/policy.js";
@@ -361,6 +362,8 @@ export function cohortView(s) {
         note(excluded + " " + sampling) +
         logic +
         breakdown(r),
-    ) + ledger(s, r, visible)
+    ) +
+    pathPanel(s, r) +
+    ledger(s, r, visible)
   );
 }
