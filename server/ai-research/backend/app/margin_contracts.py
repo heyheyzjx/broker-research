@@ -11,14 +11,14 @@ from urllib.parse import parse_qsl, quote, unquote, urlsplit, urlunsplit
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from app import contract_amendments, wechat_pool
+from app import contract_amendments, contract_attachments, wechat_pool
 
 log = logging.getLogger(__name__)
 CN = timezone(timedelta(hours=8))
 INDEX = Path(__file__).parent / "data" / "margin-contracts.json"
 KINDS = ("contract", "notice", "supplement", "comparison")
 FIELDS = {"broker", "title", "url", "source", "kind", "checked", "published", "effective",
-          "version", "evidence", "digest", "topics", "related", "amendments"}
+          "version", "evidence", "digest", "topics", "related", "amendments", "attachment"}
 HOST = re.compile(r"(?=.{4,253}$)(?:(?!-)[a-z0-9-]{1,63}(?<!-)\.)+[a-z]{2,24}")
 NAME = re.compile(r"(?:融资融券|两融|信用交易)(?:业务|交易|服务|客户|投资者|业务客户|业务交易|委托)?(?:补充)?(?:合同|协议)")
 AMEND = re.compile(r"修订|修[正改]|发布|调整部分条款|调整|变更|更新|启用|[新换]版|废止|补充|公示|签署|重签|重新签订|替换")
@@ -107,7 +107,10 @@ def short(value, limit=200, optional=False):
     return value
 
 
-def identity(broker, url):
+def identity(broker, url, number=None):
+    # The notice URL is shared, but its numbered attachments are separate records.
+    if number is not None:
+        url += f"\nattachment:{number}"
     return hashlib.sha256((broker + "\n" + url).encode()).hexdigest()[:20]
 
 
@@ -164,6 +167,7 @@ def listing(doc, *, include_amendments=False):
     today = datetime.now(CN).date().isoformat()
     approved, registry = qualifications(doc["registry"], today)
     sources, owners, records, urls, digests = {}, {}, {}, {}, {}
+    pending = {}
     row_count = characters = 0
     used_names = set()
     for source in doc["sources"]:
@@ -216,7 +220,13 @@ def listing(doc, *, include_amendments=False):
         if not re.fullmatch("[0-9a-f]{64}", digest):
             raise ValueError("缺少原件校验值")
         # Identical attachments under different addresses are one document for this broker.
-        ident = identity(broker, url)
+        number = None
+        if "attachment" in record:
+            if record["url"] != url:
+                raise ValueError("编号附件需使用规范公告页地址")
+            number = contract_attachments.validate(record["attachment"], record, sources[broker]["legal"],
+                                                   approved, official_url, under_domain)
+        ident = identity(broker, url, number)
         key = broker, digest
         exposed = dict(broker=broker, title=title, kind=kind, url=url, source=source, checked=checked,
                        published=published, effective=effective, version=short(record.get("version", ""), 60, True),
@@ -228,9 +238,18 @@ def listing(doc, *, include_amendments=False):
             if characters > contract_amendments.MAX_CELLS or row_count > 2000:
                 raise ValueError("修订表超出单批核验范围")
             exposed["amendments"] = table
+        if number is not None:
+            if key in digests or ident in records:
+                raise ValueError("附件内容或公告内的编号冲突")
+            digests[key] = ident
+            pending[ident] = record["attachment"]
+            records[ident] = dict(exposed, id=ident, attachmentNumber=number)
+            continue
         if key in digests or url in urls:
             if (url in urls and urls[url] != digests.get(key)) or key not in digests:
                 raise ValueError("同址材料存在变动，需复核新版")
+            if digests[key] in pending:
+                raise ValueError("编号附件不能复用为独立链接")
             other = records[digests[key]]
             if any(other.get(k) != exposed.get(k) for k in
                    ("kind", "effective", "version", "published", "topics", "evidence", "amendments")):
@@ -254,6 +273,7 @@ def listing(doc, *, include_amendments=False):
         row["related"] = linked
         if not include_amendments:
             row.pop("amendments", None)
+    contract_attachments.associate(pending, records, urls, digests)
     return tuple(sources.values()), owners, tuple(records.values()), frozenset(urls), registry
 
 

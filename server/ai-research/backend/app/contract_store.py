@@ -108,6 +108,7 @@ class Scope:
     records: dict
     firms: dict
     hosts: dict
+    attachments: dict
 
 
 def scope(doc):
@@ -118,9 +119,13 @@ def scope(doc):
         domains[firms[name]].add(host)
     documents = {}
     digests = {}
+    attachments = defaultdict(list)
     for item in doc["records"]:
         u = catalog.official_url(item["url"], owners)
-        digests[catalog.identity(item["broker"], u)] = item["digest"]
+        pin = item.get("attachment")
+        digests[catalog.identity(item["broker"], u, pin["number"] if pin else None)] = item["digest"]
+        if pin:
+            attachments[pin["noticeDigest"]].append(pin)
     for row in rows:
         legal = firms[row["broker"]]
         digest = digests[row["id"]]
@@ -128,7 +133,7 @@ def scope(doc):
         check(name not in documents)
         documents[name] = dict(row, legal=legal, digest=digest)
     return Scope(fingerprint(doc), registry["checked"] if registry else "", documents,
-                 {legal: name for name, legal in firms.items()}, dict(domains))
+                 {legal: name for name, legal in firms.items()}, dict(domains), dict(attachments))
 
 
 @lru_cache(maxsize=1)
@@ -150,7 +155,8 @@ def authorized(con, current, requested=None):
     if marker is None:
         raise LookupError("本批原件尚未入库")
     check(marker == len(current.records))
-    active_urls = {(r["legal"], r["kind"], r["url"]) for r in current.records.values()}
+    active_urls = {(r["legal"], r["kind"], r["url"], r.get("attachmentNumber"))
+                   for r in current.records.values()}
     as_of = sa.select(sa.func.max(citations.c.serial)).where(citations.c.batch == current.batch).scalar_subquery()
     q = (sa.select(editions.c.id, editions.c.legal, editions.c.digest, editions.c.kind,
                    editions.c.created, citations.c.batch, citations.c.provenance,
@@ -172,14 +178,16 @@ def authorized(con, current, requested=None):
         entry = r["provenance"]
         check(edition_key(legal, r["digest"]) == r["id"] and entry["kind"] == r["kind"] and
               entry["legal"] == legal and entry["digest"] == r["digest"] and r["media"] in MIME)
-        if (legal, entry["kind"], entry["url"]) not in active_urls:
+        if (legal, entry["kind"], entry["url"], entry.get("attachmentNumber")) not in active_urls:
             continue
         if not all(catalog.official_url(entry[k], current.hosts[legal]) == entry[k] for k in ("url", "source")):
             continue
         retained = r["batch"] != current.batch
         if not retained:
             check(entry == current.records.get(r["id"]))
-        if retained and r["id"] in current.records:
+        # The same slot can point to an unrelated file after a notice changes.
+        # Preserve the old bytes without serving a file whose explicit approval has lapsed.
+        if retained and (r["id"] in current.records or "attachmentNumber" in entry):
             continue
         instant = r["created"]
         if instant.tzinfo is None:

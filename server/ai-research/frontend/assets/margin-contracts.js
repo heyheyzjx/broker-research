@@ -15,7 +15,7 @@
             if (state.kind === "leads" ? r.verified : !r.verified || state.kind && state.kind !== r.kind)
                 return false;
             if (!terms.length) return true;
-            const text = human([r.broker, firms?.get(r.broker)?.legal, r.title, r.version, TYPES[r.kind],
+            const text = human([r.broker, firms?.get(r.broker)?.legal, r.title, r.version, TYPES[r.kind], slot(r),
                 r.published, r.effective, ...r.topics, r.evidence].join(" "));
             return terms.every(term => text.includes(term));
         }).sort((a, b) => {
@@ -45,15 +45,24 @@
         return "\ufeff" + [fields, ...lines].map(line => line.map(quote).join(",")).join("\r\n") + "\r\n";
     }
 
+    const slot = row => row?.attachmentNumber ? "公告附件 " + row.attachmentNumber : "";
+
     function csv(items, records, firms) {
         const fields = ["券商", "公示全称", "资格核对日", "材料状态", "类别", "标题", "版本标注", "发布日",
             "生效或适用日", "收录日", "原件核对日", "主题", "原文依据", "官网原件", "出处", "关联原件"];
+        const withNumbers = items.some(r => r.attachmentNumber ||
+            r.related.some(key => records.get(key)?.attachmentNumber));
+        if (withNumbers) fields.push("公告内附件序号", "关联原件定位");
         const lines = items.map(r => {
             const firm = firms.get(r.broker);
             return [r.broker, firm.legal, firm.qualified, r.verified ? "已核原件" : "待核线索",
                 TYPES[r.kind], r.title, r.version, r.published, r.effective, r.collected, r.checked,
                 r.topics.join("、"), r.evidence, address(r.url), address(r.source),
-                r.related.map(id => address(records.get(id)?.url)).filter(Boolean).join(" | ")];
+                r.related.map(id => address(records.get(id)?.url)).filter(Boolean).join(" | "),
+                ...(withNumbers ? [r.attachmentNumber || "", r.related.map(id => {
+                    const other = records.get(id);
+                    return slot(other) || other?.title;
+                }).join(" | ")] : [])];
         });
         return encodeTable(fields, lines);
     }
@@ -266,6 +275,7 @@
             }
             node(meta, "span", "mc-kind mc-" + r.kind, TYPES[r.kind]);
             if (!r.verified) node(meta, "span", "mc-pending", "待核");
+            if (r.attachmentNumber) node(meta, "span", "mc-version", slot(r));
             if (r.version) node(meta, "span", "mc-version", r.version);
             const h = node(item, "h3");
             external(h, r.title, r.url, "mc-title");
@@ -280,7 +290,7 @@
             for (const id of r.related) {
                 const link = byId.get(id);
                 if (link?.verified && link.broker === r.broker)
-                    external(refs, TYPES[link.kind] + (link.version ? " " + link.version : ""), link.url, "mc-related");
+                    external(refs, [TYPES[link.kind], link.version, slot(link)].filter(Boolean).join(" "), link.url, "mc-related");
             }
             if (r.source && r.source !== r.url) external(refs, "官网出处", r.source, "mc-out");
             if (r.checked) node(refs, "span", "mc-check", "核对 " + r.checked);

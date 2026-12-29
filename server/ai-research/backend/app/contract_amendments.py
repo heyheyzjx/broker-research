@@ -35,8 +35,13 @@ def validate(data, legal, digest, kind):
     require(data["format"] == "margin-amendments/1" and data["legal"] == legal and data["digest"] == digest)
     before = "".join(text(data["beforeHeading"], 80).split())
     after = "".join(text(data["afterHeading"], 80).split())
-    require(before in OLD and (after in NEW or (
-        before == "原文" and re.fullmatch(r"20[0-9]{2}年(?:0?[1-9]|1[012])月版", after))))
+    years = all(re.fullmatch(r"20[0-9]{2}年版", heading) for heading in (before, after))
+    if years:
+        require(before < after)
+    else:
+        require(before in OLD and (after in NEW or (
+            before == "原文" and re.fullmatch(r"20[0-9]{2}年(?:0?[1-9]|1[012])月版", after))))
+    limit = 12000 if years else 6000
     require(integer(data["beforeColumn"], 1, 32) != integer(data["afterColumn"], 1, 32))
     rows = data["rows"]
     require(isinstance(rows, list) and 0 < len(rows) <= 300)
@@ -49,8 +54,8 @@ def validate(data, legal, digest, kind):
         last = pos
         label = text(row["label"], 180, True)
         action = text(row["action"], 40, True)
-        old = text(row["before"], 6000, True)
-        new = text(row["after"], 6000, True)
+        old = text(row["before"], limit, True)
+        new = text(row["after"], limit, True)
         # An empty cell alone is not evidence of a deletion or addition.
         if action in {"新增", "增加"}:
             require(not old and new)

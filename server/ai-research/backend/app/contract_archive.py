@@ -7,7 +7,7 @@ import sys
 
 import sqlalchemy as sa
 
-from app import contract_amendments
+from app import contract_amendments, contract_attachments
 from app import contract_store as db
 from app.contract_store import check
 from app.contract_text import extract
@@ -147,7 +147,11 @@ def ingest(con, current, stream):
     added = 0
     for digest in sorted(items):
         spec = items[digest]
-        added += original(con, digest, spec, stream.read(spec["size"]))
+        data = stream.read(spec["size"])
+        added += original(con, digest, spec, data)
+        if digest in current.attachments:
+            contract_attachments.verify_html(current.attachments[digest], data, items, owners[digest])
+        del data
         parts = clauses(spec, stream.read(spec["textSize"]))
         for uid, row in owners[digest]:
             reading = edition(con, uid, row, spec, parts)
