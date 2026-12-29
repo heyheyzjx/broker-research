@@ -85,6 +85,17 @@
         return starts;
     }
 
+    function hitPreview(c, start) {
+        if (start < 0) return "章名命中";
+        // The option already prints the label. Adjust only the display window,
+        // never the search offsets, clause text, cross-references or exports.
+        const end = c.body.indexOf("条") + 1;
+        const first = c.body.slice(0, end).normalize("NFKC").replace(/\s/g, "");
+        const skip = first === c.label ? end : 0;
+        const from = Math.max(skip, start - 8);
+        return (from > skip ? "…" : "") + shorten(oneLine(c.body.slice(from)), 26);
+    }
+
     function suggestions(parts, term) {
         if (!term) return [];
         const hits = [];
@@ -96,9 +107,7 @@
             const start = locations[0] ?? -1;
             const rank = (heading ? 4 : 0) + (start >= 0 && start <= 24 ? 8 : 0) +
                 Math.min(7, locations.length) - (/释义|定义|术语/.test(c.chapter + c.body.slice(0, 16)) ? 12 : 0);
-            const snippet = start < 0 ? "章名命中" : (start > 8 ? "…" : "") +
-                shorten(oneLine(c.body.slice(Math.max(0, start - 8))), 26);
-            hits.push({part, rank, snippet, count: locations.length});
+            hits.push({part, rank, snippet: hitPreview(c, start), count: locations.length});
         }
         return hits.sort((a, b) => b.rank - a.rank || a.part.items[0].ordinal - b.part.items[0].ordinal);
     }
