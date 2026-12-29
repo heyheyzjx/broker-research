@@ -39,6 +39,25 @@ test("按核过资格的机构分组，版本、附件、补充协议和待核�
     assert.equal(select(rows, {q:"云溪"}).items[0].status,"pending");
 });
 
+test("全称只取对应法人，简称仍可同时查看同后缀的机构", () => {
+    const {data,documents} = sample();
+    data.registry.unmatched = ["远松源证券有限公司"];
+    const rows = inventory(data, documents);
+    const find = (q,scope = "") => select(rows,{q,scope});
+    assert.equal(find("松源").items.length, 2);
+    assert.deepEqual(find("松 源证券 有限公司").items.map(r => r.status), ["indexed"]);
+    assert.equal(find("远松源证券有限公司").items[0].status, "pending");
+    const excluded = find("松源证券有限公司","pending");
+    assert.equal(excluded.counts.get(""),1);
+    assert.equal(excluded.counts.get("pending"),0);
+    assert.deepEqual(excluded.items,[]);
+    // An exact pending name is not allowed to fall through to a longer confirmed name.
+    data.sources[0].legal = "远松源证券有限公司";
+    data.registry.unmatched = ["松源证券有限公司"];
+    const swapped = inventory(data, documents);
+    assert.deepEqual(select(swapped,{q:"松源证券有限公司"}).items.map(r => r.status),["pending"]);
+});
+
 test("同名、资格核对日不符、缺行和多份材料占一个编号均停止统计", () => {
     for (const mutate of [
         d => d.registry.qualified++, d => d.registry.unmatched[0]="松 源证券有限公司",

@@ -13,6 +13,7 @@ def check(browser, width):
     registry = data["registry"]
     registry["unmatched"] += [f"待核示例{i}证券有限公司" for i in range(16)] + [
         "=测试证券有限公司", "<b>示例</b>证券有限公司"]
+    registry["unmatched"][1] = "远松屿证券股份有限公司"
     registry.update(total=24, qualified=22)
     requests, errors = [], []
     page.on("pageerror", lambda err: errors.append(str(err)))
@@ -50,17 +51,21 @@ def check(browser, width):
     expect(root.locator(".cv-row")).to_have_count(10)
     search = root.get_by_label("检索资格清单")
     search.fill(" 松 屿 ")
+    expect(root.locator(".cv-row")).to_have_count(2)
+    search.fill(" 松 屿证券股份有限公司 ")
+    exact = export(page, ".cv-bar button:last-child")
+    assert [r["公示全称"] for r in exact] == ["松屿证券股份有限公司"]
     expect(root.locator(".cv-row")).to_have_count(1)
     expect(root.locator(".cv-detail")).to_contain_text("可对比 2 版主合同")
     root.get_by_text("主合同可对比 1").click()
     params = parse_qs(urlsplit(page.url).query)
-    assert params == {"view":["contracts"],"category":["coverage"],"scope":["indexed"],"q":["松 屿"]}
+    assert params == {"view":["contracts"],"category":["coverage"],"scope":["indexed"],"q":["松 屿证券股份有限公司"]}
     assert root.locator(".cv-detail a").get_attribute("href") == data["sources"][0]["page"]
     root.get_by_text("版本演进").click()
     expect(page.locator(".cl-nav [aria-pressed=true]")).to_have_text("版本演进")
     expect(page.locator(".cl-target")).to_contain_text("融资融券业务合同")
     tab.click()
-    expect(search).to_have_value("松 屿")
+    expect(search).to_have_value("松 屿证券股份有限公司")
     expect(root.locator(".cv-row")).to_have_count(1)
     root.get_by_text("官网栏目待核 0").click()
     expect(root.get_by_text("导出清单 CSV")).to_be_disabled()
