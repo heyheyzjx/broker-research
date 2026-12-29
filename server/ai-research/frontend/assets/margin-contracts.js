@@ -36,12 +36,16 @@
         return "";
     }
 
-    function csv(items, records, firms) {
+    function encodeTable(fields, lines) {
         function quote(raw) {
             let s = String(raw || "");
             if (/^\s*[=+\-@＝＋－＠]/.test(s) || /^[\t\r\n]/.test(s)) s = "'" + s;
             return '"' + s.replaceAll('"', '""') + '"';
         }
+        return "\ufeff" + [fields, ...lines].map(line => line.map(quote).join(",")).join("\r\n") + "\r\n";
+    }
+
+    function csv(items, records, firms) {
         const fields = ["券商", "公示全称", "资格核对日", "材料状态", "类别", "标题", "版本标注", "发布日",
             "生效或适用日", "收录日", "原件核对日", "主题", "原文依据", "官网原件", "出处", "关联原件"];
         const lines = items.map(r => {
@@ -51,7 +55,21 @@
                 r.topics.join("、"), r.evidence, address(r.url), address(r.source),
                 r.related.map(id => address(records.get(id)?.url)).filter(Boolean).join(" | ")];
         });
-        return "\ufeff" + [fields, ...lines].map(line => line.map(quote).join(",")).join("\r\n") + "\r\n";
+        return encodeTable(fields, lines);
+    }
+
+    function coverage(registry, firms, counts) {
+        const fields = ["公示全称", "资格核对日", "收录状态", "官网栏目", "栏目地址", "栏目核对日",
+            "合同文本", "变更公告", "修订对照", "补充协议", "待核线索"];
+        const rows = [...firms.values()].map(f => {
+            const n = counts.get(f.broker);
+            return [f.legal, registry.checked, n.contract ? "已收录合同文本" : n.published ?
+                "仅有其他原件" : "已核栏目，原件待补", f.section, address(f.page), f.checked,
+                ...Object.keys(TYPES).map(k => String(n[k])), String(n.leads)];
+        });
+        for (const name of registry.unmatched)
+            rows.push([name, registry.checked, "官网栏目待核", ...Array(fields.length - 3).fill("")]);
+        return encodeTable(fields, rows.sort((a, b) => cn(a[0], b[0])));
     }
 
     function node(parent, tag, className, text) {
@@ -90,12 +108,13 @@
         const firms = new Map(sources.map(r => [r.broker, r]));
         const publication = records.filter(r => r.verified);
         const names = [...firms.keys()];
-        const counts = new Map(names.map(n => [n, {published: 0, contracts: 0, leads: 0}]));
+        const counts = new Map(names.map(n => [n, {published: 0, leads: 0,
+            contract: 0, notice: 0, comparison: 0, supplement: 0}]));
         for (const r of records) {
             const n = counts.get(r.broker);
             if (r.verified) {
                 n.published++;
-                if (r.kind === "contract") n.contracts++;
+                n[r.kind]++;
             } else n.leads++;
         }
         names.sort((a, b) => Number(!counts.get(a).published) - Number(!counts.get(b).published) || cn(a, b));
@@ -118,7 +137,7 @@
         const head = node(root, "div", "mc-intro");
         const title = node(head, "div", "mc-heading");
         node(title, "h2", "", "两融合同");
-        const contractCount = [...counts.values()].filter(n => n.contracts).length;
+        const contractCount = [...counts.values()].filter(n => n.contract).length;
         const noticeCount = publication.filter(r => r.kind === "notice").length;
         node(title, "span", "mc-summary", `${contractCount} 家有合同文本 · ${noticeCount} 份变更公告`);
         const info = node(head, "details", "mc-help");
@@ -135,7 +154,10 @@
                 node(todo, "summary", "", "官网栏目待核 · " + unmatched.length + " 家");
                 node(todo, "p", "", unmatched.join("、"));
             }
-            external(info, "证券公司基本信息公示", url, "mc-out");
+            const actions = node(info, "div", "mc-coverage-actions");
+            external(actions, "证券公司基本信息公示", url, "mc-out");
+            if (qualified) button(actions, "导出已核两融资格券商清单", "mc-cover", () =>
+                offer(coverage(data.registry, firms, counts), "两融合同收录范围-" + checked));
         }
         if (data.updates === "unavailable") {
             node(root, "p", "mc-warn", "暂时无法读取新增公告线索，仍可查看已核原件。").setAttribute("role", "status");
@@ -197,11 +219,14 @@
         }
         function save() {
             if (signal.aborted || !filtered.length) return;
-            const body = csv(filtered, byId, firms);
+            offer(csv(filtered, byId, firms), "两融合同-" + (state.kind === "leads" ? "待核线索-" : "") + data.asOf);
+        }
+        function offer(body, filename) {
+            if (signal.aborted) return;
             const href = URL.createObjectURL(new Blob([body], {type: "text/csv;charset=utf-8"}));
             const link = node(root, "a");
             link.href = href;
-            link.download = "两融合同-" + (state.kind === "leads" ? "待核线索-" : "") + data.asOf + ".csv";
+            link.download = filename + ".csv";
             link.click();
             link.remove();
             setTimeout(() => URL.revokeObjectURL(href), 1500);
@@ -290,6 +315,10 @@
                 node(pager, "span", "", `${state.page} / ${pages}`);
                 button(pager, "下一页", "", () => update(state.page + 1, true)).disabled = state.page === pages;
             }
+            if (previousBroker !== state.broker) {
+                previousBroker = state.broker;
+                revealBroker();
+            }
             if (move) {
                 summary.focus({preventScroll: true});
                 summary.scrollIntoView({block: "center"});
@@ -299,9 +328,22 @@
         broker.onchange = () => setBroker(broker.value);
         year.onchange = () => { state.year = year.value; update(); };
         sort.onchange = () => { state.sort = sort.value; update(); };
+        // Keep the selected firm within the visible part of this list. Do not scroll the page
+        // or move focus on searches, deep links, or switching from the mobile selector.
+        function revealBroker() {
+            const active = links.get(state.broker);
+            if (!active || !railList.clientHeight) return;
+            const available = window.innerHeight - railList.getBoundingClientRect().top - 20;
+            railList.style.setProperty("--mc-available", Math.max(160, Math.floor(available)) + "px");
+            const height = railList.clientHeight;
+            const top = active.offsetTop - railList.scrollTop;
+            if (top < 0 || top + active.offsetHeight > height)
+                railList.scrollTop = active.offsetTop - (height - active.offsetHeight) / 2;
+        }
+        let previousBroker;
+        window.addEventListener("resize", revealBroker, {signal});
+        info.addEventListener("toggle", revealBroker, {signal});
         update(state.page);
-        const active = links.get(state.broker);
-        if (active && railList.clientHeight) railList.scrollTop = active.offsetTop - railList.clientHeight / 2;
     }
     if (typeof module !== "undefined" && module.exports) module.exports = {address, select, csv};
     else site.MarginContracts = {mount};
