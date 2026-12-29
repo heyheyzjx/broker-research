@@ -28,6 +28,18 @@ class SearchText(TestCase):
             with self.subTest(text), self.assertRaises(lookup.NarrowQuery):
                 lookup.terms(text)
 
+    def test_business_phrases_are_literal_and_anchor_the_excerpt_at_the_first_mention(self):
+        self.assertEqual(len(lookup.SUBJECTS), 15)
+        for key, words in lookup.SUBJECTS.items():
+            self.assertEqual(len(words), len(set(words)), key)
+            for word in words:
+                self.assertRegex(word, r"^[一-鿿]{2,16}$")
+                found = lookup.snippet("ß" * 80 + " ".join(word) + "后" * 100, words, alternatives=True)
+                self.assertIn(word, found)
+        self.assertIn("追保", lookup.snippet("追保" + "乙"*70 + "追加担保", lookup.SUBJECTS["追加担保"], alternatives=True))
+        self.assertIsNone(lookup.snippet("还款与第三方担保", lookup.SUBJECTS["追加担保"], alternatives=True))
+        self.assertIsNone(lookup.snippet("追，保", lookup.SUBJECTS["追加担保"], alternatives=True))
+
 
 class LibrarySearch(TestCase):
     def setUp(self):
@@ -64,6 +76,25 @@ class LibrarySearch(TestCase):
             with patch.object(lookup, "MAX_HITS", 1), self.assertRaises(lookup.NarrowQuery):
                 lookup.search(con, two, "通知")
 
+    def test_subject_uses_one_scan_even_with_multiple_terms_and_keeps_every_edition(self):
+        self.ingest(pack())
+        scope = self.ingest(pack(original=RAW + b" edition B"))
+        statements = []
+        sa.event.listen(self.engine, "before_cursor_execute", lambda _, _c, sql, *args: statements.append(sql))
+        with self.engine.connect() as con:
+            found = lookup.search(con, scope, None, subject="还款还券")
+            self.assertEqual(len([s for s in statements if "clauses" in s]), 1)
+            self.assertFalse(any("content" in s for s in statements))
+            self.assertIsNone(found["query"])
+            self.assertEqual(found["subject"], "还款还券")
+            self.assertIn("卖券还款", found["words"])
+            self.assertEqual(found["searchKey"], store.library(con, scope)["searchKey"])
+            self.assertEqual([m["ordinal"] for m in found["matches"]], [4, 4])
+            self.assertEqual(len({m["id"] for m in found["matches"]}), 2)
+            with patch.object(lookup, "MAX_HITS", 1), self.assertRaises(lookup.NarrowQuery):
+                lookup.search(con, scope, None, subject="还款还券")
+            self.assertNotIn("words", lookup.search(con, scope, "还款"))
+
     def test_scan_and_unauthorised_urls_never_contribute_text(self):
         self.ingest(pack())
 
@@ -74,6 +105,7 @@ class LibrarySearch(TestCase):
         new = self.ingest(pack(original=RAW + b" scan", pages=[], count=0, state="scan", modify=other_url))
         with self.engine.connect() as con:
             self.assertEqual(lookup.search(con, new, "比例")["matches"], [])
+            self.assertEqual(lookup.search(con, new, None, subject="还款还券")["matches"], [])
 
     def test_missing_reading_fails_even_when_no_lines_match(self):
         current = self.ingest(pack())
@@ -89,6 +121,11 @@ class LibrarySearch(TestCase):
                                      modify=lambda d: d["records"][1].update(kind="comparison")))
         with self.engine.connect() as con:
             self.assertEqual(lookup.search(con, later, "120% 125%")["matches"], [])
+            found = lookup.search(con, later, None, subject="展期续期")["matches"]
+            self.assertEqual(len(found), 1)
+            self.assertIsNone(found[0]["before"])
+            self.assertIn("展期", found[0]["after"])
+            self.assertEqual(lookup.search(con, withdrawn, None, subject="展期续期")["matches"], [])
             for word, before, after in (("125%", False, True), ("120%", True, False), ("比例", True, True),
                                         ("展期", False, True), ("旧附表", True, False)):
                 hits = lookup.search(con, later, word)["matches"]
@@ -106,6 +143,7 @@ class LibrarySearch(TestCase):
             for identity, status in [(None, 401), (user, 403)]:
                 with patch("app.main.current_user", return_value=identity):
                     self.assertEqual(client.get(BASE, params={"search": "比例"}).status_code, status)
+                    self.assertEqual(client.get(BASE, params={"subject": "还款还券"}).status_code, status)
                     active.assert_not_called()
             user["menus"] = [dict(code="broker-margin", path="/broker-margin.html")]
             with patch("app.main.current_user", return_value=user):
@@ -115,5 +153,12 @@ class LibrarySearch(TestCase):
                 self.assertEqual(response.headers["cache-control"], "private, no-store")
                 self.assertEqual(len(response.json()["matches"]), 1)
                 self.assertNotIn("卖券还款", response.text)
-                for params in ({"search": ""}, {"search": "1 2 3 4 5"}, {"search": "比例", "amendments": "true"}):
+                result = client.get(BASE, params={"subject": "还款还券"})
+                self.assertEqual(result.status_code, 200)
+                self.assertEqual(result.headers["cache-control"], "private, no-store")
+                self.assertIn("卖券还款", result.json()["matches"][0]["snippet"])
+                for params in ({"subject": "不存在"}, {"subject": ""},
+                               {"subject": "还款还券", "search": "通知"},
+                               {"subject": "还款还券", "amendments": "true"},
+                               {"search": ""}, {"search": "1 2 3 4 5"}, {"search": "比例", "amendments": "true"}):
                     self.assertEqual(client.get(BASE, params=params).status_code, 422)

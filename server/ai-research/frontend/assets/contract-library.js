@@ -758,7 +758,8 @@
                 }
                 search ??= site.ContractSearch.create({
                     box, node, button, field, message, initial, topics: TOPICS, offer, encodeTable,
-                    request: q => site.App.fetchJson(URL_BASE + "?search=" + encodeURIComponent(q), {signal, cache:"no-store"}),
+                    request: (q, business) => site.App.fetchJson(URL_BASE + (business ? "?subject=" : "?search=") +
+                        encodeURIComponent(q), {signal, cache:"no-store"}),
                     historyFor: doc => show("history", {row: doc, scroll:true}),
                     amend: (doc, key) => show("amendments", {row:doc, amendment:key, scroll:true}),
                     compare: rows => {

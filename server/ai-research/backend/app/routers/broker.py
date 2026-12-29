@@ -871,7 +871,7 @@ def margin_contracts(response: Response):
         raise HTTPException(503, detail="两融合同目录暂不可用，请稍后重试") from exc
 
 
-def _contract_read(response, uid=None, download=False, *, amendments=False, search=None):
+def _contract_read(response, uid=None, download=False, *, amendments=False, search=None, subject=None):
     from urllib.parse import quote
 
     from sqlalchemy.exc import SQLAlchemyError
@@ -885,13 +885,13 @@ def _contract_read(response, uid=None, download=False, *, amendments=False, sear
         raise HTTPException(404, "未找到可查看的合同存档", headers=headers)
     try:
         scope = contract_store.active()
-        if uid is None and not scope.records and search is None:
+        if uid is None and not scope.records and search is None and subject is None:
             return {"checked": scope.day, "documents": []}
         with engine.connect() as con:
-            if search is not None:
+            if search is not None or subject is not None:
                 if amendments or uid is not None:
                     raise contract_search.NarrowQuery()
-                return contract_search.search(con, scope, search)
+                return contract_search.search(con, scope, search, subject=subject)
             if uid is None:
                 return contract_store.library(con, scope, amendments=amendments)
             result = contract_store.read(con, scope, uid, file=download)
@@ -907,6 +907,8 @@ def _contract_read(response, uid=None, download=False, *, amendments=False, sear
         headers["Cross-Origin-Resource-Policy"] = "same-origin"
         return Response(content=blob, media_type="application/octet-stream", headers=headers)
     except contract_search.NarrowQuery as exc:
+        if subject is not None:
+            raise HTTPException(422, "专题不可用或结果过多，请改用关键词检索", headers=headers) from exc
         raise HTTPException(422, "请用 1 至 4 个关键词缩小检索范围，合计不超过 48 字", headers=headers) from exc
     except (OSError, LookupError, TypeError, ValueError, SQLAlchemyError) as exc:
         logger.warning("合同存档读取未完成 (%s)", type(exc).__name__)
@@ -914,8 +916,8 @@ def _contract_read(response, uid=None, download=False, *, amendments=False, sear
 
 
 @router.get("/broker/margin-contracts/library")
-def contract_library(response: Response, amendments: bool = False, search: str | None = None):
-    return _contract_read(response, amendments=amendments, search=search)
+def contract_library(response: Response, amendments: bool = False, search: str | None = None, subject: str | None = None):
+    return _contract_read(response, amendments=amendments, search=search, subject=subject)
 
 
 @router.get("/broker/margin-contracts/library/{uid}")

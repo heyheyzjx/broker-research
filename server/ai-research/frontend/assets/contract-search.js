@@ -58,6 +58,70 @@
             a.hit.page - b.hit.page || a.hit.table - b.hit.table || a.hit.row - b.hit.row);
     }
 
+    // A business subject is a fixed set of literal alternatives. The server
+    // identifies the set it used, so a legacy or late reply cannot pass for it.
+    const subjects = ["授信与额度","合约期限","展期续期","利率与费用","保证金比例与余额","担保品折算","维持担保比例","集中度","追加担保","强制平仓","还款还券","担保物转出","通知送达","合同变更","争议解决"];
+
+    function visiblePhrase(text, words) {
+        if (!text) return "";
+        let choice = "", at = text.length;
+        for (const word of words) {
+            const index = text.indexOf(word);
+            if (index >= 0 && (index < at || (index === at && choice.length < word.length))) {
+                choice = word;
+                at = index;
+            }
+        }
+        return choice;
+    }
+
+    function forSubject(docs, revision, name, reply) {
+        const words = reply?.words;
+        if (!subjects.includes(name) || reply?.subject !== name || !Array.isArray(words) ||
+            words.length < 1 || words.length > 24 || new Set(words).size !== words.length ||
+            !words.every(w => typeof w === "string" && /^[\u3400-\u9fff]{2,16}$/.test(w))) throw Error();
+        const rows = match(docs, revision, null, reply);
+        for (const {hit} of rows)
+            for (const part of [hit.snippet, hit.before, hit.after])
+                if (part && !visiblePhrase(part, words)) throw Error();
+        return rows;
+    }
+
+    // Include searchable editions with no hit in the denominator. An unindexed
+    // scan or a notice with no reviewed row is outside the scope of this count.
+    function reach(docs, rows, scope) {
+        const firms = new Map();
+        for (const doc of docs) {
+            const group = usable(doc) ? doc.kind :
+                !doc.retained && doc.amendmentCount ? "amendment" : null;
+            if (!group || (scope !== "all" && scope !== group)) continue;
+            if (!firms.has(doc.legal)) firms.set(doc.legal, {
+                broker:doc.broker, legal:doc.legal, total:0, old:0, files:new Set(),
+                main:0, supplement:0, prior:0, next:0, both:0
+            });
+            const row = firms.get(doc.legal);
+            row.total++;
+            if (doc.retained) row.old++;
+        }
+        for (const {doc, hit, group} of rows) {
+            if (scope !== "all" && scope !== group) continue;
+            const entry = firms.get(doc.legal);
+            entry.files.add(doc.id);
+            if (group === "amendment") entry[hit.before && hit.after ? "both" : hit.before ? "prior" : "next"]++;
+            else entry[group === "contract" ? "main" : "supplement"]++;
+        }
+        return [...firms.values()].sort((a,b) => Number(!a.files.size) - Number(!b.files.size) ||
+            byName.compare(a.broker,b.broker));
+    }
+
+    function reachCSV(list, name, scope, words, encodeTable) {
+        return encodeTable(["业务专题","检索词（任一）","材料范围","公示全称","券商","可检索份数","其中旧存档",
+            "命中份数","主合同条数","补充协议条数","仅修订前行数","仅修订后行数","前后均有行数"],
+        // The common encoder treats numeric zero as a missing cell.
+        list.map(x => [name, words.join("、"), groups[scope], x.legal, x.broker,
+            ...[x.total, x.old, x.files.size, x.main, x.supplement, x.prior, x.next, x.both].map(String)]));
+    }
+
     function filter(rows, state) {
         const list = rows.filter(r => (state.scope === "all" || r.group === state.scope) &&
             (!state.broker || r.doc.broker === state.broker));
@@ -72,10 +136,13 @@
         return batches.flat();
     }
 
-    function csv(list, query, encodeTable) {
-        return encodeTable(["关键词","公示全称","券商","材料类型","原件标题","原件版本","发布日期","生效或适用日",
+    function csv(list, query, encodeTable, words=null) {
+        const heading=words?["业务专题","检索词（任一）","正文首个匹配词","修订前首个匹配词","修订后首个匹配词"]:["关键词"];
+        const fields=hit => words?[query,words.join("、"), ...[hit.snippet, hit.before, hit.after]
+            .map(part=>visiblePhrase(part, words))]:[query];
+        return encodeTable([...heading,"公示全称","券商","材料类型","原件标题","原件版本","发布日期","生效或适用日",
             "旧存档","原件定位","原表标注","正文检索片段","修订前匹配片段","修订后匹配片段","官网原件","出处","存档编号","位置编号"],
-        list.map(({doc,hit,group,key}) => [query,doc.legal,doc.broker,groups[group],doc.title,doc.version,
+        list.map(({doc,hit,group,key}) => [...fields(hit),doc.legal,doc.broker,groups[group],doc.title,doc.version,
             doc.published,doc.effective,doc.retained ? "是":"否",position(hit),hit.action||"",
             hit.snippet||"",hit.before||"",hit.after||"",doc.url,doc.source,doc.id,key]));
     }
@@ -83,10 +150,11 @@
     function create(tools) {
         const {box,node,button,field,message,initial,request,topics,compare,amend,historyFor,offer,encodeTable} = tools;
         let state, run = 0;
-        const fresh = () => ({query:"",broker:"",scope:"all",byTime:false,page:1});
+        const fresh = () => ({query:"",business:false,broker:"",scope:"all",byTime:false,page:1});
         function save() {
             const p = new URLSearchParams({view:"contracts",category:"search"});
             if (state.query) p.set("topic",state.query);
+            if (state.business) p.set("mode","subject");
             if (state.broker) p.set("tag",state.broker);
             if (state.scope !== "all") p.set("scope",state.scope);
             if (state.byTime) p.set("sort","dates");
@@ -99,12 +167,12 @@
             const names = [...new Set([...indexed,...tables].map(r=>r.broker))].sort(byName.compare);
             if (!names.length) return message(box,"当前存档还没有可检索的条款或修订摘录。可到版本演进查阅原件。");
             if (first) state = {
-                query: (initial.get("topic") || "").trim(), broker:initial.get("tag") || "",
+                business: initial.get("mode")==="subject", query: (initial.get("topic") || "").trim(), broker:initial.get("tag") || "",
                 scope: initial.get("scope") || "all", byTime:initial.get("sort")==="dates",
                 page:Number(initial.get("page")||"1")
             };
             state ??= fresh();
-            const missing = state.broker && !names.includes(state.broker) || !Object.hasOwn(groups,state.scope) ||
+            const missing = state.business && !subjects.includes(state.query) || state.broker && !names.includes(state.broker) || !Object.hasOwn(groups,state.scope) ||
                 !positive(state.page);
             if (missing) {
                 message(box,"原有筛选已失效，请重新选择检索范围。");
@@ -132,35 +200,51 @@
             const hot=node(box,"div","cl-topics");
             const quick = new Map();
             for (const word of topics) quick.set(word,button(hot,word,"cl-topic",()=>search(word)));
+            const bar=node(box,"div","cs-subjects");
+            node(bar,"strong","","按业务找条款");
+            const picker=field(bar,"选择合同业务专题",[["","选择专题"],...subjects.map(t=>[t,t])],"");
+            picker.onchange=()=>search(picker.value,false,!!picker.value);
+            node(bar,"span","cl-note","同一主题多种写法，匹配任一词即可。");
             const result = node(box,"div","cs-result");
             const notice = node(result,"p","cl-note");
             notice.setAttribute("role","status");
             const output=node(result,"div","cs-output");
             form.onsubmit = e => { e.preventDefault(); search(input.value.trim()); };
-            function search(query, restoring=false) {
+            function search(query, restoring=false, business=false) {
                 const ticket = ++run;
-                if (!restoring) state={...fresh(),query};
-                input.value=query;
+                if (!restoring) state={...fresh(),query,business};
+                input.value=business ? "" : query;
+                picker.value=business ? query : "";
                 save();
                 output.replaceChildren();
-                for (const [w,b] of quick) b.setAttribute("aria-pressed",String(w===query));
+                for (const [w,b] of quick) b.setAttribute("aria-pressed",String(!business && w===query));
                 if (!query || query.length>48 || query.split(/\s+/u).length>4) {
                     notice.textContent="输入 1 至 4 个关键词，合计不超过 48 字，也可点选上方主题。";
                     return;
                 }
                 notice.textContent="正在查找与「"+query+"」有关的条款…";
-                request(query).then(data=>{
-                    if (valid() && ticket===run) showResults(match(docs,revision,query,data));
+                request(query,business).then(data=>{
+                    if (!valid() || ticket!==run) return;
+                    if (business) showResults(forSubject(docs,revision,query,data),data.words);
+                    else showResults(match(docs,revision,query,data));
                 }).catch(error=>{
                     if (!valid() || ticket!==run) return;
                     output.replaceChildren();
-                    notice.textContent=error?.status===422 ? "检索范围过大或关键词无效，请缩小范围后再试。" :
+                    notice.textContent=error?.status===422 ?
+                        (business ? "该专题无法完整列出，请改用关键词检索。" : "检索范围过大或关键词无效，请缩小范围后再试。") :
                         "检索失败或存档目录已更新，请重试或刷新页面。";
-                    button(output,"重新检索","cl-action",()=>search(query,true));
+                    button(output,"重新检索","cl-action",()=>search(query,true,business));
                 });
             }
-            function showResults(rows) {
-                const query = state.query;
+            function showResults(rows, words=null) {
+                const {query,business} = state;
+                if (business) {
+                    const evidence=node(output,"div","cs-evidence");
+                    node(evidence,"strong","","匹配任一词");
+                    node(evidence,"span","",words.join("、"));
+                    node(evidence,"p","cl-note","同一条款或修订行只计一次。命中仅供定位，未命中也可能是措辞不同。各版本含历史资料，适用规则请核对原件。");
+                }
+                const distribution=business ? node(output,"details","cs-distribution") : null;
                 const picks=new Map();
                 const toolbar=node(output,"div","cl-actions cs-filters");
                 const counts = new Map();
@@ -169,7 +253,7 @@
                     ...names.map(n=>[n,n+" · "+(counts.get(n)||0)])],state.broker);
                 const scope=field(toolbar,"限定检索材料",Object.entries(groups),state.scope);
                 const sort=field(toolbar,"检索排序",[["mix","券商轮排"],["dates","按材料日期"]],state.byTime?"dates":"mix");
-                const download=button(toolbar,"导出检索结果","cl-action",()=>offer(csv(filter(rows,state),query,encodeTable),"条款检索"));
+                const download=button(toolbar,"导出检索结果","cl-action",()=>offer(csv(filter(rows,state),query,encodeTable,words),"条款检索"));
                 const tray=node(output,"div","cl-actions cs-tray");
                 const list=node(output,"div","cs-hits");
                 const pages=node(output,"div","cl-actions cs-pages");
@@ -187,6 +271,41 @@
                     button(tray,"对比所选条款","cl-action",()=>compare([...picks.values()],query)).disabled=picks.size<2;
                     node(tray,"span","cl-note","每份原件选一条。切换筛选保留选择，重新检索会清空。");
                 };
+                function overview() {
+                    if (!business) return;
+                    distribution.replaceChildren();
+                    const list = reach(docs, rows, state.scope);
+                    const heading = node(distribution,"summary","cs-summary");
+                    node(heading,"strong","","各家命中分布");
+                    node(heading,"span","cl-count",groups[state.scope]+" · "+
+                        list.filter(x=>x.files.size).length+" / "+list.length+" 家");
+                    if (!list.length) return message(distribution,"此类材料还没有可检索的存档。");
+                    const line = node(distribution,"div","cl-actions cs-wide");
+                    node(line,"span","cl-note","按材料范围统计所有可检索券商。选券商查看下方原文片段。");
+                    button(line,"导出专题分布","cl-action",()=>
+                        offer(reachCSV(list,query,state.scope,words,encodeTable),"合同专题分布"));
+                    const panel = node(distribution,"div","cs-firms");
+                    for (const x of list) {
+                        const b = button(panel,"","cs-firm",()=>{
+                            source.value=state.broker===x.broker?"":x.broker;
+                            source.onchange();
+                            source.focus({preventScroll:true});
+                            toolbar.scrollIntoView({block:"start"});
+                        });
+                        b.setAttribute("aria-pressed", String(state.broker===x.broker));
+                        b.title=x.legal;
+                        node(b,"strong","",x.broker);
+                        node(b,"span","cl-count","命中 "+x.files.size+" / "+x.total+" 份"+
+                            (x.old?" · 含旧存档 "+x.old+" 份":""));
+                        const details = [];
+                        if (x.main) details.push("主合同 "+x.main+" 条");
+                        if (x.supplement) details.push("补充协议 "+x.supplement+" 条");
+                        if (x.prior) details.push("仅修订前 "+x.prior+" 行");
+                        if (x.next) details.push("仅修订后 "+x.next+" 行");
+                        if (x.both) details.push("前后均有 "+x.both+" 行");
+                        node(b,"span","cl-note",details.join(" · ") || "未命中");
+                    }
+                }
                 function renderHit(row) {
                     const {doc,hit,group,key}=row;
                     const item=node(list,"article","cs-hit");
@@ -200,8 +319,8 @@
                         if (!value) return;
                         const line=node(item,"p","cs-text");
                         if (label) node(line,"strong","",label+"  ");
-                        const needle = query.normalize("NFKC").toLowerCase().split(/\s+/u)[0];
-                        const low=value.toLowerCase();
+                        const needle = business ? visiblePhrase(value,words) : query.normalize("NFKC").toLowerCase().split(/\s+/u)[0];
+                        const low=business ? value : value.toLowerCase();
                         const start=low.length===value.length ? low.indexOf(needle) : -1;
                         if (start<0 || !needle) line.append(value);
                         else {
@@ -237,6 +356,7 @@
                     save();
                     notice.textContent="「"+query+"」 · "+unique(matches)+" 家券商 · "+n+" 条正文 · "+(matches.length-n)+" 行修订";
                     download.disabled=!matches.length;
+                    overview();
                     list.replaceChildren();
                     pages.replaceChildren();
                     selected();
@@ -255,10 +375,10 @@
                 };
                 paint();
             }
-            search(state.query,true);
+            search(state.query,true,state.business);
         }
         return {open};
     }
-    if (typeof module !== "undefined" && module.exports) module.exports={match,filter,csv,position};
+    if (typeof module !== "undefined" && module.exports) module.exports={match,filter,csv,position,subjects,forSubject,reach,reachCSV};
     else site.ContractSearch={create};
 })(globalThis);
