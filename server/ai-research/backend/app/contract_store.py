@@ -9,7 +9,7 @@ import re
 
 import sqlalchemy as sa
 
-from app import contract_amendments, contract_outline
+from app import contract_amendments, contract_objections, contract_outline
 from app import margin_contracts as catalog
 
 SCHEMA = "margin_archive"
@@ -229,6 +229,10 @@ def library(con, current, *, amendments=False):
         row.pop("reading")
         row.pop("digest")
         # Replaced files remain readable, but their superseded transcriptions are withdrawn.
+        row.pop("objection", None)
+        if not row["retained"] and "objection" in current.records[row["id"]]:
+            row["objection"] = contract_objections.public_excerpt(
+                current.records[row["id"]]["objection"], row["fileType"], row["pages"])
         row.pop("amendments", None)
         if not row["retained"] and "amendments" in current.records[row["id"]]:
             data = current.records[row["id"]]["amendments"]
