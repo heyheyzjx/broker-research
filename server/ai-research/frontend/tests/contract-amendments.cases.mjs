@@ -72,3 +72,34 @@ test("PDF 对读只合并汉字间的排版换行，保留原数值、符号和�
     assert.equal(displayed(rows[2].r.before,false),"保证\n金１２０％");
     assert.equal(csv(rows,(_,entries)=>entries)[0][12],"保证\n金１２０％");
 });
+
+test("原表说明独立参与检索、混合导出保留空白，缺列和错位均停止", () => {
+    function explained() {
+        const {docs,data} = sample(), table = data.documents[0].table;
+        Object.assign(docs[1], {kind:"comparison", fileType:"xlsx"});
+        Object.assign(table, {beforeHeading:"原合同条款", afterHeading:"修改后合同条款",
+            noteHeading:"修订说明", noteColumn:4});
+        table.rows.forEach((r,i) => Object.assign(r, {action:"", note:i ? "明确适用条件" : "调整担保要求"}));
+        Object.assign(table.rows[1], {before:"",after:"办理手续"});
+        return {docs,data,table};
+    }
+    const {docs,data} = explained();
+    const rows = join(docs,data);
+    assert.deepEqual(select(rows,{query:"条件 办理"}),[rows[3]]);
+    const tableOf = (fields,raw) => raw.map(r => Object.fromEntries(fields.map((s,i) => [s,r[i]])));
+    assert.ok(!("修订说明" in csv(rows.slice(0,2),tableOf)[0]));
+    const lines = csv(rows,tableOf);
+    assert.equal(lines[0]["说明列号"],"");
+    assert.equal(lines[2]["修订说明"],"调整担保要求");
+    assert.equal(lines[3]["原表标注"],"");
+    assert.equal(lines[3]["原表列名（说明）"],"修订说明");
+    for (const mutate of [
+        t => t.noteColumn=3,t => delete t.noteColumn,t => delete t.noteHeading,
+        t => t.afterHeading="修订说明",t => t.rows[1].note=" ",t => t.rows[1].action="新增",
+        t => t.rows[1].after="", t => delete t.rows[1].note, t => t.rows[1].table=2
+    ]) {
+        const {docs,data,table} = explained();
+        mutate(table);
+        assert.throws(() => join(docs,data));
+    }
+});
