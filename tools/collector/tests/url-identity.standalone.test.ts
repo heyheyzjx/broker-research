@@ -288,3 +288,87 @@ test("keep the eligibility direction, actual client and required steps of a serv
     reject(rule(left), rule(right));
   }
 });
+
+const leftTime = "2026-02-12 09:13:07";
+const rightTime = "2026-03-14 13:26:20";
+const detailedGuide =
+  "使用手机进入信用业务，核验账户状态和交易经验，核对日均资产、人脸识别与数字证书。" +
+  "预约时先确认风险揭示和身份信息，观看四项视频，知识测试须达到80分，每日最多3次。通过后提交短信验证码。" +
+  body +
+  "核对已签署文件和联系人信息。留意后续消息，变更交易权限前请阅读相关说明。";
+const post = (published: string, text = detailedGuide, clock = published, label = "发布时间：") => ({
+  publishedLocal: published,
+  publisherName: "示例信用业务",
+  body: `${label}${clock} ${text}`,
+  excerpt: "手机预约操作说明",
+});
+test("only a verified publication clock may vary between otherwise identical WeChat guides", () => {
+  const a = post(leftTime);
+  const b = post(rightTime);
+  assert.equal(compare(a, b), "guide");
+  assert.equal(compare({ ...a, summary: "简明教程。" }, { ...b, summary: "按步骤办理。" }), "guide");
+  for (const label of ["", "示例信用业务 ", base.title + " 示例信用业务 ", "发表于 "]) {
+    assert.equal(
+      compare(
+        post(leftTime, detailedGuide, leftTime.slice(0, 16), label),
+        post(rightTime, detailedGuide, rightTime.slice(0, 16), label),
+      ),
+      "guide",
+    );
+  }
+  assert.equal(
+    compare(post(leftTime, detailedGuide, "2026年2月12日 9:13"), post(rightTime, detailedGuide, "2026年3月14日 13:26")),
+    "guide",
+  );
+  assert.equal(
+    compare(
+      { ...a, body: detailedGuide + " 发布于 " + leftTime },
+      { ...b, body: detailedGuide + " 发布于 " + rightTime },
+    ),
+    "guide",
+  );
+  const credited = (when: string) => ({ ...post(when, detailedGuide, when, "作者：示例投教 "), author: "示例投教" });
+  assert.equal(compare(credited(leftTime), credited(rightTime)), "guide");
+  reject(credited(leftTime), { ...credited(rightTime), author: "其他账号" });
+  reject(a, { ...b, publishedLocal: null });
+  reject(a, { ...b, publishedLocal: rightTime.slice(0, -1) + "1" });
+  reject(a, { ...b, publishedLocal: "2026-03-14 13:25:20" });
+  reject(a, { ...b, source_id: "other" });
+  reject(a, { ...b, url: wechat(3, "other") });
+  reject(a, { ...b, media: '[{"kind":"image","url":"https://example.org/a"}]' });
+  reject(a, { ...b, excerpt: "新增补充说明" });
+  reject(a, { ...b, title: base.title + "修订" });
+  reject(a, { ...b, clipped: true });
+  reject(a, post(rightTime, detailedGuide.replace("80分", "81分")));
+  reject(a, post(rightTime, detailedGuide.replace("3次", "2次")));
+  reject(a, post(rightTime, detailedGuide.replace("手机", "电脑")));
+  reject(a, post(rightTime, detailedGuide.replace("先确认", "无需确认")));
+  reject(a, post(rightTime, detailedGuide + "另需提供凭证。"));
+  reject(post(leftTime, body), post(rightTime, body));
+  reject({ ...a, url: "https://example.org/feed/1" }, { ...b, url: "https://example.org/feed/2" });
+  reject({ ...a, url: "https://mp.weixin.qq.com/s/source1" }, { ...b, url: "https://mp.weixin.qq.com/s/source2" });
+});
+test("deadlines, effective dates and recurring reports stay independent even when posted at that time", () => {
+  reject(
+    { ...post(leftTime, detailedGuide, leftTime, ""), title: "市场指数最新动态" },
+    { ...post(rightTime, detailedGuide, rightTime, ""), title: "市场指数最新动态" },
+  );
+  for (const lead of ["生效时间：", "办理时段 ", "请于 ", "申请截止 ", "交易时间：", "开放时间 "]) {
+    reject(post(leftTime, detailedGuide, leftTime, lead), post(rightTime, detailedGuide, rightTime, lead));
+  }
+  for (const lead of ["起受理", "之前", "生效", "实施", "-", " 至 ", "结束", "今日起", "自发布之日开始"]) {
+    reject(post(leftTime, lead + detailedGuide), post(rightTime, lead + detailedGuide));
+  }
+  for (const title of [base.title + "（第七期）", base.title + " 2026", base.title + "周报", base.title + "修订版"]) {
+    reject({ ...post(leftTime), title }, { ...post(rightTime), title });
+  }
+  reject(
+    post(leftTime, detailedGuide + " 有效期至2026年4月15日。"),
+    post(rightTime, detailedGuide + " 有效期至2026年4月16日。"),
+  );
+  reject(
+    post(leftTime, detailedGuide + " 生效时间 " + leftTime),
+    post(rightTime, detailedGuide + " 生效时间 " + rightTime),
+  );
+  reject(post(leftTime, detailedGuide, leftTime.slice(0, 10)), post(rightTime, detailedGuide, rightTime.slice(0, 10)));
+});

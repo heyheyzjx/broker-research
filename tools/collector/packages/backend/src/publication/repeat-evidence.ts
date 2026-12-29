@@ -8,6 +8,9 @@ export interface Material {
   url: string;
   guid: string | null;
   title: string;
+  publishedLocal?: string | null;
+  publisherName?: string | null;
+  author?: string | null;
   excerpt: string | null;
   body: string | null;
   clipped: boolean;
@@ -181,6 +184,58 @@ function serviceKey(t: string) {
     .replace(/指引|教程/g, "指南");
 }
 
+// A repost may include the publisher's timestamp in the extracted page header.
+// Keep the raw body intact. Only consider a full clock that can be checked against the
+// source publication time. A publication time is never inferred from discovery or scoring.
+function stampedCopy(body: string, title: string, material: Material) {
+  const published = material.publishedLocal;
+  if (!published || !/^20\d\d-\d\d-\d\d \d\d:\d\d:\d\d$/u.test(published) || body.length < 180) return null;
+  const stamps = body.matchAll(
+    /(?<!\d)(20\d\d)([-./年])(\d{1,2})([-./月])(\d{1,2})(日?)(\s+)(\d{1,2}):(\d\d)(?::(\d\d))?(?![\d:]|[.]\d)/gu,
+  );
+  let result: string | null = null;
+  for (const m of stamps) {
+    const [token, year, sep, month, middle, day, suffix, , hour, minute, second] = m;
+    if (sep === "年" ? middle !== "月" || suffix !== "日" : middle !== sep || suffix !== "") continue;
+    const clock = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")} ${hour.padStart(2, "0")}:${minute}`;
+    if (second ? clock + ":" + second !== published : clock !== published.slice(0, 16)) continue;
+    if (result !== null) return null;
+
+    const before = body.slice(0, m.index);
+    const after = body.slice(m.index + token.length);
+    const labelled = /(?:发布时间|发布于|发表于|发文时间|发表时间|推送时间)[: ]*$/u.test(before);
+    // Only recognise a standalone masthead or an explicitly labelled footer.
+    // A timestamp embedded in policy language (including the opening sentence) is material.
+    if (before.length > 160 && !(labelled && after.length <= 64)) return null;
+    const source = clean(material.publisherName ?? null);
+    const author = clean(material.author ?? null);
+    // Without a publisher label require a verifiable byline or a service masthead.
+    const byline = [title, source, author].filter((s) => s.length >= 2 && s.length <= 120 && before.includes(s));
+    if (!labelled && !byline.length && (before.trim() || !guide.test(title) || !instructions.test(title))) return null;
+    let lead = before;
+    for (const name of byline.sort((a, b) => b.length - a.length)) lead = lead.replaceAll(name, "");
+    lead = lead.replace(
+      /微信公众号|公众号|微信号|微信|来源|原创|作者|发布于|发表于|发布时间|发文时间|发表时间|推送时间|北京时间|阅读原文|阅读更多/gu,
+      "",
+    );
+    if (!labelled && /[\p{L}\p{N}]/u.test(lead)) return null;
+    if (
+      /^[\s，,。:：;；()【】\[\]·]*([至到起前后]|之[前后]|以[前后]|生效|执行|开始|截止|止|办理|实施|开放|暂停|结束|有效|启用|受理|关闭|恢复|调整|[-—~–])/u.test(
+        after,
+      )
+    )
+      return null;
+    if (
+      /(?:即日起|今天|今日|本日|次日|昨日|明日|明天|下周|本周|当日起|当天起|发布之日|发布日期|发文之日|推送之日|公告之日|发布日起|自发布|本月起|限时)/u.test(
+        body,
+      )
+    )
+      return null;
+    result = JSON.stringify([before, sep, !!second, after]);
+  }
+  return result;
+}
+
 export function prepare(m: Material) {
   const address = wechatAddress(m.url);
   const guid = address && wechatAddress(m.guid);
@@ -209,6 +264,16 @@ export function prepare(m: Material) {
         ? "guide"
         : null;
   return {
+    stamped:
+      !m.clipped &&
+      address &&
+      accounts.size === 1 &&
+      title.length >= 6 &&
+      !update.test(title) &&
+      article &&
+      variety >= 55
+        ? stampedCopy(body, title, m)
+        : null,
     source: m.source_id,
     account: [...accounts][0],
     mixed: accounts.size > 1,
@@ -257,8 +322,23 @@ export function evidence(a: Prepared, b: Prepared): Evidence | "review" | null {
   if (!a.title || !b.title || a.clipped || b.clipped || a.dates !== b.dates) return null;
   const title = a.title === b.title;
 
-  if (a.body && b.body && a.body !== b.body) return null;
   if (a.series || b.series) return null;
+  if (a.body && b.body && a.body !== b.body) {
+    // Identical remaining material and the same publishing account are both required.
+    // A common headline, summary, cover, or a date-like string alone cannot satisfy this.
+    if (
+      title &&
+      !a.dates &&
+      a.account &&
+      a.account === b.account &&
+      a.stamped &&
+      a.stamped === b.stamped &&
+      a.media === b.media &&
+      a.excerpt === b.excerpt
+    )
+      return a.topic === "guide" && b.topic === "guide" ? "guide" : "body";
+    return null;
+  }
   const sameBody = !!a.body && a.body === b.body;
   const conflicted = !sameBody && a.excerpt && b.excerpt && a.excerpt !== b.excerpt;
   if (redirect && a.media === b.media && !conflicted && (title || (sameBody && a.prose))) return "post";

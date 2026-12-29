@@ -269,11 +269,12 @@ async function article(
     selected?: boolean;
     web?: boolean;
     guid?: string;
+    when?: Date;
     excerpt?: string;
   } = {},
 ) {
   const i = ++repeatSequence;
-  const date = new Date(Date.now() - (200 - i) * 86400000);
+  const date = opts.when ?? new Date(Date.now() - (200 - i) * 86400000);
   const url = opts.web
     ? "https://example.invalid/archive/" + T + "/" + i
     : "https://mp.weixin.qq.com/s?__biz=publisher&idx=1&mid=" + i + "&sn=" + T;
@@ -563,4 +564,32 @@ test("a release waiting for its source compares against the winner that just bec
     [true, false],
   );
   await assertOne(ids);
+});
+
+test("a reprinted guide with a different header clock keeps one searchable card without overwriting the source", async () => {
+  const { reviewRepeats } = await import("@aihot/backend/publication/reconcile");
+  const s = await source();
+  const procedure =
+    first +
+    next +
+    "申请时核对身份、营业网点、所属客户经理，按提示签署电子文件，知识测试须达到80分，每日最多3次。认真阅读风险揭示，妥善保存回执和协议。";
+  const times = ["2025-03-01 09:14", "2025-03-02 11:03", "2025-03-03 15:21", "2025-03-04 10:18"];
+  const ids: string[] = [];
+  for (const [i, time] of times.entries()) {
+    const text = i === 2 ? procedure.replace("80分", "90分") : procedure;
+    const id = await article(s, howTo, {
+      body: howTo + " Example credit desk " + time + " " + text,
+      excerpt: "办理渠道及流程。",
+      when: new Date(time.replace(" ", "T") + ":24+08:00"),
+      summary: i % 2 ? first : next,
+    });
+    ids.push(id);
+    await publishArticle(id);
+  }
+  const both = [ids[0], ids[1], ids[3]];
+  await assertOne(both);
+  assert.ok((await status([ids[2]]))[0].eligible);
+  assert.equal((await sql`SELECT COUNT(DISTINCT body_text)::int AS n FROM articles WHERE id IN ${sql(ids)}`)[0].n, 4);
+  const review = await sql.begin("isolation level repeatable read read only", (tx) => reviewRepeats(tx, new Date()));
+  assert.ok(!review.changes.some((r) => ids.includes(r.article)));
 });
