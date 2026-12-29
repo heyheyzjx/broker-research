@@ -268,6 +268,60 @@ export function study(
   return { mode, separate, focus, metric, rows, points };
 }
 
+// A note can be written on any session. Compare the same underlying, not a
+// hypothetical fill, a short return or the P&L of the policy's account.
+export function noteOutcomes(days, notes, { mode = "blind", horizon = 20, separate = true } = {}) {
+  choice(mode, ["blind", "review"], "笔记类型");
+  choice(horizon, [1, 5, 10, 20, 60], "观察窗口");
+  check(typeof separate === "boolean", "请确认是否排除重叠");
+  const byDate = new Map();
+  for (const n of notes) {
+    check(!byDate.has(n.date), "同日有多条笔记，请核对后再复盘");
+    byDate.set(n.date, n);
+  }
+  const rows = [];
+  const groups = new Map();
+  const counts = { mature: 0, immature: 0, blocked: 0, missing: 0, overlap: 0, pending: 0 };
+  let next = 0;
+  // Walk sessions in order even when the imported notes are in a different order.
+  for (const [i, d] of days.entries()) {
+    const n = byDate.get(d.date);
+    if (!n) continue;
+    byDate.delete(d.date);
+    if (n.mode !== mode) continue;
+    if (!groups.has(n.action)) groups.set(n.action, []);
+    const f = excursion(days, i, horizon);
+    let status = f.status;
+    if (status === "blocked" && !days[i + 1].tradedOpen) status = "missing";
+    if (status === "mature" && separate && i < next) status = "overlap";
+    counts[status]++;
+    if (status === "mature") {
+      groups.get(n.action).push(f.move);
+      if (!n.review) counts.pending++;
+      next = i + horizon;
+    }
+    rows.push({
+      date: d.date,
+      note: n,
+      decision: d.decision,
+      order: d.order,
+      start: days[i + 1]?.date ?? null,
+      until: days[i + horizon]?.date ?? null,
+      move: f.move ?? null,
+      status,
+    });
+  }
+  check(byDate.size === 0, "笔记日期超出本次研究范围");
+  return {
+    mode,
+    horizon,
+    separate,
+    counts,
+    rows,
+    groups: [...groups].map(([action, values]) => ({ action, ...distribution(values) })),
+  };
+}
+
 export function thresholds(items) {
   const values = list(items, 10, "分组界线").map((n) => number(n, -1e15, 1e15, "分组界线"));
   for (let i = 1; i < values.length; i++) check(values[i] > values[i - 1], "分组界线必须严格递增");

@@ -389,7 +389,11 @@ export function library(s) {
             )),
     ) +
     panel(
-      heading("本次研究笔记", btn("note", "记一笔", { icon: "edit" }), "按研究编号和交易日分别保留。") +
+      heading(
+        "本次研究笔记",
+        flex(btn("show-outcomes", "判断复核", { icon: "history" }) + btn("note", "记一笔", { icon: "edit" }), "wrap"),
+        "按研究编号和交易日分别保留。",
+      ) +
         (s.notes.length
           ? table(
               ["日期", "模式", "判断", "信心", "当时依据", "事后复核"],
