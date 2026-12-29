@@ -185,3 +185,32 @@ test("仅按同一种日期和同一明细目录找最近参照，同日、缺�
     assert.equal(grid.previous([{...old,directory:{...old.directory,index:"other"}}],latest),null);
     assert.equal(grid.previous([{...old,legal:"另一个主体"}],latest),null);
 });
+
+test("还款只按原句内核过的场景筛选，保留编号与天数的间隔",()=>{
+    const input=source(), d=input[0][0], packet=input[2].documents.find(x=>x.id===d.id);
+    const phrase="对于多笔融资交易";
+    const quote=phrase+"，乙方有权要求甲方按以下顺序偿还债务：1. 22个自然日（含）内到期的合约依次偿还；2.再依次偿还本券；3.剩余部分按到期日偿还。";
+    const match={topic:"repayment",ordinal:9,label:"第九条",firstPage:1,lastPage:1,
+        quote,marks:[{role:"scenario",unit:"loans",text:phrase}]};
+    d.conditionCount++;
+    packet.items.push(match);
+    const rows=reviewed(...input);
+    const found=select(rows,"","loans","22个自然日");
+    assert.equal(found.length,1);
+    assert.equal(found[0].parts.map(x=>x.text).join(""),quote);
+    assert.equal(select(rows,"","cash","").length,0);
+    const enc=(fields,lines)=>lines.map(line=>Object.fromEntries(fields.map((k,i)=>[k,line[i]])));
+    const [row]=csv(found,enc);
+    assert.equal(row["还款场景原话"],phrase);
+    assert.equal(row["条文摘录（已合并空白）"],quote);
+    assert.equal(csv(rows.filter(x=>x.item.topic==="withdrawal"),enc)[0]["还款场景原话"],undefined);
+    for (const change of [a=>a.marks[0].unit="cash",a=>a.marks.push(a.marks[0]),
+        a=>a.marks[0].text="对于多笔融资合约",a=>a.quote=a.quote.replace("1. 22","1.22"),
+        a=>a.quote=a.quote.replace("1. 22","1. 2 2"),a=>a.quote=a.quote.replace("1. 22","1.\n22"),
+        a=>a.quote=a.quote.replace("1. 22","1. 22<"),a=>a.quote=a.quote.replace("1. 22","1. 2\u200b2"),
+        a=>a.marks[0].role="rate",a=>a.quote+="还有例外。",a=>a.marks[0].unit="toString"]) {
+        const fresh=structuredClone(input);
+        change(fresh[2].documents.find(x=>x.id===d.id).items.at(-1));
+        assert.throws(()=>reviewed(...fresh));
+    }
+});

@@ -111,6 +111,69 @@ class Conditions(TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 marked(bad)
 
+    def test_repayment_record_anchors_a_method_not_an_inferred_date(self):
+        examples = [
+            ("sale", "选择卖券还款方式",
+             "甲方选择卖券还款方式卖出信用证券账户内证券所得价款，若未指定合约，则按到期日依次偿还。"),
+            ("cash", "选择“现金直接还款”方式",
+             "甲方选择“现金直接还款”方式偿还融资负债的，将按照融资“先发生先偿还”的原则逐笔偿还。"),
+            ("loans", "对于多笔融资合约",
+             "除甲方指定合约外，对于多笔融资合约，甲方应按融资交易发生时间的先后顺序首先偿还发生在先的债务。"),
+            ("sold", "卖出信用账户内融资买入尚未了结合约的证券所得价款",
+             "客户卖出信用账户内融资买入尚未了结合约的证券所得价款，应当先偿还其融资欠款；"
+             "客户未了结相关融券交易前，融券卖出所得资金除买券还券外不得另作他用。"),
+        ]
+        for unit, phrase, quote in examples:
+            with self.subTest(unit=unit):
+                self.assertEqual(conditions.markers(dict(topic="repayment", quote=quote)),
+                                 [dict(role="scenario", unit=unit, text=phrase)])
+        bad = [
+            examples[3][2].replace("应当", "不得"),
+            examples[1][2].replace("现金直接还款", "买券还券"),
+            examples[1][2].replace("融资负债", "融券负债"),
+            examples[0][2].replace("甲方选择", "甲方禁止选择"),
+            examples[0][2].replace("选择", "未选择"),
+            examples[0][2].replace("选择", "建议不要选择"),
+            examples[0][2].replace("选择", "已撤销选择"),
+            examples[0][2].replace("依次偿还", "不依次偿还"),
+            examples[0][2].replace("依次偿还", "另外讨论；融券合约优先偿还"),
+            examples[0][2].replace("依次偿还", "不再依次偿还"),
+            examples[0][2].replace("依次偿还", "依次偿还的约定失效"),
+            examples[2][2] * 2,
+            "对于同一标的的多笔融券交易，先偿还到期日在前的债务。",
+            "甲方可以采用卖券还款或直接还款，其中指定合约优先偿还。",
+            "对于多笔融资合约，甲方应按融资交易新规定，先偿还罚息。",
+        ]
+        for quote in bad:
+            with self.subTest(quote=quote), self.assertRaises(ValueError):
+                conditions.markers(dict(topic="repayment", quote=quote))
+
+    def test_repayment_retains_numbered_item_separator_on_both_sides(self):
+        quote = ("对于多笔融资交易，乙方有权要求甲方按以下顺序偿还债务：1. 22个自然日（含）内到期的合约依次偿还；"
+                 "2.再依次偿还本券；3.剩余部分按到期日偿还。")
+        raw = quote.replace("22个", "22 个")
+        item = dict(topic="repayment", ordinal=4, quote=quote, firstPage=2, lastPage=2)
+
+        def add(packet, _):
+            packet["format"] = "contract-conditions/4"
+            packet["items"].append(item)
+
+        pages = [PAGES[0], PAGES[1] + raw]
+        for text in (raw.replace("1. 22", "1.22"), raw.replace("22 ", "2 2 "), raw.replace("22", "32")):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                self.load(data(add, pages=[PAGES[0], PAGES[1] + text]))
+        for altered in ("1.22", "1. 2 2", "1. 22 ", "1 . 22"):
+            with self.assertRaises(ValueError):
+                conditions.markers(dict(item, quote=quote.replace("1. 22", altered)))
+        with self.assertRaises(ValueError):
+            data(lambda p, _: p["items"].append(item), pages=pages)
+        values = data(add, pages=pages)
+        self.load(values)
+        with self.engine.connect() as con:
+            result = store.condition_report(con, values[0])["documents"][0]["items"][-1]
+        self.assertEqual(result["quote"], quote)
+        self.assertEqual(result["marks"], [dict(role="scenario", unit="loans", text="对于多笔融资交易")])
+
     def test_interest_operands_do_not_cross_into_lending_fees(self):
         amount = "融资金额"
         rate = "融资年利率÷365"
