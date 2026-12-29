@@ -871,7 +871,7 @@ def margin_contracts(response: Response):
         raise HTTPException(503, detail="两融合同目录暂不可用，请稍后重试") from exc
 
 
-def _contract_read(response, uid=None, download=False):
+def _contract_read(response, uid=None, download=False, *, amendments=False):
     from urllib.parse import quote
 
     from sqlalchemy.exc import SQLAlchemyError
@@ -889,7 +889,7 @@ def _contract_read(response, uid=None, download=False):
             return {"checked": scope.day, "documents": []}
         with engine.connect() as con:
             if uid is None:
-                return contract_store.library(con, scope)
+                return contract_store.library(con, scope, amendments=amendments)
             result = contract_store.read(con, scope, uid, file=download)
         if result is None:
             raise HTTPException(404, "未找到可查看的合同存档", headers=headers)
@@ -908,8 +908,8 @@ def _contract_read(response, uid=None, download=False):
 
 
 @router.get("/broker/margin-contracts/library")
-def contract_library(response: Response):
-    return _contract_read(response)
+def contract_library(response: Response, amendments: bool = False):
+    return _contract_read(response, amendments=amendments)
 
 
 @router.get("/broker/margin-contracts/library/{uid}")

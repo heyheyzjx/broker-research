@@ -62,7 +62,7 @@ def check(browser, width):
     page.route(INDEX + "/*", serve)
     page.goto(PAGE + "?view=contracts")
     modes = page.locator(".cl-mode")
-    expect(modes).to_have_count(4)
+    expect(modes).to_have_count(5)
     expect(page.locator(".mc-rows > article")).to_have_count(8)
     assert not requested
     page.locator(".mc-rows > article").first.get_by_text("版本与存档").click()
@@ -259,11 +259,88 @@ def failure(browser):
     page.close()
 
 
+def revisions(browser, width):
+    page = browser.new_page(viewport={"width": width, "height": 800}, accept_downloads=True)
+    page.set_default_timeout(6000)
+    data, library, _ = fixture()
+    calls, errors, details = [], [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    for i in (0, 1):
+        row = library["documents"][i]
+        row.update(amendmentCount=2, amendmentKey=str(i)*64)
+        if i == 0:
+            row.update(fileType="docx", pages=0)
+        details.append(dict(id=row["id"], amendmentKey=row["amendmentKey"], table=dict(
+            beforeColumn=3, afterColumn=2, beforeHeading="原文", afterHeading="2025 年 3 月版",
+            rows=[dict(page=i, table=1, row=2, label="第二章 第十四条", action="修改",
+                       before="甲方应在到期日前五个交易日提出展期申请。", after="甲方应在到期日前三个交易日提出展期申请。"),
+                  dict(page=i, table=1, row=5, label="新增内容", action="新增", before="", after="=附表，保证金<img src=x>")])))
+
+    def serve(route):
+        calls.append(route.request.url)
+        if len(calls) == 1:
+            return route.fulfill(json={"documents": [dict(details[0], amendmentKey="f"*64), details[1]]})
+        return route.fulfill(json={"documents": details})
+    page.route(API, lambda r: r.fulfill(json=data))
+    page.route(INDEX, lambda r: r.fulfill(json=library))
+    page.route(INDEX + "?amendments=true", serve)
+    page.goto(PAGE + "?view=contracts&category=history")
+    expect(page.locator(".cl-to-amendments")).to_have_count(2)
+    assert not calls
+    page.locator(".cl-nav").get_by_text("修订表").click()
+    expect(page.locator(".ca-item")).to_have_count(0)
+    page.get_by_text("重试读取修订表").click()
+    expect(page.locator(".ca-result")).to_contain_text("4 行匹配")
+    expect(page.locator(".ca-before del")).to_have_text("五")
+    expect(page.locator(".ca-after ins")).to_have_text("三")
+    expect(page.locator(".ca-before")).to_contain_text("原表第 3 列")
+    expect(page.locator(".ca-location")).to_have_text("表 1 · 行 2")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    page.get_by_role("button", name="标出差异").click()
+    expect(page.locator(".ca-item del")).to_have_count(0)
+    page.get_by_role("button", name="下一行").click()
+    expect(page.locator(".ca-before")).to_contain_text("留空")
+    expect(page.locator(".ca-after")).to_contain_text("<img src=x>")
+    assert not page.locator(".ca-item img").count()
+    page.locator(".ca-topics").get_by_text("展期").click()
+    expect(page.locator(".ca-result")).to_contain_text("2 行匹配")
+    page.get_by_role("button", name="下一行").click()
+    expect(page.locator(".ca-location")).to_have_text("PDF 第 1 页 · 表 1 · 行 2")
+    page.reload()
+    expect(page.locator(".ca-location")).to_have_text("PDF 第 1 页 · 表 1 · 行 2")
+    expect(page.get_by_label("检索修订表")).to_have_value("展期")
+    expect(page.get_by_role("button", name="下一行")).to_be_disabled()
+    page.locator(".ca-links").get_by_text("版本演进").click()
+    expect(page.locator(".cl-target")).to_have_count(1)
+    page.locator(".cl-target .cl-to-amendments").click()
+    expect(page.get_by_label("修订表原件")).to_have_value(details[1]["id"])
+    search = page.get_by_label("检索修订表")
+    search.fill("找不到的值")
+    search.press("Enter")
+    expect(page.locator(".ca-area")).to_contain_text("没有匹配")
+    expect(page.locator(".ca-item")).to_have_count(0)
+    search.fill("保证金")
+    search.press("Enter")
+    expect(page.locator(".ca-result")).to_contain_text("1 行匹配")
+    rows = export(page, ".ca-area button:has-text('导出匹配行')")
+    assert len(rows) == 1 and rows[0]["修订后摘录"].startswith("'=") and rows[0]["修订前摘录"] == ""
+    assert rows[0]["存档编号"] == details[1]["id"] and rows[0]["原件定位"] == "PDF 第 1 页 · 表 1 · 行 5"
+    assert len(calls) == 3 and not errors, errors
+    page.goto(PAGE + "?view=contracts&category=amendments&name=missing")
+    expect(page.locator(".cl-pane")).to_contain_text("没有链接指定的修订位置")
+    expect(page.locator(".ca-area")).to_have_count(0)
+    page.get_by_text("查看全部修订").click()
+    expect(page.locator(".ca-result")).to_contain_text("4 行匹配")
+    assert not errors, errors
+    page.close()
+
+
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=which("chromium"), args=["--no-sandbox"])
         for width in (1440, 390, 320):
             check(browser, width)
+            revisions(browser, width)
         failure(browser)
         optional_script(browser)
         edition_guards(browser)

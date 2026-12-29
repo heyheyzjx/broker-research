@@ -11,14 +11,14 @@ from urllib.parse import parse_qsl, quote, unquote, urlsplit, urlunsplit
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from app import wechat_pool
+from app import contract_amendments, wechat_pool
 
 log = logging.getLogger(__name__)
 CN = timezone(timedelta(hours=8))
 INDEX = Path(__file__).parent / "data" / "margin-contracts.json"
 KINDS = ("contract", "notice", "supplement", "comparison")
 FIELDS = {"broker", "title", "url", "source", "kind", "checked", "published", "effective",
-          "version", "evidence", "digest", "topics", "related"}
+          "version", "evidence", "digest", "topics", "related", "amendments"}
 HOST = re.compile(r"(?=.{4,253}$)(?:(?!-)[a-z0-9-]{1,63}(?<!-)\.)+[a-z]{2,24}")
 NAME = re.compile(r"(?:融资融券|两融|信用交易)(?:业务|交易|服务|客户|投资者|业务客户|业务交易|委托)?(?:补充)?(?:合同|协议)")
 AMEND = re.compile(r"修订|修[正改]|发布|调整部分条款|调整|变更|更新|启用|[新换]版|废止|补充|公示|签署|重签|重新签订|替换")
@@ -155,7 +155,7 @@ def qualifications(registry, today):
     return approved, public
 
 
-def listing(doc):
+def listing(doc, *, include_amendments=False):
     """Reject an unbound host, malformed date, cross-broker attachment or a contradictory duplicate."""
     if (not isinstance(doc, dict) or doc.get("format") != "margin-contracts/1" or
             set(doc) != {"format", "registry", "sources", "records"} or not isinstance(doc["sources"], list)
@@ -164,6 +164,7 @@ def listing(doc):
     today = datetime.now(CN).date().isoformat()
     approved, registry = qualifications(doc["registry"], today)
     sources, owners, records, urls, digests = {}, {}, {}, {}, {}
+    row_count = characters = 0
     used_names = set()
     for source in doc["sources"]:
         if not isinstance(source, dict) or set(source) != {"broker", "legal", "hosts", "page", "section", "checked"}:
@@ -220,11 +221,19 @@ def listing(doc):
         exposed = dict(broker=broker, title=title, kind=kind, url=url, source=source, checked=checked,
                        published=published, effective=effective, version=short(record.get("version", ""), 60, True),
                        evidence=evidence, topics=topics, related=related, verified=True, collected="")
+        if "amendments" in record:
+            table = record["amendments"]
+            characters += contract_amendments.validate(table, sources[broker]["legal"], digest, kind)
+            row_count += len(table["rows"])
+            if characters > contract_amendments.MAX_CELLS or row_count > 2000:
+                raise ValueError("修订表超出单批核验范围")
+            exposed["amendments"] = table
         if key in digests or url in urls:
             if (url in urls and urls[url] != digests.get(key)) or key not in digests:
                 raise ValueError("同址材料存在变动，需复核新版")
             other = records[digests[key]]
-            if any(other[k] != exposed[k] for k in ("kind", "effective", "version", "published", "topics", "evidence")):
+            if any(other.get(k) != exposed.get(k) for k in
+                   ("kind", "effective", "version", "published", "topics", "evidence", "amendments")):
                 raise ValueError("同一材料存在矛盾信息")
             other["related"] = other["related"] + [v for v in related if v not in other["related"]]
             urls[url] = digests[key]
@@ -243,6 +252,8 @@ def listing(doc):
             if link not in linked:
                 linked.append(link)
         row["related"] = linked
+        if not include_amendments:
+            row.pop("amendments", None)
     return tuple(sources.values()), owners, tuple(records.values()), frozenset(urls), registry
 
 

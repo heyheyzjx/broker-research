@@ -183,7 +183,7 @@
     function setup(opts) {
         const {root, nav, box, directory, signal, initial, restore, selectedBroker, sources,
             node, button, field, external, TYPES, encodeTable, offer} = opts;
-        const modes = [["", "材料目录"], ["history", "版本演进"], ["compare", "条款对比"], ["editions", "整版对照"]];
+        const modes = [["", "材料目录"], ["history", "版本演进"], ["compare", "条款对比"], ["editions", "整版对照"], ["amendments", "修订表"]];
         const tabs = new Map(modes.map(([key, label]) => [key, button(nav, label, "cl-mode", () => show(key))]));
         const cache = new Map();
         let view = "", serial = 0, metadata, all, byId, firms, comparable;
@@ -191,7 +191,7 @@
         let query = initial.get("category") === "compare" ? (initial.get("topic") || "").trim().slice(0, 48) : TOPICS[0];
         let columns = [], badLink = false;
         const incoming = initial.get("category");
-        let editionGroups, revisions;
+        let editionGroups, revisions, amendments;
         const size = bytes => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.ceil(bytes / 1024) + " KB";
         const valid = token => !signal.aborted && token === serial && root.isConnected;
         const dates = r => [r.published ? r.published + " 发布" : "发布日未注明", r.effective && r.effective + " 生效或适用"].filter(Boolean).join("  ·  ");
@@ -339,6 +339,9 @@
                 if (r.state === "scan" || !ready(r) && ["contract", "supplement"].includes(r.kind))
                     node(body, "p", "cl-note", r.state === "scan" ? "扫描件，尚无可核对的条款文字。" : "未可靠识别条款边界，请查阅存档。");
                 const links = node(body, "div", "cl-actions");
+                if (r.amendmentCount && !r.retained)
+                    button(links, "查看修订表 " + r.amendmentCount + " 行", "cl-action cl-to-amendments",
+                        () => show("amendments", {row: r, scroll: true}));
                 if (ready(r)) {
                     button(links, "查阅 " + r.count + " 条", "cl-action", () => openChapter(r));
                     const prev = earlier(series, r);
@@ -712,6 +715,21 @@
             const catalog = opts.record && all.find(r => r.catalogId === opts.record.id && !r.retained);
             const row = opts.row || catalog;
             badLink = !!opts.record && !row;
+            if (mode === "amendments") {
+                if (!site.ContractAmendments) {
+                    message(box, "修订表暂时无法加载。请刷新重试，或先在版本演进中下载原件。");
+                    return;
+                }
+                amendments ??= site.ContractAmendments.create({
+                    box, node, button, field, encodeTable, offer, initial, files, dates, difference, message,
+                    request: () => site.App.fetchJson(URL_BASE + "?amendments=true", {signal, cache: "no-store"}),
+                    rerender: () => show("amendments"),
+                    showHistory: doc => show("history", {row: doc})
+                });
+                amendments.open({all, first: opts.first, row, valid: () => valid(token)});
+                if (opts.scroll) nav.scrollIntoView({block: "start"});
+                return;
+            }
             if (mode === "editions") {
                 if (!site.ContractEditions) {
                     message(box, "整版对照暂时无法加载。请刷新重试，或先查阅版本演进和条款对比。");
