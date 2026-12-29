@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import "./app-disclosure.cases.mjs";
 import "./contract-library.cases.mjs";
 import "./contract-editions.cases.mjs";
 import "./contract-amendments.cases.mjs";
@@ -161,6 +162,18 @@ test("同版引文优先，未核实商店线索不覆盖已确认的版本标�
     assert.equal(result[0],a);
     assert.equal(result[1].features[0].hint,true);
     assert.match(result[1].features[0].label,/待核实/);
+});
+
+test("同日同名安卓版本的证据只归对应记录，线索与已核摘录分开", () => {
+    const a = {app_key:"app-a",store:"xiaomi",version:"1.0",url:"https://example.org/a",published_at:"2026-05-01",
+        version_code:"301",id:4,features:[{feature_key:"margin_credit"}]};
+    const b = {...a,id:5,version_code:"302",feature_key:"margin_credit",quote:"新增两融授信额度申请"};
+    assert.notEqual(terminal.versionIdentity(a),terminal.versionIdentity({...a,id:5}));
+    assert.notEqual(terminal.versionIdentity(a),terminal.versionIdentity({...a,version_code:"999"}));
+    assert.notEqual(terminal.versionIdentity({...a,id:undefined}),terminal.versionIdentity({...b,id:undefined}));
+    const rows = terminal.versionMatches({items:[a],store_hints:[b]},"授信");
+    assert.deepEqual(rows.map(x=>[x.id,!!x.features[0].hint]),[[4,false],[5,true]]);
+    assert.equal(terminal.versionIdentity({...a,store:"app_store"}),terminal.versionIdentity({...b,store:"app_store"}));
 });
 
 test("相同版本和说明按商店区分，演进、矩阵与比较 CSV 保留来源", () => {

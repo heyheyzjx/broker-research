@@ -718,7 +718,7 @@ def _confirmed_rows(db, mapping, keys, since, scope, domain=None):
 
 def _store_rows(db, mapping, keys, since, scope, confirmed):
     v = AppVersion
-    versions = db.query(v.id, v.app_key, v.version, v.published_at, v.url, v.store, v.notes, v.platform,
+    versions = db.query(v.id, v.app_key, v.version, v.version_code, v.published_at, v.url, v.store, v.notes, v.platform,
                         v.package, v.store_app_id, v.broker, v.app_name, mobile_proof()).filter(
         v.store.in_(("app_store", "xiaomi")), v.notes.isnot(None))
     if scope:
@@ -748,6 +748,21 @@ def ledger_tags(db, mapping, feature_key, scope, since):
             found[release] = dict(feature_key=feature_key, label=label, hint=True,
                                   evidence=" / ".join(hint.get("quotes") or [hint["quote"]]))
     return found
+
+
+def timeline_text_evidence(version, feature):
+    """本版更新文字能逐字定位才列作文字证据。历史提取可能来自另存的图片。"""
+    if feature.id != version.id or version.store not in ("app_store", "xiaomi"):
+        return False
+    quote = (feature.evidence or "").strip()
+    if not quote:
+        return False
+    scoped = current_notes(version.notes or "", version.version)
+    if version.store == "xiaomi":
+        # _confirmed_rows 已另核发行主体、原件和功能对应关系。
+        return quote in scoped
+    return any(quote in part and _supported_quote(part, quote, margin=feature.feature_key.startswith("margin_"))
+               for part in _STORE_BREAK.split(scoped))
 
 
 def feature_timeline(db, domain=None, days=365, limit=200, feature_key=None, app_key=None, offset=0):
@@ -780,14 +795,18 @@ def feature_timeline(db, domain=None, days=365, limit=200, feature_key=None, app
     for group in grouped.values():
         v = min(group.values(), key=lambda row: row.app_key in mapping.aliases)
         items.append({**_app_dict(v, mapping),
+                      **({"id": v.id} if v.store != "app_store" or not v.version else {}),
                       "published_at": v.published_at.isoformat() if v.published_at else None,
-                      "features": [dict(feature_key=f.feature_key, feature=f.feature, evidence=f.evidence)
+                      "features": [dict(feature_key=f.feature_key, feature=f.feature, evidence=f.evidence,
+                                        text_verified=timeline_text_evidence(v, f))
                                    for f in group.values()]})
     seen, hints = set(), []
-    for identity, _, hint in _store_rows(db, mapping, keys, since, scope, confirmed):
+    for identity, release, hint in _store_rows(db, mapping, keys, since, scope, confirmed):
         if identity not in seen:
             seen.add(identity)
             if offset < len(seen) <= offset + limit:
+                if release.store != "app_store" or not release.version:
+                    hint.update(id=release.id, version_code=release.version_code)
                 hints.append(hint)
     articles, article_count = [], 0
     for row in mapped_clues(db, mapping, keys, since):

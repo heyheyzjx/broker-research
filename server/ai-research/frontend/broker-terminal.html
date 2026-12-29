@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>交易终端 · 券商动态 · 券商研究</title>
 <link rel="stylesheet" href="/assets/theme.css?v=2130">
-<link rel="stylesheet" href="/assets/broker-terminal.css?v=b8831d0ba5ac">
+<link rel="stylesheet" href="/assets/broker-terminal.css?v=1eed86a978ab">
 <script src="/assets/layout.js?v=e26ffea59fa0"></script>
-<script src="/assets/broker-terminal.js?v=41b8d6d5f9e2"></script>
+<script defer src="/assets/app-disclosure-history.js?v=f401f1b2ad06"></script>
+<script src="/assets/broker-terminal.js?v=49d35f5242ff"></script>
 <script defer src="/assets/app-archive.js?v=36a381b3abe1"></script>
 </head>
 <body>
@@ -200,6 +201,30 @@
             </div>
         </div>
         <div id="compare-content" aria-live="polite"><div class="empty">选择 2 至 4 款 APP 进行对比</div></div>
+        <dialog id="reading-dialog" aria-labelledby="reading-title">
+            <header><h3 id="reading-title">逐版对读</h3><form method="dialog"><button class="terminal-button" autofocus>关闭</button></form></header>
+            <div id="reading-bar" hidden>
+                <div class="reading-tools">
+                    <select id="reading-kind" aria-label="对读资料类别" class="bt-sel"></select>
+                    <select id="reading-source" aria-label="对读商店" class="bt-sel">
+                        <option value="">全部商店</option>
+                        <option value="app_store">Apple App Store</option>
+                        <option value="xiaomi">小米应用商店</option>
+                        <option value="appgallery">华为应用市场（历史记录）</option>
+                    </select>
+                    <input id="reading-search" class="bt-sel" type="search" maxlength="100" placeholder="搜索版本、日期或原句" aria-label="筛选逐版记录">
+                    <label><input id="reading-shared" type="checkbox">同季多款</label>
+                    <button id="reading-reset" class="terminal-button" type="button">清空筛选</button>
+                    <button id="reading-export" class="terminal-button" disabled type="button">导出筛选</button>
+                </div>
+                <p id="reading-help" class="terminal-note"></p>
+                <div class="reading-meta">
+                    <span id="reading-counts" role="status"></span>
+                    <nav id="reading-jumps" aria-label="横向定位应用"></nav>
+                </div>
+            </div>
+            <div id="reading-content" tabindex="0" role="region" aria-label="逐版对读明细"></div>
+        </dialog>
     </section>
 
     <section id="panel-evolution" class="terminal-panel" role="tabpanel" aria-label="功能演进" hidden>

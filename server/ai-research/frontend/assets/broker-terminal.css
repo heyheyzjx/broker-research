@@ -601,3 +601,87 @@
     .evidence-grid thead th {padding-block:7px}
     .matrix-actions {margin-top:5px}
 }
+
+/* 每个自然季一行，第一列与应用表头在窄屏可独立定位。 */
+#reading-dialog {
+    color: var(--text);
+    background: var(--panel);
+    width: min(1260px, 96vw);
+    max-width: 96vw;
+    height: min(88dvh, 940px);
+    max-height: 95dvh;
+    overflow: hidden;
+    padding: 0;
+    border-radius: 16px;
+    border: 1px solid var(--border);
+    font-size: 13px;
+    box-sizing: border-box;
+}
+#reading-dialog[open] { display: flex; flex-direction: column; }
+#reading-dialog::backdrop { background: rgba(13,25,57,.42); }
+#reading-dialog > header, .reading-tools, .reading-meta, #reading-jumps {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+#reading-dialog > header, .reading-meta { justify-content: space-between; }
+#reading-dialog > header { padding: 14px 18px 10px; flex-wrap: nowrap; }
+#reading-title { margin: 0; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
+#reading-bar { padding: 0 18px 12px; flex: 0 1 auto; min-height: 0; max-height: 44%; overflow: auto; }
+#reading-search { flex: 1 1 164px; min-width: 90px; }
+#reading-help { font-size: 12px; line-height: 1.6; margin: 9px 0; }
+#reading-jumps { gap: 4px; }
+#reading-jumps button { min-width: 32px; padding: 4px 8px; }
+#reading-content {
+    flex: 1 0 30%;
+    overflow: auto;
+    position: relative;
+    border-top: 1px solid var(--border);
+    overscroll-behavior: contain;
+    padding-bottom: 8px;
+}
+#reading-content > button { display: block; margin: 8px auto; }
+.reading-table {
+    border-spacing: 0;
+    border-collapse: separate;
+    min-width: 100%;
+    table-layout: auto;
+    line-height: 1.6;
+}
+.reading-table :is(th,td) {
+    padding: 12px 16px;
+    vertical-align: top;
+    text-align: left;
+    border-right: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    min-width: 246px;
+    max-width: 420px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+.reading-table th { background: var(--bg-soft); position: sticky; }
+.reading-table thead th { top: 0; z-index: 2; }
+.reading-table tr > th:first-child {
+    left: 0; min-width: 90px; width: 90px; z-index: 1; white-space: nowrap;
+}
+.reading-table thead tr > th:first-child { z-index: 3; }
+.reading-table small { color: var(--text-dim); font-size: 12px; display: block; font-weight: 400; }
+.reading-none { color: var(--text-dim); }
+.reading-table summary { cursor: pointer; }
+.reading-record + .reading-record, .reading-record + details {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+.reading-record :is(strong,.reading-context) { display: block; padding-top: 4px; }
+.reading-record p { margin: 5px 0; line-height: 1.7; white-space: pre-wrap; }
+.reading-record a { font-size: 12px; }
+@media(max-width:680px) {
+    #reading-dialog { width: 98vw; max-width: 98vw; height: 94dvh; }
+    #reading-dialog > header { padding: 10px; }
+    #reading-bar { padding: 0 10px 8px; }
+    .reading-tools { gap: 6px; }
+    .reading-tools select { flex: 1 1 112px; min-width: 90px; max-width: 100%; }
+    .reading-meta { gap: 5px; font-size: 12px; }
+    #reading-help { margin: 5px 0; }
+    .reading-table :is(td,th) { padding: 10px 8px; min-width: clamp(160px, 66vw, 246px); }
+    .reading-table tr > th:first-child { min-width: 72px; width: 72px; font-size: 12px; }
+}

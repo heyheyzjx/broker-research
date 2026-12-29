@@ -237,6 +237,44 @@ class AppFeatureTests(unittest.TestCase):
         self.assertEqual(data["feature_count"], 0)
         self.assertEqual(feature_timeline(self.db, days=0, feature_key="margin_contract")["store_hints"], [hint])
 
+    def test_timeline_keeps_source_rows_for_unversioned_and_historical_stores(self):
+        from app.app_features import feature_timeline
+        first = self.version(notes="新增两融合约展期")
+        first.version = None
+        second = self.version(store="appgallery", platform="android", storeAppId="C123456",
+                              notes="新增两融合约展期")
+        for row in (first, second):
+            row.features_status = "done"
+            self.db.add(AppFeature(app_version_id=row.id, feature_key="margin_contract",
+                                   domain="margin", evidence="新增两融合约展期", feature="展期"))
+        self.db.commit()
+        history = feature_timeline(self.db, days=0, feature_key="margin_contract")
+        self.assertEqual({i["id"]: i["features"][0]["text_verified"] for i in history["items"]},
+                         {first.id: True, second.id: False})
+
+    def test_timeline_text_must_be_literal_same_version_without_weakening_old_readings(self):
+        from app.app_features import feature_timeline, timeline_text_evidence
+        from types import SimpleNamespace
+        row = self.version(notes="新增两融合约展期。信用账户支持额度查询。")
+        row.features_status = "done"
+        value = AppFeature(app_version_id=row.id, feature_key="margin_contract", domain="margin",
+                           evidence="新增两融合约展期", feature="展期")
+        self.db.add(value)
+        self.db.commit()
+        for evidence, flag in [("新增两融合约展期", True), ("合约 展期", False), ("图片中的合约展期", False)]:
+            value.evidence = evidence
+            self.db.commit()
+            item, = feature_timeline(self.db, days=0, feature_key="margin_contract")["items"]
+            self.assertEqual(item["features"][0]["evidence"], evidence)
+            self.assertIs(item["features"][0]["text_verified"], flag)
+        feature = SimpleNamespace(id=row.id, evidence="新增两融合约展期", feature_key="margin_contract")
+        for text in ("暂不支持新增两融合约展期。", "普通账户新增两融合约展期暂未上线。", "", None):
+            row.notes = text
+            self.assertFalse(timeline_text_evidence(row, feature))
+        row.notes = feature.evidence
+        feature.id += 1
+        self.assertFalse(timeline_text_evidence(row, feature))
+
     def test_verified_old_release_keeps_newer_evidence_and_limits_by_app_after_identity(self):
         from app.app_features import feature_timeline
         number = "801000001"

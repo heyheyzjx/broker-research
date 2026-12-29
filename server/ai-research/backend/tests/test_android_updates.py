@@ -133,6 +133,27 @@ class Pairs(unittest.TestCase):
         self.assertEqual(timeline["items"][0]["store"], "xiaomi")
         self.assertEqual(timeline["store_total"], 0)
 
+    def test_same_title_date_and_url_do_not_transfer_evidence_between_builds(self):
+        append_pairs(self.db, sample())
+        row = self.db.query(V).filter_by(store="xiaomi").one()
+        row.version_code = "301"
+        clone = V(**{k: getattr(row, k) for k in (
+            "app_key", "app_name", "broker", "published_at", "version", "store", "store_app_id",
+            "url", "notes", "platform", "raw_payload", "package")},
+            version_code="302", external_version_id="other-build", features_status="pending")
+        self.db.add(clone)
+        self.db.commit()
+        lookup = feature_timeline(self.db, days=0, feature_key="margin_credit")
+        verified, = lookup["items"]
+        hint, = lookup["store_hints"]
+        self.assertEqual((verified["id"], verified["version_code"]), (row.id, "301"))
+        self.assertIs(verified["features"][0]["text_verified"], True)
+        self.assertEqual((hint["id"], hint["version_code"]), (clone.id, "302"))
+        self.assertEqual({(r["id"], r["version_code"]) for r in self.ledger()["items"]},
+                         {(row.id, "301"), (clone.id, "302")})
+        self.assertNotIn("raw_payload", verified)
+        self.assertNotIn("raw_payload", hint)
+
     def test_other_store_newer_and_manual_priority(self):
         append_pairs(self.db, sample())
         v = V(app_key=K, **{k: A[k] for k in ("app_name","broker")}, store="app_store", platform="ios",
