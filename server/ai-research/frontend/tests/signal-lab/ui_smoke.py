@@ -813,6 +813,39 @@ class Lab:
         assert self.field("jump-date").input_value() == bars[0]["可见交易日"]
         self.click("view", "backtest")
 
+    def capital_heading(self, title):
+        assert title.evaluate("""e => {
+            const r=e.getBoundingClientRect();
+            return r.top>=0 && e.contains(document.elementFromPoint(r.left+r.width/2, r.top+r.height/2));
+        }"""), "Capital heading obscured"
+
+    def capital(self):
+        self.click("experiment-kind", "capital")
+        report = self.root.locator("[data-capital-results]")
+        self.field("capital~raw").fill("100,100")
+        self.click("capital-run", expected="重复")
+        assert not report.count()
+        self.field("capital~raw").fill("100，1000,10000,1000000")
+        self.click("capital-run")
+        self.capital_heading(report.locator("h3").first)
+        self.capture("capital")
+        accounts = self.rows("capital-csv", "accounts")
+        assert [int(r["本金"]) for r in accounts[1:]] == [100, 1000, 10000, 1000000]
+        assert accounts[0]["当前本金"] == "是" and accounts[1]["买入成交"] == "0"
+        assert int(accounts[1]["预算不足"]) > 12
+        self.field("capital~which").select_option("1")
+        self.field("capital~scope").select_option("filled")
+        assert self.btn("capital-csv", "buys").is_disabled()
+        self.field("capital~scope").select_option("small")
+        self.click("page", "1")
+        self.capital_heading(report.locator(".capital-ledger h3"))
+        buys = self.rows("capital-csv", "buys")
+        assert len(buys) == int(accounts[1]["预算不足"])
+        assert all(r["本金"] == "100" and float(r["预算缺口"]) > 0 and not r["实际佣金"] for r in buys)
+        self.capture("capital-buys")
+        self.field("capital~raw").fill("500")
+        assert not report.count() and not self.btn("capital-csv").count()
+
     def timing(self):
         self.click("experiment-kind", "timing")
         report = self.root.locator("[data-timing-results]")
@@ -931,6 +964,7 @@ class Lab:
         self.click("experiment", "cost")
         self.click("experiment-kind", "phase")
         self.click("experiment", "phase")
+        self.capital()
         self.timing()
         self.revisions()
         self.click("tab", "ablation")

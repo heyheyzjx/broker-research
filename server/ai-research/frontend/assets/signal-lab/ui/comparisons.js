@@ -1,5 +1,6 @@
 import { carryView } from "./carry.js";
 import { traceView } from "./rule-trace.js";
+import { capitalView } from "./capital.js";
 import { revisionsView } from "./vintages.js";
 import { timingView, timingResults } from "./timing.js?v=vintages1";
 import {
@@ -208,6 +209,7 @@ export function experiments(s) {
     const c = s.sensitivity;
     const intro = {
       revisions: "只用首版与按时纳入修订各重演一次。相同的决策时间、规则和费用，比较信号、成交和持仓的变化。",
+      capital: "按各档本金独立回测，查看整手约束、投入比例和最低佣金对实际成交的影响。",
       timing: "同一标的、区间、规则和成本，只改每天决策的时间。核对哪些资料晚到，信号与成交有何变化。",
       parameters: "一次调整一个或两个参数。用逗号分隔测试值，最多 60 个组合。",
       cost: "对佣金、最低佣金和滑点施加 0、1.5、2、3 倍压力。滑点取整至最近一档。",
@@ -217,12 +219,13 @@ export function experiments(s) {
     const controls =
       heading(
         "稳定性检验",
-        tabs({ parameters: "参数", cost: "费用压力", phase: "复核起点", timing: "决策时点", revisions: "首版对照" }, c.kind, "experiment-kind", "small"),
+        tabs({ parameters: "参数", cost: "费用压力", capital: "本金对照", phase: "复核起点", timing: "决策时点", revisions: "首版对照" }, c.kind, "experiment-kind", "small"),
       ) +
       '<p class="lab-note">' +
       h(intro) +
       "</p>";
     if (c.kind === "revisions") return revisionsView(s, controls);
+    if (c.kind === "capital") return capitalView(s, controls);
     if (c.kind === "timing") return panel(controls + timingView(s)) + timingResults(s);
     head = controls +
       (c.kind === "parameters"

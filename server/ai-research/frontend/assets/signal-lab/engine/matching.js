@@ -45,7 +45,7 @@ const pct = (n, d) => (d ? (100 * n) / d : null);
 const fee = (gross, cfg) => Math.max(Math.round(cfg.minimum * 100), mult(gross, Math.round(cfg.feeBps * 10), 100000));
 const tickLimit = (close, tick, cfg) =>
   Math.floor(((priceUnits(close) / tick) * (1000 + Math.round(cfg.limitPct * 10))) / 1000) * tick;
-function size(budget, limit, item, cfg) {
+export function size(budget, limit, item, cfg) {
   let lo = 0,
     hi = Math.floor((budget * 100) / (limit * item.lot)) + 1;
   while (hi - lo > 1) {

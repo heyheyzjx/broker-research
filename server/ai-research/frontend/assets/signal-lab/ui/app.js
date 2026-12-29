@@ -21,9 +21,11 @@ import { carryCSV } from "./carry.js";
 import { pairedCSV } from "./paired.js";
 import { touchCSV } from "./first-touch.js";
 import { executionCSV } from "./disposition.js?v=decisions1";
-import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=carry1";
+import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=capital1";
 import { traceCSV } from "./rule-trace.js";
 import { revisionCSV } from "./vintages.js";
+import { capitalCSV, capitalsInput } from "./capital.js";
+import { suggestions } from "../engine/capital.js";
 import { timingCSV } from "./timing.js?v=vintages1";
 import { stabilityCSV } from "./stability.js";
 import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=decisions1";
@@ -306,6 +308,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.independent = false;
     s.period = { mode: "year", cutoff: s.freezeDate };
     s.vintages = { scope: "both", view: "days", filter: "all", data: null };
+    s.capital = { raw: suggestions(result.request.settings.capital), which: 0, scope: "all", data: null };
     s.timing = {
       clock: result.request.settings.clock === "16:00" ? "18:00" : "16:00",
       data: null,
@@ -455,7 +458,7 @@ export function launch(root, { worker, owner, offline = false }) {
     const val = await compute("blind", { date });
     s.blind = true;
     s.trace = null;
-    s.timing.data = s.vintages.data = null;
+    s.timing.data = s.vintages.data = s.capital.data = null;
     s.result = val;
     s.index = val.days.length - 1;
     s.predict.asOf = date;
@@ -564,6 +567,9 @@ export function launch(root, { worker, owner, offline = false }) {
   }
   function revisionsActive() {
     return !s.blind && s.view === "backtest" && s.tab === "sensitivity" && s.sensitivity.kind === "revisions";
+  }
+  function capitalActive() {
+    return !s.blind && s.view === "backtest" && s.tab === "sensitivity" && s.sensitivity.kind === "capital";
   }
   function timingActive() {
     return !s.blind && s.view === "backtest" && s.tab === "sensitivity" && s.sensitivity.kind === "timing";
@@ -674,6 +680,20 @@ export function launch(root, { worker, owner, offline = false }) {
           clearPage();
           render();
           $('[data-input="revisions~filter"]').focus({ preventScroll: true });
+        }
+        return;
+      case "capital":
+        if (!capitalActive()) return;
+        if (k === "raw") {
+          s.capital.raw = v;
+          s.capital.data = null;
+          $("[data-capital-results]")?.remove();
+          clearPage();
+        } else if (s.capital.data && changed && ["which", "scope"].includes(k)) {
+          s.capital[k] = k === "which" ? Number(v) : v;
+          clearPage();
+          render();
+          $('[data-input="capital~' + k + '"]')?.focus({ preventScroll: true });
         }
         return;
       case "timing":
@@ -1220,6 +1240,12 @@ export function launch(root, { worker, owner, offline = false }) {
           $(".vintage-ledger").scrollIntoView({ block: "start" });
           return;
         }
+        if (capitalActive() && s.capital.data && !currentModal) {
+          s.page = Number(arg);
+          render();
+          $(".capital-ledger")?.scrollIntoView({ block: "start" });
+          return;
+        }
         if (timingActive() && s.timing.data && !currentModal) {
           s.page = Number(arg);
           render();
@@ -1528,6 +1554,22 @@ export function launch(root, { worker, owner, offline = false }) {
         cleanOnly();
         return download(s.result.code + "-revisions-" + s.vintages.scope + "-" + s.vintages.view + ".csv",
           revisionCSV(s), "text/csv;charset=utf-8");
+      case "capital-run": {
+        cleanOnly();
+        check(capitalActive(), "请先打开本金对照");
+        const raw = s.capital.raw;
+        const values = capitalsInput(s.result.request.settings.capital, raw);
+        const data = await compute("capital", { values });
+        if (!capitalActive() || s.capital.raw !== raw || data.runId !== s.result.stamp.runId) return;
+        s.capital = { raw, data, which: 0, scope: "all" };
+        clearPage();
+        render();
+        $("[data-capital-results]")?.scrollIntoView({ block: "start" });
+        return;
+      }
+      case "capital-csv":
+        cleanOnly();
+        return download(s.result.code + "-capital-" + arg + ".csv", capitalCSV(s, arg), "text/csv;charset=utf-8");
       case "timing-run": {
         cleanOnly();
         check(timingActive(), "请先进入决策时点对照");
