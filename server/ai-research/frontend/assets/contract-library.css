@@ -15,6 +15,14 @@
 .mc-root .cl-link { background: transparent; min-height: 28px; padding: 2px 0; border: none; color: var(--accent); font-size: 13px; }
 .mc-root .cl-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 .cl-pane { min-width: 0; }
+.cl-date-proof {
+    min-width: 0; margin: 10px 0; padding: 10px 12px;
+    background: var(--bg-soft); border-left: 3px solid var(--accent-mid);
+    border-radius: 0 8px 8px 0; overflow-wrap: anywhere; font-size: 13px;
+}
+.cl-date-proof .cl-references { margin: 3px 0; }
+.mc-root .cl-date-proof .cl-link { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.cl-date-proof :is(.cl-proof, .cl-note):last-child { margin-bottom: 0; }
 .cl-note,.cl-hint,.cl-date,.cl-count,.cl-stamp,.cl-references,.cl-source,.cl-sm,.cl-pages {
     color: var(--text-dim); font-size: 13px; font-weight: 400;
 }

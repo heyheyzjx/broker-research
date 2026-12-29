@@ -114,6 +114,28 @@ class Archive(TestCase):
             self.assertEqual(store.read(con, active, doc["id"], True)[1], RAW)
             self.assertIn("卖券还款", store.read(con, active, doc["id"])["clauses"][3]["body"])
 
+    def test_retained_edition_does_not_inherit_directory_dates_or_links(self):
+        def pin(doc):
+            row = doc["records"][1]
+            source = doc["sources"][0]
+            row.pop("published")
+            row["source"] = source["page"] + "redirect"
+            row["directory"] = dict(legal=source["legal"], front=source["page"], index=source["page"] + "list/",
+                                    source=row["source"], title=row["title"], digest=row["digest"],
+                                    listed="2025-01-08", overview="2024-11-16", checked=row["checked"])
+        first, saved = pack(modify=pin)
+        self.load(first, saved)
+        second, later = pack(RAW + b" edition")
+        self.load(second, later)
+        with self.engine.connect() as con:
+            v1 = next(r for r in store.library(con, first)["documents"] if r["kind"] == "contract")
+            self.assertEqual(v1["directory"]["listed"], "2025-01-08")
+            self.assertEqual(v1["published"], "")
+            documents = store.library(con, second)["documents"]
+            self.assertEqual(len(documents), 3)
+            self.assertFalse(any("directory" in r for r in documents))
+            self.assertEqual(store.read(con, second, v1["id"], True)[1], RAW)
+
     def test_same_url_new_bytes_retains_original_and_old_snapshot_cannot_see_future(self):
         first, raw = pack()
         self.load(first, raw)

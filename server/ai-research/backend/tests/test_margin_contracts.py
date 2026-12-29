@@ -46,6 +46,45 @@ def row(path, title="关于修订《融资融券合同》的公告", published_a
 
 
 class RegistryTests(TestCase):
+    def test_directory_dates_cannot_set_publication_or_effective_dates(self):
+        doc = fixture()
+        row = doc["records"][1]
+        row["source"] = INDEX + "download/one"
+        pin = row["directory"] = dict(legal=FULL, front=INDEX, index=INDEX + "files/",
+            source=row["source"], title=row["title"], digest=row["digest"],
+            listed="2025-02-16", overview="2024-11-30", checked=DAY)
+        before = deepcopy(doc)
+        listed = next(x for x in mc.listing(doc)[2] if x["kind"] == "contract")
+        self.assertEqual(doc, before)
+        self.assertEqual(listed["directory"], {k: pin[k] for k in ("front", "index", "listed", "overview", "checked")})
+        self.assertEqual((listed["published"], listed["effective"]), ("", ""))
+        self.assertNotIn("digest", json.dumps(listed))
+        for patch in ({"legal": FIRM}, {"digest": "c" * 64}, {"index": FILE + "/?token=test"},
+                      {"source": INDEX}, {"front": INDEX + "other"}, {"title": "同名资料"},
+                      {"index": "https://unlisted.example.org/list"}, {"index": row["url"]},
+                      {"index": row["source"]}, {"overview": "2025-02-29"}, {"listed": "2100-06-03"},
+                      {"listed": "2025-2-11"}, {"checked": "2024-11-29"}, {"listed": False}, {"other": 1}):
+            with self.subTest(k=patch), self.assertRaises(ValueError):
+                row["directory"] = dict(pin, **patch)
+                mc.listing(doc)
+        row["directory"] = pin
+        for patch in ({"kind": "notice"}, {"published": "2025-02-16"},
+                      {"effective": "2025-02-16", "evidence": "目录列示"}, {"directory": []}):
+            with self.subTest(k=patch), self.assertRaises(ValueError):
+                changed = deepcopy(doc)
+                changed["records"][1].update(patch)
+                mc.listing(changed)
+        # Same bytes at another URL cannot silently lose or change the listing provenance.
+        alias = deepcopy(row)
+        alias["url"] = FILE + "/mirror.pdf"
+        alias["directory"]["listed"] = "2025-02-05"
+        doc["records"].append(alias)
+        with self.assertRaises(ValueError):
+            mc.listing(doc)
+        alias.pop("directory")
+        with self.assertRaises(ValueError):
+            mc.listing(doc)
+
     def test_emits_only_qualified_firms_and_resolves_links(self):
         data = fixture()
         data["records"].append(dict(data["records"][1], url=FILE + "/alias.pdf"))

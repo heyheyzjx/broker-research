@@ -45,6 +45,48 @@ def fixture():
     return data, dict(checked=DAY, documents=docs), text
 
 
+def chronology(browser, width):
+    import csv
+    import io
+    page = browser.new_page(viewport={"width": width, "height": 760}, accept_downloads=True)
+    data, archive, _ = fixture()
+    notice, obj, edition = [archive["documents"][i] for i in (0, 2, 6)]
+    for r in [data["records"][6], edition]:
+        r.update(published="", version="旧稿", directory=dict(listed="2020-01-08", overview="2018-01-08",
+                 checked=DAY, front=r["source"], index=r["source"] + "/docs"))
+    obj["related"] = [notice["id"]]
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.route(API, lambda r: r.fulfill(json=data))
+    page.route(INDEX, lambda r: r.fulfill(json=archive))
+    page.goto(PAGE + "?view=contracts")
+    expect(page.locator(".mc-rows > article")).to_have_count(8)
+    exported = export(page)
+    listing = next(x for x in exported if x["版本标注"] == "旧稿")
+    assert not listing["发布日"] and not listing["生效或适用日"]
+    assert listing["明细目录列示日期"] == "2020-01-08"
+    assert not next(x for x in exported if x["版本标注"] == "第 3 版")["明细目录"]
+    page.locator(".mc-rows > article").first.get_by_text("版本与存档").click()
+    card = page.locator(".cl-event").filter(has_text="旧稿")
+    expect(card.locator(".cl-stamp")).to_contain_text("目录列示")
+    expect(card.locator(".cl-date-proof")).to_contain_text("两处日期不一致")
+    expect(card.locator(".cl-date-proof a").first).to_have_attribute("href", edition["directory"]["index"])
+    expect(page.locator(".cl-headline")).to_contain_text("1 份主合同可核对直接出处公告")
+    page.get_by_label("演进材料类别").select_option("texts")
+    with page.expect_download() as job:
+        page.get_by_role("button", name="导出主合同日期").click()
+    assert job.value.suggested_filename == "主合同日期核对.csv"
+    rows = list(csv.DictReader(io.StringIO(job.value.path().read_text(encoding="utf-8-sig"))))
+    assert [r["版本"] for r in rows] == ["第 3 版", "旧稿"]
+    assert rows[0]["公告所列生效或适用日"] == notice["effective"] and rows[0]["本件生效或适用日"] == ""
+    assert rows[1]["栏目首页列示日期"] == "2018-01-08" and not rows[1]["本件发布日"]
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+    page.locator(".cl-date-proof button").click()
+    expect(page.locator(".cl-target")).to_contain_text(notice["title"])
+    assert not errors
+    page.close()
+
+
 def check(browser, width):
     page = browser.new_page(viewport={"width": width, "height": 790}, accept_downloads=True)
     page.set_default_timeout(6000)
@@ -728,6 +770,7 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=which("chromium"), args=["--no-sandbox"])
         for width in (1440, 390, 320):
             check(browser, width)
+            chronology(browser, width)
             revisions(browser, width)
             outline_check(browser, width)
             changes(browser, width)

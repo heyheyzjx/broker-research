@@ -18,7 +18,7 @@ CN = timezone(timedelta(hours=8))
 INDEX = Path(__file__).parent / "data" / "margin-contracts.json"
 KINDS = ("contract", "notice", "supplement", "comparison")
 FIELDS = {"broker", "title", "url", "source", "kind", "checked", "published", "effective",
-          "version", "evidence", "digest", "topics", "related", "amendments", "attachment", "outline", "objection", "conditions"}
+          "version", "evidence", "digest", "topics", "related", "amendments", "attachment", "outline", "objection", "conditions", "directory"}
 HOST = re.compile(r"(?=.{4,253}$)(?:(?!-)[a-z0-9-]{1,63}(?<!-)\.)+[a-z]{2,24}")
 NAME = re.compile(r"(?:融资融券|两融|信用交易)(?:业务|交易|服务|客户|投资者|业务客户|业务交易|委托)?(?:补充)?(?:合同|协议)")
 AMEND = re.compile(r"修订|修[正改]|发布|调整部分条款|调整|变更|更新|启用|[新换]版|废止|补充|公示|签署|重签|重新签订|替换")
@@ -158,6 +158,22 @@ def qualifications(registry, today):
     return approved, public
 
 
+def directory_dates(pin, record, firm, hosts, today):
+    """A dated directory row is an ordering aid, never an inferred release or start date."""
+    fields = {"legal", "front", "index", "source", "title", "digest", "listed", "overview", "checked"}
+    if (not isinstance(pin, dict) or set(pin) != fields or record["kind"] != "contract" or
+            record.get("published") or record.get("effective") or "attachment" in record or
+            pin["legal"] != firm["legal"] or pin["front"] != firm["page"] or
+            any(pin[k] != record[k] for k in ("digest", "title", "source"))):
+        raise ValueError("目录日期缺少对应的主合同、法人或依据")
+    paths = [pin["front"], pin["index"], record["source"], record["url"]]
+    if (any(not url or official_url(url, hosts) != url for url in paths) or len(set(paths)) != 4 or
+            not record["checked"] <= day(pin["checked"]) <= today or
+            day(pin["overview"]) > firm["checked"] or day(pin["listed"]) > pin["checked"]):
+        raise ValueError("目录日期或链接无法核对")
+    return {k: pin[k] for k in ("front", "index", "overview", "listed", "checked")}
+
+
 def listing(doc, *, include_amendments=False):
     """Reject an unbound host, malformed date, cross-broker attachment or a contradictory duplicate."""
     if (not isinstance(doc, dict) or doc.get("format") != "margin-contracts/1" or
@@ -231,6 +247,8 @@ def listing(doc, *, include_amendments=False):
         exposed = dict(broker=broker, title=title, kind=kind, url=url, source=source, checked=checked,
                        published=published, effective=effective, version=short(record.get("version", ""), 60, True),
                        evidence=evidence, topics=topics, related=related, verified=True, collected="")
+        if "directory" in record:
+            exposed["directory"] = directory_dates(record["directory"], record, sources[broker], hosts, today)
         if "conditions" in record:
             condition_chars += contract_conditions.validate(record["conditions"], sources[broker]["legal"], record)
             if condition_chars > 160000:
@@ -263,7 +281,8 @@ def listing(doc, *, include_amendments=False):
                 raise ValueError("编号附件不能复用为独立链接")
             other = records[digests[key]]
             if any(other.get(k) != exposed.get(k) for k in
-                   ("kind", "effective", "version", "published", "topics", "evidence", "amendments", "outline", "objection", "conditions")):
+                   ("kind", "effective", "version", "published", "topics", "evidence", "amendments", "outline", "objection",
+                    "conditions", "directory")):
                 raise ValueError("同一材料存在矛盾信息")
             other["related"] = other["related"] + [v for v in related if v not in other["related"]]
             urls[url] = digests[key]

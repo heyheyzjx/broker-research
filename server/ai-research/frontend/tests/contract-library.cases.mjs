@@ -108,3 +108,48 @@ test("目录与正文同号同条数仍核对版本及疑字实际位置，旧�
     for (const bad of [[],[{...quote,quote:"改写文字"}],[{...quote,page:1}],[{...quote,ordinal:2}]])
         assert.throws(() => readRanges(index,{...text,outline:{marks:bad}}));
 });
+
+test("官网列示日期只在无发布与适用日期时辅助排序，较早版本限定同一目录", () => {
+    const r = {id:"a", legal:"样本机构", title:"测试合同", retained:false, kind:"contract",
+        directory:{index:"https://example.org/docs", listed:"2024-03-19", overview:"2021-01-01"},
+        published:"", effective:"", state:"indexed", count:2, version:"甲", archived:"2025-01-02"};
+    const next = {...r, id:"b", directory:{...r.directory,listed:"2024-04-10"}};
+    const other = {...r, id:"c", directory:{...r.directory,index:"https://example.org/more",listed:"2024-03-22"}};
+    const timely = {...r, id:"d", published:"2024-03-25"};
+    const old = {...r, id:"e", retained:true};
+    const list = [other, next, old, r, timely];
+    assert.deepEqual(timeline(list), [next, timely, other, r, old]);
+    assert.deepEqual(timeline(list, true), [r, other, timely, next, old]);
+    assert.equal(earlier(timeline(list), next), r);
+    assert.equal(earlier(timeline(list), timely), undefined);
+    assert.equal(earlier(timeline(list), old), undefined);
+    assert.equal(earlier(timeline(list), other), undefined);
+    assert.equal(r.published, "");
+});
+
+test("公告日期必须保留出处，只承认同法人、直接出处、唯一且双向关联的公告", () => {
+    const {directNotice, dateReview} = require("../assets/contract-library.js");
+    const r = {id:"c", legal:"示例机构", kind:"contract", title:"示例合同", url:"https://example.org/contract",
+        published:"", effective:"", related:["n"], source:"https://example.org/n"};
+    const n = {id:"n", legal:r.legal, kind:"notice", url:r.source, related:["c"], evidence:"仅适用于新客户。",
+        effective:"2024-04-15", published:"2024-04-09"};
+    const byId = x => new Map([["c",r], ["n",x]]);
+    assert.equal(directNotice(r,byId(n)), n);
+    for (const variant of [{retained:true},{kind:"comparison"},{legal:"另一家机构"},{related:[]},{url:r.url}])
+        assert.equal(directNotice(r,byId({...n,...variant})), null);
+    const many = byId(n);
+    many.set("m",{...n,id:"m"});
+    for (const variant of [{related:["n","m"]},{related:[]},{retained:true},{source:r.url},{kind:"notice"}])
+        assert.equal(directNotice({...r,...variant},many), null);
+    const records = dateReview([r,n,{...r, retained:true, id:"old"}],byId(n),(keys,items)=>
+        items.map(row => {
+            assert.equal(row.length, keys.length);
+            return Object.fromEntries(keys.map((k,i) => [k, row[i]]));
+        }));
+    assert.equal(records.length, 2);
+    assert.equal(records[0]["本件生效或适用日"], "");
+    assert.equal(records[0]["公告所列生效或适用日"], n.effective);
+    assert.equal(records[0]["公告原文依据"], n.evidence);
+    assert.equal(records[1]["公告地址"], "");
+    assert.equal(records[1]["存档状态"], "同址旧存档");
+});
