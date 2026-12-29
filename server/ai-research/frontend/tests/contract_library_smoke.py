@@ -234,8 +234,12 @@ def optional_script(browser):
     page.route(INDEX, lambda r: r.fulfill(json=library))
     page.route(INDEX + "/*", lambda r: r.fulfill(json=texts[r.request.url.split("/")[-1]]))
     page.route("**/contract-editions.js*", lambda r: r.abort())
+    page.route("**/contract-changes.js*", lambda r: r.abort())
     page.goto(PAGE + "?view=contracts&category=history&mode=松屿证券")
     expect(page.locator(".cl-event")).to_have_count(10)
+    expect(page.get_by_role("button", name="变更追踪")).to_have_count(0)
+    page.goto(PAGE + "?view=contracts&category=changes")
+    expect(page.locator(".cl-pane")).to_contain_text("变更追踪暂时无法加载")
     page.locator(".cl-nav").get_by_text("整版对照").click()
     expect(page.locator(".cl-pane")).to_contain_text("整版对照暂时无法加载")
     page.locator(".cl-nav").get_by_text("条款对比").click()
@@ -256,6 +260,86 @@ def failure(browser):
     expect(page.locator(".cl-position").first).to_contain_text("暂不可用")
     page.locator(".cl-mode").first.click()
     expect(page.locator(".mc-item").first).to_be_visible()
+    page.close()
+
+
+def changes(browser, width):
+    page = browser.new_page(viewport={"width": width, "height": 810}, accept_downloads=True)
+    page.set_default_timeout(7000)
+    data, library, texts = fixture()
+    docs = library["documents"]
+    for i in (0, 1, 2):
+        docs[i]["related"] = [docs[j]["id"] for j in (0, 1, 2) if i != j]
+    docs[0]["title"] = "=第一份公告<img src=x>"
+    docs[1]["evidence"] = "＋本行不应作为公式"
+    docs[11]["retained"] = True
+    requested, errors = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(API, lambda r: r.fulfill(json=data))
+    page.route(INDEX, lambda r: r.fulfill(json=library))
+
+    def read(route):
+        key = route.request.url.split("/")[-1]
+        requested.append(key)
+        return route.fulfill(json=texts[key])
+
+    page.route(INDEX + "/*", read)
+    page.goto(PAGE + "?view=contracts&category=history")
+    page.get_by_role("button", name="变更追踪").click()
+    expect(page.locator(".cl-mode[aria-pressed=true]")).to_have_text("版本演进")
+    groups = page.locator(".cl-file-group")
+    expect(groups).to_have_count(3)
+    expect(page.locator(".cl-file-count")).to_contain_text("1 家券商 · 3 组 · 5 份原件 · 1 组有日期依据")
+    expect(page.locator(".cl-pane img")).to_have_count(0)
+    groups.first.locator(".cl-file-head button").click()
+    expect(groups.first.locator(".cl-file-detail")).to_have_count(3)
+    expect(groups.first.locator(".cl-download")).to_have_count(3)
+    expect(groups.first.locator(".cl-file-detail .cl-applies")).to_have_count(1)
+    expect(groups.first.locator(".cl-file-detail .cl-applies")).to_contain_text("2025-05-08")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+    saved = page.url
+    assert parse_qs(urlsplit(saved).query)["tag"] == [docs[0]["id"]]
+    page.reload()
+    expect(page.locator(".cl-file-list:visible")).to_have_count(1)
+    groups.nth(1).locator(".cl-file-head button").click()
+    expect(groups.first.locator(".cl-file-list")).to_be_hidden()
+    expect(groups.first.locator(".cl-file-head button")).to_have_attribute("aria-expanded", "false")
+    page.get_by_label("变更材料范围").select_option("pending")
+    expect(groups).to_have_count(2)
+    page.get_by_label("变更时间顺序").select_option("effective")
+    page.get_by_label("变更材料范围").select_option("table")
+    expect(groups).to_have_count(3)
+    page.get_by_label("查找变更材料").fill("修订对照表 第 2 版")
+    page.get_by_label("查找变更材料").press("Enter")
+    expect(groups).to_have_count(1)
+    assert parse_qs(urlsplit(page.url).query)["topic"] == ["修订对照表 第 2 版"]
+    page.get_by_label("变更券商").select_option("晴湾证券")
+    expect(groups).to_have_count(0)
+    expect(page.locator(".cl-file-count button")).to_be_disabled()
+    page.get_by_role("button", name="清空筛选").click()
+    expect(groups).to_have_count(6)
+    page.locator(".cl-change-panel .mc-pages").get_by_text("下一页").click()
+    expect(groups).to_have_count(3)
+    page.reload()
+    expect(groups).to_have_count(3)
+    if width == 1440:
+        rows = export(page, ".cl-file-count button")
+        assert len(rows) == 11 and len({r["组定位"] for r in rows}) == 9
+        assert [r["生效或适用日"] for r in rows if r["生效或适用日"]] == ["2025-05-08"]
+        assert any(r["原件标题"].startswith("'=") for r in rows)
+        assert any(r["原文依据"].startswith("'＋") for r in rows)
+    assert not requested and not errors
+    page.goto(saved)
+    groups.first.locator(".cl-file-detail").first.get_by_text("在年表中定位").click()
+    expect(page.locator(".cl-target")).to_contain_text("融资融券业务合同")
+    page.get_by_role("button", name="变更追踪").click()
+    page.get_by_role("button", name="读条款", exact=True).click()
+    expect(page.locator(".cl-edition")).to_have_count(1)
+    assert requested == [docs[2]["id"]]
+    page.goto(saved.replace(docs[0]["id"], "9" * 32))
+    expect(page.locator(".cl-pane")).to_contain_text("无法定位原材料组")
+    expect(page.locator(".cl-file-list:visible")).to_have_count(0)
+    assert not errors, errors
     page.close()
 
 
@@ -446,6 +530,7 @@ if __name__ == "__main__":
         for width in (1440, 390, 320):
             check(browser, width)
             revisions(browser, width)
+            changes(browser, width)
             searches(browser, width)
         failure(browser)
         optional_script(browser)

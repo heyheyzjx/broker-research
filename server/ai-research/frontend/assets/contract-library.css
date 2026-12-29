@@ -277,3 +277,45 @@ th:first-child .cl-pos { color: var(--accent); }
     .mc-root .cs-hit .cl-actions button { padding: 6px 9px; font-size: 13px; }
     .mc-root .cs-search .cs-submit { padding: 7px 15px; }
 }
+
+/* Related publications in the version timeline, with independent evidence per original. */
+.cl-change-filters {
+    display: grid; grid-template-columns: minmax(125px,1fr) 12em 14em minmax(13em,1.6fr) auto auto;
+    align-items: center; gap: 8px; margin: 17px 0 10px;
+}
+.cl-change-filters > * { min-width: 0; width: 100%; }
+.cl-file-count { margin: 10px 0; justify-content: space-between; scroll-margin-top: 74px; }
+.cl-file-groups { display: grid; gap: 12px; grid-template-columns: minmax(0,1fr); margin-bottom: 15px; }
+.cl-file-group {
+    min-width: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    overflow-wrap: anywhere;
+}
+.cl-file-head {
+    display: grid; align-items: center; gap: 12px 24px; grid-template-columns: 13rem minmax(0,1fr) auto;
+    padding: 18px 21px; scroll-margin-top: 74px;
+}
+.cl-file-stamp { display: grid; gap: 6px; align-content: center; }
+.cl-file-stamp strong { font-size: 16px; }
+.cl-file-group h4 { font-size: 15px; font-weight: 620; margin: 5px 0; line-height: 1.6; }
+.cl-file-head .cl-applies,.cl-applies { font-size: 13px; color: var(--accent); }
+.cl-file-head .cl-action { min-width: 7em; }
+.cl-file-list { list-style: none; margin: 0; padding: 0 21px; }
+.cl-file-detail { padding: 17px 0; border-top: 1px solid var(--border); }
+.cl-file-detail .cl-proof { padding: 10px 14px; background: var(--bg-soft); margin: 8px 0; border-left: 2px solid var(--accent-mid); }
+.cl-file-detail .cl-actions { margin-top: 7px; }
+.cl-file-count .cl-count { font-size: 14px; }
+@media (max-width: 1170px) {
+    .cl-change-filters { grid-template-columns: 1fr 1fr 1fr; }
+    .cl-change-filters > input { grid-column: 1 / 2; }
+    .cl-file-head { grid-template-columns: minmax(0,1fr) auto; gap: 8px; }
+    .cl-file-stamp { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; }
+    .cl-file-caption { grid-area: 2 / 1 / 3 / -1; }
+}
+@media (max-width: 690px) {
+    .cl-change-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .cl-change-filters > input,.cl-change-filters > select:first-child { grid-column: 1 / -1; }
+    .cl-file-head { padding: 12px; }
+    .cl-file-list { padding: 0 12px; }
+    .cl-file-head .cl-action { min-width: 6em; padding: 6px; }
+    .cl-file-group h4 { font-size: 14px; }
+}
