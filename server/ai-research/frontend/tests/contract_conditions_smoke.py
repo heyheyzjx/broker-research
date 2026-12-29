@@ -28,6 +28,13 @@ def sample():
                       label="第3条", firstPage=3, lastPage=3,
                       marks=[dict(text=before, role="before", unit="percent"),
                              dict(text=after, role="after", unit="line")])]
+        trigger = "维持担保比例低于补仓线时"
+        response = "甲方须在T+1日14:30前追加担保物" if i < 2 else "甲方须在次一交易日内补充担保物"
+        terms.append(dict(topic="cure", ordinal=4, label="第4条", firstPage=4, lastPage=4,
+                          trigger=trigger, response=response, quote=f"当{trigger}，按约通知，{response}。",
+                          marks=[dict(role="trigger", unit="basis", text=trigger),
+                                 dict(role="response", unit="clock" if i < 2 else "session", text=response)]))
+        d["conditionCount"] = len(terms)
         for j, t in enumerate(terms, 1):
             detail["clauses"][j]["body"] = t["label"] + " 申请。" + t["quote"]
         report["documents"].append(dict(id=uid, readingKey=d["readingKey"], items=terms))
@@ -69,6 +76,20 @@ def check(browser, width):
     expect(tray.locator("mark")).to_have_count(2)
     expected = parse_qs(urlsplit(page.url).query)["tag"][0].split(".")
     assert len(expected) == 2
+    assert "追保触发原话" not in exported[0]
+    btn("追保期限 · 11 份").click()
+    page.get_by_label("条文口径").select_option("clock")
+    expect(view.locator(".cc-quote")).to_have_count(2)
+    expect(view).to_contain_text("通知日、平仓日另看原文")
+    for button in view.locator(".co-item .cl-action").all():
+        button.click()
+    btn("并排对读").click()
+    expect(tray.locator("mark.cc-response")).to_have_count(2)
+    expect(tray.locator("mark.cc-trigger")).to_have_count(2)
+    paired = export(page, "button:text-is('导出已选')")
+    assert len(paired) == 2
+    assert all(r["追保触发原话"] == "维持担保比例低于补仓线时" and "14:30前" in r["补足或恢复期限原话"] for r in paired)
+    cure_link = page.url
     btn("提取担保物 · 11 份").click()
     expect(tray).to_contain_text("已选 0")
     query = page.get_by_label("筛选条件原文")
@@ -97,6 +118,13 @@ def check(browser, width):
     btn("返回关键条件对读").click()
     expect(tray.locator("thead th")).to_have_count(3)
     link = page.url
+    # A permalink restores one topic. Switching in place retains each list until a page load.
+    page.goto(cure_link)
+    page.reload()
+    expect(tray.locator("mark.cc-response")).to_have_count(2)
+    expect(page.get_by_label("条文口径")).to_have_value("clock")
+    btn("合约展期 · 11 份").click()
+    expect(tray).to_contain_text("已选 0")
     page.goto(link.replace("c" * 64, "b" * 64))
     expect(page.locator(".cl-pane")).to_contain_text("存档批次已变")
     expect(tray).to_contain_text("已选 0")

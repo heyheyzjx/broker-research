@@ -68,3 +68,34 @@ test("提取条件和提取后的要求分别导出，保留正文、定位、�
     assert.match(out[0]["转写提示"],/原件疑字/);
     assert.equal(out[0]["文字版本"],"t-"+key);
 });
+
+test("追保条件与客户期限成对出现，通知日不能代替期限",()=>{
+    const args = source();
+    const trigger = "维持担保比例低于补仓线时", response = "客户须在次一交易日内补充担保物";
+    const record = {topic:"cure",ordinal:5,label:"第五条",firstPage:2,lastPage:3,trigger,response,
+        quote:"当"+trigger+"，于当日发出通知，"+response+"。",
+        marks:[{text:trigger,unit:"basis",role:"trigger"},{text:response,unit:"session",role:"response"}]};
+    args[0][0].conditionCount=3;
+    const index = args[2].documents.findIndex(p=>p.id===args[0][0].id);
+    assert.ok(index>0);
+    args[2].documents[index].items.push(record);
+    const moved = structuredClone(args);
+    moved[2].documents[0].items.push(moved[2].documents[index].items.pop());
+    assert.throws(()=>reviewed(...moved));
+    const rows=reviewed(...args);
+    const found=select(rows,"","session","补充");
+    assert.equal(found.length,1);
+    assert.equal(found[0].parts.map(p=>p.text).join(""),record.quote);
+    const encode=(keys,rows)=>rows.map(r=>Object.fromEntries(keys.map((k,i)=>[k,r[i]])));
+    assert.equal(csv(found,encode)[0]["补足或恢复期限原话"], response);
+    assert.equal(csv(found,encode)[0]["追保触发原话"], trigger);
+    assert.equal(csv(rows.filter(r=>r.item.topic==="renewal"),encode)[0]["追保触发原话"],undefined);
+    for (const change of [
+        r=>r.marks.pop(),r=>r.response="于当日发出通知",r=>r.marks[1].text="于当日发出通知",
+        r=>r.marks.reverse(),r=>r.marks[1].unit="basis",r=>r.marks[0].unit="session"
+    ]) {
+        const bad=structuredClone(args);
+        change(bad[2].documents[index].items[2]);
+        assert.throws(()=>reviewed(...bad));
+    }
+});
