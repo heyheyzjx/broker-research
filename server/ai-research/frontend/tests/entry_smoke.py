@@ -195,8 +195,18 @@ with sync_playwright() as pw:
         def login_link(path):
             return origin + "/login.html?" + urlencode({"from": path})
 
-        page.goto(login_link("/broker-research.html?workspace=practices&days=30&token=discard"))
-        page.wait_for_url("**/broker-research.html?workspace=practices&days=30")
+        # 动态模块会把默认场景写回地址。分别核对首次导航和渲染后的地址，避免错过中间状态。
+        def practice_navigation(request):
+            return request.is_navigation_request() and urlsplit(request.url).path == "/broker-research.html"
+
+        with page.expect_request(practice_navigation) as landing:
+            page.goto(login_link("/broker-research.html?workspace=practices&days=30&token=discard"))
+        assert landing.value.url == origin + "/broker-research.html?workspace=practices&days=30"
+        expect(page.get_by_role("button", name="两融披露", exact=True)).to_have_attribute("aria-pressed", "true")
+        expect(page.get_by_label("时间范围")).to_have_value("30")
+        assert urlsplit(page.url).path == "/broker-research.html"
+        assert parse_qs(urlsplit(page.url).query, keep_blank_values=True) == {
+            "workspace": ["practices"], "scene": ["order"], "days": ["30"]}
         for denied in (compare, "/admin.html", "/login.html", "//example.invalid", "/\\example.invalid",
                        "https://example.invalid/broker-feed.html", "/admin.html/../broker-feed.html?view=selected"):
             page.goto(login_link(denied))
