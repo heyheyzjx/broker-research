@@ -1,7 +1,7 @@
 // Continuous-account attribution includes overnight gaps, open lots, and claims carried across a boundary.
 // The fresh simulation separately warms indicators on the past, resets capital and restarts the review clock.
 import { check, choice, round, dateOf } from "./common.js";
-import { signalSample } from "./analytics.js?v=windows1";
+import { signalSample } from "./analytics.js?v=groups1";
 
 export function accountWindow(result, start = 0, end = result.days.length - 1) {
   const { days, orders, request, trades } = result;

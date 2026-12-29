@@ -42,7 +42,7 @@ export const reviewModes = {
   attribution: "盈亏归因",
   forecast: "概率复核",
 };
-export const researchModes = { editor: "信号设计", events: "触发后表现", scan: "跨标的观察" };
+export const researchModes = { editor: "信号设计", events: "触发后表现", cohorts: "触发与未触发", scan: "跨标的观察" };
 export const sections = { study: "信号研究", backtest: "策略回测", review: "逐日复盘", library: "研究记录" };
 export const icons = { study: "pulse", backtest: "bars", review: "history", library: "notes" };
 export function names(s) {

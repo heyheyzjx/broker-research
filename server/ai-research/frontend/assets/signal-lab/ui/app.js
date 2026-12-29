@@ -6,14 +6,15 @@ import { csv, fileNames } from "../engine/csv.js";
 
 import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=windows1";
 import { h, num, compact, icon, flex, heading, note, table, jump, input, label, toggle, tag, btn } from "./elements.js";
-import { appHeader, innerTabs, helpPane } from "./header.js?v=risk1";
+import { appHeader, innerTabs, helpPane } from "./header.js?v=groups1";
+import { cohortView, cohortCSV } from "./cohorts.js";
 import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js";
 import { draw, cursor, point } from "./chart.js";
-import { names, overview, dayPanel } from "./overview.js?v=risk1";
-import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=risk1";
-import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=windows1";
-import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=windows1";
-import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=risk1";
+import { names, overview, dayPanel } from "./overview.js?v=groups1";
+import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=groups1";
+import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=groups1";
+import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=groups1";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=groups1";
 
 export function launch(root, { worker, owner, offline = false }) {
   const book = localBook(owner);
@@ -152,6 +153,7 @@ export function launch(root, { worker, owner, offline = false }) {
     if (plot.clientWidth > 0) draw(plot, s);
   }
   function frame() {
+    if (s.view === "study" && s.tab === "cohorts") return cohortView(s);
     if (s.view === "study") return s.tab === "events" ? events(s) : s.tab === "scan" ? scan(s) : design(s);
     if (s.view === "review") return journal(s);
     if (s.view === "library") return library(s);
@@ -237,6 +239,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.zoomStart = null;
     s.mode = "equity";
     s.experiment = null;
+    s.cohort = { mode: "all", horizon: 20, phase: 0, year: "", filter: "all" };
     s.events = null;
     s.risk = { sort: "depth", state: "all", selected: null, page: 0 };
     s.scanned = null;
@@ -619,6 +622,19 @@ export function launch(root, { worker, owner, offline = false }) {
           $('[data-input="' + input + '"]').focus({ preventScroll: true });
         }
         return;
+      case "cohort":
+        if (changed && !s.blind && own(s.cohort, k)) {
+          if (k === "horizon") s.cohort.phase = 0;
+          if (k === "horizon" || k === "mode" || k === "phase") {
+            s.cohort.year = "";
+            s.cohort.filter = "all";
+          }
+          s.cohort[k] = k === "horizon" || k === "phase" ? Number(v) : v;
+          clearPage();
+          render();
+          $('[data-input="' + input + '"]').focus({ preventScroll: true });
+        }
+        return;
       case "event-filter":
         if (changed) {
           s.filter = v;
@@ -971,6 +987,12 @@ export function launch(root, { worker, owner, offline = false }) {
         return;
       }
       case "page":
+        if (s.view === "study" && s.tab === "cohorts" && !currentModal) {
+          s.page = Number(arg);
+          render();
+          $(".cohort-ledger").scrollIntoView({ block: "start" });
+          return;
+        }
         if (s.view === "backtest" && s.tab === "drawdowns" && !currentModal) {
           Object.assign(s.risk, { page: Number(arg), selected: null });
           render();
@@ -985,6 +1007,22 @@ export function launch(root, { worker, owner, offline = false }) {
         }
         s.page = +arg;
         updateJournal();
+        return;
+      case "cohort-year":
+        check(!s.blind, "请先结束盲复盘");
+        Object.assign(s.cohort, { year: arg, filter: "all" });
+        clearPage();
+        render();
+        $('[data-input="cohort~year"]').focus({ preventScroll: true });
+        $(".cohort-ledger").scrollIntoView({ block: "start" });
+        return;
+      case "export-cohorts":
+        cleanOnly();
+        download(
+          s.result.code + "-" + s.cohort.horizon + "d-cohorts-" + arg + ".csv",
+          cohortCSV(s, arg === "detail"),
+          "text/csv;charset=utf-8",
+        );
         return;
       case "export-events":
         cleanOnly();

@@ -213,6 +213,11 @@ function excursion(days, i, h, status) {
   }
   return { status, until, move: round(ret), worst: round(low), best: round(high) };
 }
+// For fixed-calendar comparisons the sampling grid is established separately.
+// Keep the same next-open eligibility and cash entitlement as the event study.
+export function reviewOutcome(days, i, h) {
+  return excursion(days, i, h, observationStatus(days, i, h, 0));
+}
 function reviewSample(days, h, mode, separate, visit) {
   const counts = { mature: 0, overlap: 0, immature: 0, blocked: 0, missing: 0 };
   let next = 0;

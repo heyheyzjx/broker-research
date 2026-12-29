@@ -170,8 +170,8 @@ class Lab:
         assert not f.value.failure(), f.value.failure()
         return f.value.path().read_bytes()
 
-    def rows(self, act):
-        rows = list(csv.DictReader(io.StringIO(self.download(act).decode("utf-8-sig"))))
+    def rows(self, act, arg=None):
+        rows = list(csv.DictReader(io.StringIO(self.download(act, arg).decode("utf-8-sig"))))
         assert all(None not in row and None not in row.values() for row in rows)
         return rows
 
@@ -368,6 +368,47 @@ class Lab:
         assert self.field("jump-date").input_value() == recovered[0]["谷底日"]
         self.click("view", "backtest")
 
+    def cohorts(self):
+        self.click("tab", "cohorts")
+        self.capture("cohorts")
+        table = self.root.locator('[aria-label="两组涨跌"]')
+        assert table.locator('thead th').all_text_contents() == ["统计项", "触发", "未触发"]
+        assert table.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+        line = self.root.locator(".cohort-years .cohort-axis").evaluate_all(
+            "els=>els.map(el=>el.getBoundingClientRect().left + el.getBoundingClientRect().width/2)")
+        assert len(line) >= 2 and max(line) - min(line) < 1
+        if self.screenshots:
+            self.root.locator(".cohort-stats").evaluate("e=>e.scrollIntoView({block:'start'})")
+            self.capture("year-gaps")
+        summary = self.rows("export-cohorts", "summary")
+        all_rows = self.rows("export-cohorts", "detail")
+        assert len(all_rows) == int(summary[0]["复核日数"]) > 12
+        assert sum(int(row["复核日数"]) for row in summary if row["汇总口径"] == "逐起点独立核对") == len(all_rows)
+        assert all(r["研究编号"] and r["研究截止日"] for r in all_rows)
+        self.click("page", "1")
+        assert self.root.locator(".cohort-ledger tbody tr").first.inner_text().startswith(all_rows[12]["复核日"])
+        self.field("cohort~phase").select_option("2")
+        self.ready()
+        subset = [row for row in all_rows if row["所属起点"] == "2"]
+        current = self.rows("export-cohorts", "detail")
+        assert [r["复核日"] for r in current] == [r["复核日"] for r in subset]
+        year = current[-1]["复核日"][:4]
+        self.click("cohort-year", year)
+        assert self.field("cohort~year").input_value() == year
+        assert all(x["复核日"].startswith(year) for x in self.rows("export-cohorts", "detail"))
+        self.field("cohort~horizon").select_option("1")
+        self.ready()
+        assert self.field("cohort~phase").input_value() == "0"
+        assert self.field("cohort~year").input_value() == ""
+        self.field("cohort~mode").select_option("raw")
+        self.field("cohort~filter").select_option("off")
+        off = self.rows("export-cohorts", "detail")
+        assert off and all(x["信号"] == "未触发" and x["观察状态"] == "已纳入" for x in off)
+        assert int(self.rows("export-cohorts", "summary")[0]["未触发组纳入"]) == len(off)
+        self.click("jump", off[0]["复核日"])
+        assert self.field("jump-date").input_value() == off[0]["复核日"]
+        self.click("view", "study")
+
     def sections(self):
         self.ready()
         self.capture("overview")
@@ -386,6 +427,7 @@ class Lab:
         overlap = self.rows("export-events")
         assert len(overlap) > 12 and all(r["观察状态"] == "重叠已排除" for r in overlap)
         assert f"共 {len(overlap)} 条" in self.root.inner_text()
+        self.cohorts()
         self.click("tab", "scan")
         assert "SAMPLE-3" in self.root.inner_text()
         self.click("view", "backtest")
