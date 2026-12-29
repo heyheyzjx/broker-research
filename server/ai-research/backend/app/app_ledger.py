@@ -132,8 +132,10 @@ def _page_evidence(scoped, mapping, rows, catalog):
     from app.app_features import matched_evidence
     targets = {mapping.release(r): r for r in rows}
     numbers = {r.version.strip() for r in rows if r.store == "app_store" and r.version}
-    versions = scoped.with_entities(V.id, V.app_key, V.store, V.version,
-                                    AppFeature.feature_key, AppFeature.feature, AppFeature.evidence).join(
+    versions = scoped.with_entities(
+        V.id, V.app_key, V.store, V.version, V.store_app_id, V.url,
+        AppFeature.feature_key, AppFeature.feature, AppFeature.evidence, AppFeature.url.label("origin")
+    ).join(
         AppFeature, AppFeature.app_version_id == V.id).filter(V.features_status == "done")
     wanted = V.id.in_([r.id for r in rows])
     if numbers:
@@ -142,7 +144,7 @@ def _page_evidence(scoped, mapping, rows, catalog):
     evidence, seen = {}, set()
     for feature in versions.filter(wanted).order_by(AppFeature.id.desc()).yield_per(128):
         version = targets.get(mapping.release(feature))
-        if version is None or feature.feature_key not in catalog:
+        if version is None or feature.feature_key not in catalog or mapping.disputed(feature, feature.origin):
             continue
         identity = (version.id, feature.feature_key)
         if identity not in seen and matched_evidence(
@@ -284,7 +286,7 @@ def version_page(db, *, days, broker, app_key, store, limit, offset, q, quality,
     compare = app_key and adjacent and (total > limit or offset or q or quality or collapse or feature_key)
     earlier = _previous_ids(db, scoped, mapping, ids) if compare else {}
     selected = set(ids)
-    rows = db.query(*columns).filter(V.id.in_(selected.union(earlier.values()))).order_by(
+    rows = db.query(*columns).filter(V.id.in_(selected.union(earlier.values())), mapping.available()).order_by(
         V.published_at.desc().nullslast(), V.id.desc()).all()
     by_id = {r.id: r for r in rows} if earlier else {}
     if app_key:
@@ -317,7 +319,9 @@ def version_page(db, *, days, broker, app_key, store, limit, offset, q, quality,
         if app_key:
             item.update(
                 notes_quality=base_notes_quality(row.notes),
-                revisions=row.history if isinstance(row.history, list) else [],
+                revisions=[r for r in row.history if isinstance(r, dict)
+                           and (not r.get("url") or isinstance(r["url"], str) and not mapping.disputed(row, r["url"]))]
+                          if isinstance(row.history, list) else [],
                 observed_at=row.last_observed_at.isoformat() + "Z",
                 store_hints=[dict(key=k, label=catalog[k]["label"], quotes=quotes)
                              for k, quotes in note_signals(row, catalog).items() if (row.id, k) not in seen],

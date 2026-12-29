@@ -57,7 +57,7 @@ def public_articles(db, since=None):
 def app_list(db, mapping=None):
     from app.app_identity import AppMap
     mapping = mapping or AppMap(db)
-    latest = db.query(func.max(AppVersion.id)).group_by(AppVersion.app_key)
+    latest = db.query(func.max(AppVersion.id)).filter(mapping.available()).group_by(AppVersion.app_key)
     rows = db.query(AppVersion.app_key, AppVersion.broker, AppVersion.app_name).filter(
         AppVersion.id.in_(latest))
     grouped = {}

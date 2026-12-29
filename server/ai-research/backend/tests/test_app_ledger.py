@@ -196,12 +196,16 @@ class LongLedgerTests(unittest.TestCase):
         for i in range(13):
             self.db.add(self.row(f"4.{i}", i, notes=f"  新增\n合约 {i} "))
             self.db.add(self.row(f"3.{i}", i+20, notes=f"新增 合约 {i}"))
+        # 缺少原生编号时仍保持独立的上架范围。编号与已登记产品冲突的记录不参与折叠。
         self.db.add(self.row("2.1", 80, notes="新增 合约 1", store_app_id="4321"))
+        self.db.add(self.row("2.1.1", 80, notes="新增 合约 1", store_app_id=None))
         self.db.add(self.row("2.2", 82, notes="新增 合约 1", package="other"))
         self.db.add(self.row("2.3", 84, notes=""))
         self.db.add(self.row("2.4", 86, notes=None))
         self.db.commit()
         data = self.page(collapse=True)
+        self.assertEqual(self.page(q="v2.1")["total"], 0)
+        self.assertEqual(self.page(q="v2.1.1")["total"], 1)
         self.assertEqual((data["total"], len(self.page(collapse=True, offset=10)["items"])), (17, 7))
         self.assertEqual(data["stats"]["count"], 17)
         self.assertAlmostEqual(data["stats"]["averageDays"], 86/16)
@@ -250,18 +254,20 @@ class LongLedgerTests(unittest.TestCase):
     def test_previous_uses_unfiltered_store_history_and_refuses_ambiguous_dates(self):
         self.db.add_all(self.row(f"3.{i}", age=i) for i in range(15))
         self.db.add(self.row("2.1", age=9.5, store_app_id="5555"))
+        self.db.add(self.row("2.1.1", age=9.5, store_app_id=None))
         self.db.add(self.row("1.9", age=4, store="appgallery"))
         self.db.commit()
         kw = dict(store="app_store", appKey="app-cc", adjacent=True)
         self.assertEqual(self.page(**kw)["items"][-1]["previous"]["version"], "3.10")
         second = self.page(**kw, offset=10)["items"]
-        self.assertEqual(second[0]["version"], "2.1")
+        self.assertEqual(self.page(**kw, q="v2.1")["total"], 0)
+        self.assertEqual(second[0]["version"], "2.1.1")
         self.assertIsNone(second[0]["previous"])
         self.assertEqual(second[1]["previous"]["version"], "3.11")
         def jump(version):
             return self.page(**kw, q="v"+version)["items"][0]["previous"]
         self.assertEqual(jump("3.9")["version"], "3.10")
-        self.assertIsNone(jump("2.1"))
+        self.assertIsNone(jump("2.1.1"))
         self.assertIsNone(jump("3.14"))
         self.db.add(self.row("3.10.1", age=10))
         self.db.commit()

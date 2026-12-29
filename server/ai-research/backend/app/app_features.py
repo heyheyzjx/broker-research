@@ -233,9 +233,11 @@ def _reuse(db, version, mapping, release, digest, catalog):
         if (mapping.verified_release(peer) != release or features_input_hash(peer) != digest
                 or tuple(map(_normalized, _material(peer))) != tuple(map(_normalized, _material(version)))):
             continue
-        features = [dict(feature_key=k, feature=f, evidence=e)
-                    for k, f, e in db.query(AppFeature.feature_key, AppFeature.feature, AppFeature.evidence)
-                    .filter_by(app_version_id=peer.id)]
+        rows = db.query(AppFeature.feature_key, AppFeature.feature, AppFeature.evidence, AppFeature.url).filter_by(
+            app_version_id=peer.id).all()
+        if any(mapping.disputed(peer, r.url) for r in rows):
+            continue  # A rejected proof must never turn into a reusable empty result.
+        features = [dict(feature_key=r.feature_key, feature=r.feature, evidence=r.evidence) for r in rows]
         verified = _valid_features(features, version, catalog)
         if len(verified) == len(features):
             # 已核对的空列表也是完成结果。不复制旧 ID、链接、时间、人工状态。
@@ -251,6 +253,8 @@ def extract_features_for_version(db, version):
 
 
 def _extract(db, version, mapping, batch, attempted):
+    if mapping.disputed(version):
+        return None if batch else 0
     input_hash = features_input_hash(version)
     catalog = feature_catalog_map()
     if version.features_status == "done" and version.input_hash == input_hash:
@@ -284,8 +288,16 @@ def _extract(db, version, mapping, batch, attempted):
 
     def still_current():
         current = db.query(AppVersion).filter_by(id=version_id).populate_existing().with_for_update().first()
-        return (current is not None and current.features_status == "processing"
-                and current.input_hash == input_hash and features_input_hash(current) == input_hash)
+        if (current is None or current.features_status != "processing" or current.input_hash != input_hash
+                or features_input_hash(current) != input_hash):
+            return False
+        # The input digest deliberately covers only text. Check identity again under the row lock.
+        if mapping.disputed(current):
+            current.features_status = "pending"
+            current.input_hash = None
+            db.commit()
+            return False
+        return True
 
     try:
         raw_features = _model_features(snapshot, catalog)
@@ -370,7 +382,7 @@ def extract_pending(db, catalog=None, limit=40, *, batch=None):
         if processed >= limit or (batch and batch.exhausted):
             break
         version = db.get(AppVersion, version_id, populate_existing=True, with_for_update=True)
-        if (version is None or held_for_review(version) or (batch and batch.on_hold(version))
+        if (version is None or mapping.disputed(version) or held_for_review(version) or (batch and batch.on_hold(version))
                 or (batch and version.features_status == "done")
                 or (batch and batch.manual and version.features_status != "failed")):
             db.rollback()
@@ -588,6 +600,8 @@ def feature_matrix(db, days=365, brokers=None, app_keys=None, compact=False):
     observed = set()
     for version in query.yield_per(128):
         feature = version[0]
+        if mapping.disputed(version, feature.url):
+            continue
         if not matched_evidence(version, feature.feature_key, feature.feature, feature.evidence):
             continue
         observed.add((mapping.release(version), feature.feature_key))
@@ -609,6 +623,8 @@ def feature_matrix(db, days=365, brokers=None, app_keys=None, compact=False):
 
     def collect_apps():
         for version in versions.yield_per(128):
+            if mapping.disputed(version):
+                continue
             key = mapping.key(version.app_key)
             if key not in by_app or (version.store == "app_store" and by_app[key].store != "app_store"):
                 by_app[key] = version
@@ -681,12 +697,12 @@ def feature_matrix(db, days=365, brokers=None, app_keys=None, compact=False):
     }
 
 
-def _confirmed_rows(db, keys, since, scope, domain=None):
+def _confirmed_rows(db, mapping, keys, since, scope, domain=None):
     """按版本顺序流式读出引文，比较和翻页均不读原始载荷。"""
     v, f = AppVersion, AppFeature
     query = db.query(v.id, v.app_key, v.broker, v.app_name, v.version, v.version_code,
                      v.store, v.platform, v.store_app_id, v.package, v.url, v.published_at,
-                     v.notes, mobile_proof(), f.feature_key, f.feature, f.evidence).join(
+                     v.notes, mobile_proof(), f.feature_key, f.feature, f.evidence, f.url.label("origin")).join(
         f, v.id == f.app_version_id).filter(v.features_status == "done", f.feature_key.in_(keys))
     if domain:
         query = query.filter(f.domain == domain)
@@ -696,7 +712,7 @@ def _confirmed_rows(db, keys, since, scope, domain=None):
         query = query.filter(v.app_key.in_(scope))
     rows = query.order_by(v.published_at.desc().nullslast(), v.id.desc(), f.id).yield_per(128)
     for row in rows:
-        if matched_evidence(row, row.feature_key, row.feature, row.evidence):
+        if not mapping.disputed(row, row.origin) and matched_evidence(row, row.feature_key, row.feature, row.evidence):
             yield row
 
 
@@ -711,14 +727,14 @@ def _store_rows(db, mapping, keys, since, scope, confirmed):
         versions = versions.filter(v.published_at >= since)
     versions = versions.order_by(v.published_at.desc().nullslast(),
                                  v.app_key.like("legacy:%"), v.id.desc()).yield_per(128)
-    yield from _release_hints(versions, mapping, keys, since, confirmed)
+    yield from _release_hints((r for r in versions if not mapping.disputed(r)), mapping, keys, since, confirmed)
 
 
 def ledger_tags(db, mapping, feature_key, scope, since):
     """仅在版本列表指定功能时启用。与演进使用同一组证据，不读取公众号。"""
     keys = [feature_key]
     found, old = {}, set()
-    for row in _confirmed_rows(db, keys, since, scope):
+    for row in _confirmed_rows(db, mapping, keys, since, scope):
         release = mapping.release(row)
         if release not in found or (release in old and row.app_key not in mapping.aliases):
             found[release] = dict(feature_key=feature_key, feature=row.feature, evidence=row.evidence)
@@ -748,7 +764,7 @@ def feature_timeline(db, domain=None, days=365, limit=200, feature_key=None, app
     keys = [feature_key] if feature_key else [key for key, info in catalog.items()
                                                if not domain or info["domain"] == domain]
     grouped, versions, confirmed = {}, set(), set()
-    for row in _confirmed_rows(db, keys, since, scope, None if feature_key else domain):
+    for row in _confirmed_rows(db, mapping, keys, since, scope, None if feature_key else domain):
         release = mapping.release(row)
         confirmed.add((release, row.feature_key))
         if release not in versions:
