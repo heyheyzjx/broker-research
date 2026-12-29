@@ -6,7 +6,7 @@ import { Laboratory } from "./research.js?v=groups1";
 import { template } from "./templates.js";
 import { demonstration } from "./demo.js";
 import { calibrate, stability, study } from "./analytics.js?v=groups1";
-import { verifyReport, packageReport, sourceFiles, ledgerFiles, recipe, readRecipe } from "./archive.js?v=windows1";
+import { verifyReport, packageReport, sourceFiles, ledgerFiles, recipe, readRecipe } from "./archive.js?v=paths1";
 
 // A study is isolated to the current tab. A failed preview or backtest never overwrites the active run.
 export class Workspace {

@@ -30,11 +30,12 @@ import {
 } from "./elements.js";
 import { check } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
+import { holdingsView } from "./holdings.js";
 import { noteOutcomes } from "../engine/analytics.js?v=groups1";
-import { layerDetails, graphPanel, reviewModes } from "./overview.js?v=groups1";
-import { observationLabels as outcomeLabels } from "./evidence.js?v=groups1";
+import { layerDetails, graphPanel, reviewModes } from "./overview.js?v=paths1";
+import { observationLabels as outcomeLabels } from "./evidence.js?v=paths1";
 import { reasons } from "../engine/matching.js";
-import { actions, decisions, sides } from "../engine/archive.js?v=windows1";
+import { orderStatus, actions, decisions, sides } from "../engine/archive.js?v=paths1";
 import { layerKeys, layers } from "../engine/policy.js";
 const eventName = { record: "权益登记", ex: "确认应收", pay: "分红到账" };
 const stateNames = {
@@ -60,7 +61,7 @@ function orderText(order, d) {
           ? order.limit
             ? "，限价 " + compact(order.limit, 4)
             : "，按下日开盘模拟"
-          : "，" + reasons[order.status] + (order.status === "filled" ? "，成交价 " + compact(order.price, 4) : "")),
+          : "，" + orderStatus(order) + (order.status === "filled" ? "，成交价 " + compact(order.price, 4) : "")),
     ) +
     "</p>"
   );
@@ -339,7 +340,7 @@ function noteReport(s) {
   });
   return { ...report, visible: rows.reverse() };
 }
-const execution = (s, r) => (r.order ? reasons[s.result.orders[r.order - 1].status] : "无委托");
+const execution = (s, r) => (r.order ? orderStatus(s.result.orders[r.order - 1]) : "无委托");
 
 export function outcomesCSV(s) {
   const report = noteReport(s);
@@ -489,6 +490,7 @@ function outcomes(s) {
 export function journalTable(s) {
   const r = s.result,
     t = s.tab;
+  if (t === "holdings") return holdingsView(s);
   if (t === "forecast") return forecast(s);
   if (t === "outcomes") return outcomes(s);
   if (t === "attribution") return attribution(s);
@@ -564,7 +566,7 @@ export function journalTable(s) {
         compact(o.open, 4),
         compact(o.price, 4),
         num(o.fee),
-        h(reasons[o.status]),
+        h(orderStatus(o)),
       ],
       { filled: "已成交", failed: "未成交", pending: "待执行" },
     );
@@ -634,7 +636,7 @@ export function journalTable(s) {
 }
 export function journal(s) {
   const { trades, ...rest } = reviewModes;
-  const modes = s.blind ? reviewModes : { trades, outcomes: "判断复核", ...rest };
+  const modes = s.blind ? reviewModes : { trades, holdings: "持仓路径", outcomes: "判断复核", ...rest };
   const dates = s.result.days,
     d = dates[s.index];
   const nav = flex(
@@ -690,7 +692,7 @@ export function tradeCard(s, id) {
         jump(o.signal),
         sides[o.side],
         jump(o.execution),
-        h(reasons[o.status]),
+        h(orderStatus(o)),
         compact(o.price, 4),
         num(o.fee),
         num(o.slip),
@@ -707,7 +709,9 @@ export function tradeCard(s, id) {
         "。",
     ) +
     flex(
-      btn("jump", "入场信号日", { arg: t.signal, cls: "primary" }) + btn("jump", "退出信号日", { arg: t.exitSignal }),
+      btn("jump", "入场信号日", { arg: t.signal, cls: "primary" }) +
+        btn("jump", "退出信号日", { arg: t.exitSignal }) +
+        (s.blind || s.evidence ? "" : btn("position-path", "查看持仓路径", { arg: t.id })),
       "wrap",
     )
   );

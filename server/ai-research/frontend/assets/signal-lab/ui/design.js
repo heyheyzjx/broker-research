@@ -31,9 +31,9 @@ import { csv } from "../engine/csv.js";
 import { layers, layerKeys, ops, modes, orderFields } from "../engine/policy.js";
 import { reasons } from "../engine/matching.js";
 import { templateNames } from "../engine/templates.js";
-import { decisions } from "../engine/archive.js?v=windows1";
-import { flowPanel, names } from "./overview.js?v=groups1";
-import { sampleSummary, observationLabels } from "./evidence.js?v=groups1";
+import { orderStatus, decisions } from "../engine/archive.js?v=paths1";
+import { flowPanel, names } from "./overview.js?v=paths1";
+import { sampleSummary, observationLabels } from "./evidence.js?v=paths1";
 
 export function assumptions(s) {
   const cfg = s.draft.settings;
@@ -313,7 +313,7 @@ function eventRows(s) {
     .map((p) => {
       const d = days.get(p.date);
       const order = d.order ? s.result.orders[d.order - 1] : null;
-      return { ...p, decision: decisions[d.decision], execution: order ? reasons[order.status] : reasons[d.reason] };
+      return { ...p, decision: decisions[d.decision], execution: order ? orderStatus(order) : reasons[d.reason] };
     });
 }
 export function eventsCSV(s) {

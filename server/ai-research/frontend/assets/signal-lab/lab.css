@@ -2295,3 +2295,111 @@
     overflow: hidden;
   }
 }
+
+/* One position per path. Only the daily reconciliation table scrolls horizontally. */
+.siglab .hp-controls,
+.siglab .hp-controls select {
+  min-width: 0;
+  max-width: 100%;
+}
+.siglab .hp-controls select {
+  width: auto;
+}
+.siglab .hp-detail {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.siglab .hp-detail > .lab-heading {
+  margin: 0;
+}
+.siglab .hp-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 30px;
+}
+.siglab .hp-plot {
+  position: relative;
+}
+.siglab .hp-pin {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px solid white;
+  background: var(--rise);
+}
+.siglab .hp-pin.low {
+  background: var(--fall);
+}
+.siglab .hp-plot svg {
+  display: block;
+  width: 100%;
+  height: 140px;
+  overflow: visible;
+}
+.siglab .hp-plot path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+  stroke: var(--rule);
+}
+.siglab .hp-plot .hp-line {
+  stroke: var(--indigo);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.siglab .hp-plot .hp-mark {
+  stroke: var(--muted);
+  stroke-dasharray: 4 4;
+}
+.siglab .hp-points, .siglab .hp-events > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+  gap: 3px;
+}
+.siglab .hp-points > div {
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+  min-width: 0;
+}
+.siglab .hp-points .lab-button {
+  padding: 0;
+  font-size: inherit;
+}
+.siglab .hp-events > div {
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+}
+.siglab .hp-events b {
+  color: var(--ink);
+}
+.siglab .hp-plot .numeric, .siglab .hp-events .numeric {
+  font-weight: 650;
+}
+@container lab (max-width: 850px) {
+  .siglab .hp-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .siglab .lab-stats.hp-stats {
+    grid-template-columns: repeat(2, minmax(0,1fr));
+  }
+}
+@container lab (max-width: 490px) {
+  .siglab .hp-points {
+    font-size: 11px;
+  }
+  .siglab .lab-stats.hp-stats .lab-stat strong {
+    font-size: 15px;
+    white-space: normal;
+  }
+  .siglab .hp-controls select {
+    width: 100%;
+  }
+}

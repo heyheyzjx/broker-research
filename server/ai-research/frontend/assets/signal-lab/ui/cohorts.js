@@ -3,7 +3,7 @@ import { csv } from "../engine/csv.js";
 import { layers } from "../engine/policy.js";
 import { reasons } from "../engine/matching.js";
 import { cohorts, horizons } from "../engine/cohorts.js";
-import { observationLabels, points } from "./evidence.js?v=groups1";
+import { observationLabels, points } from "./evidence.js?v=paths1";
 import {
   btn,
   color,

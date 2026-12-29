@@ -21,7 +21,7 @@ import {
 import { check } from "../engine/common.js";
 import { signalSample } from "../engine/analytics.js?v=groups1";
 import { csv } from "../engine/csv.js";
-import { actions, decisions, sides } from "../engine/archive.js?v=windows1";
+import { orderStatus, actions, decisions, sides } from "../engine/archive.js?v=paths1";
 import { reasons } from "../engine/matching.js";
 
 export const observationLabels = {
@@ -235,7 +235,7 @@ export function evidenceCSV(s) {
       o?.limit,
       o?.execution,
       o?.open,
-      o ? reasons[o.status] : "无委托",
+      o ? orderStatus(o) : "无委托",
       o?.price,
       o?.fee,
       o?.slip,
@@ -256,7 +256,7 @@ function evidenceItem({ d, order: o, personal: n, trade, incoming, signal }) {
   const plan = o ? sides[o.side] + " " + num(o.qty, 0) + " 份" : decisions[d.decision];
   const detail = o?.limit ? "限价 " + compact(o.limit, 4) : reasons[d.reason];
   const fill = o?.status === "filled";
-  const status = fill ? "成交 " + compact(o.price, 4) : o ? reasons[o.status] : "无委托";
+  const status = fill ? "成交 " + compact(o.price, 4) : o ? orderStatus(o) : "无委托";
   return (
     "<li>" +
     '<div class="proof-date">' +

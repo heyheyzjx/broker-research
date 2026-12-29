@@ -1,8 +1,7 @@
 import { check, round } from "../engine/common.js";
 import { drawdowns, phase } from "../engine/drawdowns.js";
 import { csv } from "../engine/csv.js";
-import { sides, decisions } from "../engine/archive.js?v=windows1";
-import { reasons } from "../engine/matching.js";
+import { orderStatus, sides, decisions } from "../engine/archive.js?v=paths1";
 import {
   h,
   btn,
@@ -147,7 +146,7 @@ export function pathCSV(s) {
         prev ? (d.status === "unavailable" ? "是" : "否") : null,
         o?.signal,
         o && sides[o.side],
-        o && reasons[o.status],
+        o && orderStatus(o),
         decisions[d.decision],
       ];
     }),
