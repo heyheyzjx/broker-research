@@ -737,7 +737,7 @@
             }
             if (site.ContractConditions && all.some(d => d.conditionCount)) {
                 const entry = node(box, "div", "cl-actions cc-entry");
-                node(entry, "span", "cl-note", "查看合约展期和提取担保物的条件原句，可按版本并排对读。");
+                node(entry, "span", "cl-note", "查看展期、担保物提取和追保期限的原文，可按版本并排对读。");
                 button(entry, conditions ? "返回关键条件对读" : "关键条件对读", "cl-action",
                     () => show("conditions", {scroll:true}));
             }

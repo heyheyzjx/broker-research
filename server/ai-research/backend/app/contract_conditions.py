@@ -42,7 +42,73 @@ def require(ok):
         raise ValueError("合同条件的摘录、位置或原件不符")
 
 
+# A reviewed pair of spans is required. A notice or the start of enforcement in
+# the same paragraph must never be returned as the customer's deadline.
+BOUNDARY = r"(?:[一二三四五六七八九十两]|[1-9][0-9]?)"
+CURE_LINE = re.compile(
+    r"维持担保比例(?:在(?:当日收市|T日日终清算)后|达到或|高于即时平仓线但)?低于"
+    r"(?:[1-9][0-9]{0,2}(?:[.][0-9]+)?[%％]|平仓维持担保比例A且高于等于平仓维持担保比例B|"
+    r"(?:强制平仓|追保平仓|平仓|补仓|追保)线(?:（不?含本数）)?"
+    r"(?:(?:或|并高于)次日平仓线（不含本数）|但(?:不低于|高于)紧急平仓线(?:（不含本数）)?|但在即时平仓线以上)?)"
+    r"(?:时(?:（(?:设为T日|T日日终清算后)）)?|的)?"
+)
+CURE_PARTY = re.compile(r"(?:甲方(?:应当?[在于自]|须在|应根据乙方通知的内容，在|自乙方通知之日|于)|客户须在|要求甲方在)")
+CURE_ACTION = re.compile(
+    r"(?:(?:补足|追加|补充|补交)(?:足额)?(?:担保物|保证金)|确保账户维持担保比例|采取补充担保物)"
+)
+CURE_CLOCK = r"(?:[01]?[0-9]|2[0-3])[:：][0-5][0-9]前"
+T_PLUS = r"T[+＋][1-9][0-9]?(?:个?交易)?日"
+ORDINAL = rf"{BOUNDARY}个?交易日"
+TRADING = rf"(?:{ORDINAL}|下一?个交易日|下一交易日|次一交易日)"
+CURE_REMAINDER = re.compile(
+    r"(?:或(?:采取相应措施|主动清偿债务|自行减少负债|归还部分融得的资金或证券|了结(?:部分)?负债|减仓|部分还款|"
+    r"偿还融资融券负债将维持担保比例提高至高于等于平仓到位线)|、自行平仓等措施|等措施|"
+    r"在日终清算后恢复至平仓线以上（不含本数）|（[^（）]{1,180}不能晚于[^（）]{1,80}）)?"
+)
+ANNOTATION = rf"(?:（{T_PLUS}）|\({T_PLUS}\))"
+STARTING = (r"(?:自?维持担保比例低于平仓(?:线|维持担保比例A且高于等于平仓维持担保比例B)"
+            r"之日（T日）起|此日之后的|T日[起后])")
+# Match the entire span between the customer's obligation and the act of curing.
+# The first time in the sentence may instead belong to a notification or sale.
+CURE_TIMES = {
+    "specified": re.compile(r"(?:合同约定|约定的|乙方规定的|通知规定的)期限内[，,]?"),
+    "clock": re.compile(
+        rf"(?:(?:首次低于平仓线的)?第{ORDINAL}{ANNOTATION}?|{T_PLUS}"
+        rf"(?:（如{T_PLUS}为非交易日，则顺延至该日之后的首个交易日，下同）)?)"
+        rf"(?:北京时间)?{CURE_CLOCK}(?:[，,]及时)?"),
+    "close": re.compile(rf"(?:{T_PLUS}收盘前|{STARTING}?{TRADING}内（{T_PLUS}收盘前）足额)"),
+    "session": re.compile(
+        rf"{STARTING}?(?:{TRADING}{ANNOTATION}之?内|(?:{TRADING}|T[+＋][1-9][0-9]?个?交易日)之?内{ANNOTATION}?)"
+        rf"(?:按要求(?:通过)?|及时)?"),
+}
+
+
+def cure_markers(item):
+    quote, trigger, response = (item.get(k) for k in ("quote", "trigger", "response"))
+    require(type(trigger) is str and type(response) is str and 8 <= len(trigger) <= 90 and 8 <= len(response) <= 260)
+    require(quote.count(trigger) == quote.count(response) == 1 and CURE_LINE.fullmatch(trigger))
+    a, b = quote.index(trigger), quote.index(response)
+    require(a + len(trigger) < b and quote[a + len(trigger)] in "，," and
+            quote[b - 1] in "，,。；;知）" and quote[b + len(response):][:1] in ("，", ",", "。", "；", ";"))
+    require(not re.search("并非|不属于|不适用|不再|历史|未出现|不要求|无需|免于|强制平仓日", quote[:b]))
+    party, action = CURE_PARTY.match(response), CURE_ACTION.search(response)
+    require(party and action and 0 < action.start() - party.end() <= 100)
+    require(CURE_REMAINDER.fullmatch(response[action.end():]))
+    require(not re.search(r"失效|作废|取消|废止|废除|删除|无效", quote))
+    if response.startswith("甲方于"):
+        require(quote[:b].endswith("通知"))
+    prefix = response[party.end():action.start()]
+    require(not re.search("乙方将|强制平仓|有权|不再|无需|不得|未能|并非|不必|禁止|不予|不能(?!晚于)|免于|发出|通知甲方|[；;。]", response))
+    require(response.count("（") == response.count("）") and response.count("(") == response.count(")"))
+    units = [k for k, pattern in CURE_TIMES.items() if pattern.fullmatch(prefix)]
+    require(len(units) == 1)
+    unit = units[0]
+    return [dict(role="trigger", unit="basis", text=trigger), dict(role="response", unit=unit, text=response)]
+
+
 def markers(item):
+    if item["topic"] == "cure":
+        return cure_markers(item)
     quote = item["quote"]
     if item["topic"] == "renewal":
         patterns = (("term", LIMIT),)
@@ -75,15 +141,18 @@ def markers(item):
 
 def validate(proof, legal, record):
     require(type(proof) is dict and set(proof) == {"format", "legal", "digest", "text", "items"})
-    require(proof["format"] == "contract-conditions/1" and record["kind"] == "contract")
+    timing = proof["format"] == "contract-conditions/2"
+    require((timing or proof["format"] == "contract-conditions/1") and record["kind"] == "contract")
     require(legal == proof["legal"] and record["digest"] == proof["digest"])
     require(isinstance(proof["text"], str) and re.fullmatch("[0-9a-f]{64}", proof["text"]))
     items = proof["items"]
-    require(type(items) is list and 1 <= len(items) <= 2)
+    require(type(items) is list and 1 <= len(items) <= (3 if timing else 2))
     seen = set()
     for r in items:
-        require(type(r) is dict and set(r) == {"topic", "ordinal", "quote", "firstPage", "lastPage"})
-        require(r["topic"] in ("renewal", "withdrawal") and r["topic"] not in seen)
+        require(type(r) is dict)
+        extra = {"trigger", "response"} if r.get("topic") == "cure" else set()
+        require(set(r) == {"topic", "ordinal", "quote", "firstPage", "lastPage"} | extra)
+        require(r["topic"] in ("renewal", "withdrawal", "cure") and r["topic"] not in seen)
         seen.add(r["topic"])
         require(type(r["ordinal"]) is int and 1 <= r["ordinal"] <= 999)
         start, end, quote = r["firstPage"], r["lastPage"], r["quote"]
@@ -91,6 +160,7 @@ def validate(proof, legal, record):
         require(type(quote) is str and 12 <= len(quote) <= 640 and quote.endswith("。"))
         require(quote.isprintable() and not re.search(r"[\s<>]", quote))
         markers(r)
+    require(timing == ("cure" in seen))
     return sum(len(r["quote"]) for r in items)
 
 

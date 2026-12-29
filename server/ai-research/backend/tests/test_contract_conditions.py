@@ -49,6 +49,68 @@ class Conditions(TestCase):
         with self.engine.begin() as con:
             return archive.ingest(con, scope, BytesIO(bundle))
 
+    def test_customer_deadline_and_trigger_are_distinct_from_notification_and_sale(self):
+        trigger = "维持担保比例低于平仓线时"
+        response = "甲方应在通知规定的期限内追加担保物"
+        quote = f"当{trigger}，乙方于T+1日发出通知，{response}，否则乙方可于T+3日强制平仓。"
+        item = dict(topic="cure", ordinal=4, firstPage=2, lastPage=2, quote=quote, trigger=trigger, response=response)
+        pages = [PAGES[0], PAGES[1] + quote]
+
+        def add(proof, _):
+            proof["format"] = "contract-conditions/2"
+            proof["items"].append(item)
+
+        case = data(add, pages=pages)
+        self.load(case)
+        with self.engine.connect() as con:
+            report = store.condition_report(con, case[0])
+        rows = report["documents"][0]["items"]
+        self.assertEqual([r["topic"] for r in rows], ["renewal", "withdrawal", "cure"])
+        self.assertEqual(rows[-1]["marks"], [dict(role="trigger", unit="basis", text=trigger),
+                                             dict(role="response", unit="specified", text=response)])
+        self.assertEqual(rows[-1]["quote"], quote)
+        with self.assertRaises(ValueError):
+            data(lambda p, _: p["items"].append(item), pages=pages)
+        with self.assertRaises(ValueError):
+            data(lambda p, _: p.update(format="contract-conditions/2"))
+        for patch in (dict(trigger=trigger[:-1]), dict(response="乙方于T+1日发出通知"),
+                      dict(response=response[:-2]), dict(trigger=response, response=trigger), dict(force=1)):
+            def changed(proof, doc):
+                add(proof, doc)
+                proof["items"][-1] = dict(item, **patch)
+            with self.subTest(patch=patch), self.assertRaises(ValueError):
+                data(changed, pages=pages)
+
+    def test_deadline_marks_require_the_customer_act_and_an_intact_time(self):
+        trigger = "维持担保比例低于平仓线但不低于紧急平仓线"
+
+        def marked(value):
+            return conditions.markers(dict(topic="cure", quote=f"若{trigger}，{value}。",
+                                           trigger=trigger, response=value))
+
+        duty = "甲方须在次一交易日内追加担保物"
+        with self.assertRaises(ValueError):
+            marked("甲方须在次交易日内追加担保物")
+        other = f"若{trigger}，{duty}。否则按约处理，不再另行通知。"
+        self.assertEqual(conditions.markers(dict(topic="cure", quote=other, trigger=trigger,
+                                                 response=duty))[-1]["unit"], "session")
+        for duty, unit in [("甲方应在T+1日收盘前追加担保物", "close"),
+                           ("甲方应在2个交易日内追加担保物", "session"),
+                           ("客户须在次一交易日（T+1日）内补充担保物", "session"),
+                           ("甲方须在T＋2日14：20前追加保证金", "clock"),
+                           ("甲方须在T+1日14:00前补足担保物（现金到账不能晚于15:00）", "clock"),
+                           ("要求甲方在通知规定的期限内，采取补充担保物等措施", "specified")]:
+            self.assertEqual(marked(duty)[-1], dict(role="response", unit=unit, text=duty))
+        for bad in ("乙方应在T+1日通知甲方补足担保物", "甲方应在T+1日收盘前不得追加担保物",
+                    "甲方须在下下个交易日内追加担保物", "甲方应在第次一交易日14:50前追加担保物",
+                    "甲方须在一个交易日（T+1日）内（T+2日）追加担保物",
+                    "甲方应在T+1交易日内追加担保物的规定作废", "甲方应在T+1交易日内追加担保物申请",
+                    "甲方须在交易日内补充担保物", "甲方须在T+2日26:00前补充担保物",
+                    "甲方须在T+1日收盘前补充担保物或由乙方强制平仓", "甲方应在1个交易日内通知乙方补足担保物",
+                    "甲方应在T+1日14:10前补充担保物（另有约定", "甲方未能在次一交易日内补充担保物"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                marked(bad)
+
     def test_wording_preserves_unit_and_before_after_scope(self):
         for text, unit in [
             ("每次展期期限不超过八个月。", "months"),
