@@ -248,3 +248,26 @@
     .pc-contract-check,.pc-contract-results article {padding:10px}
     .pc-contract-fields select {width:100%}
 }
+
+.pc-trail-day {
+    display:grid;
+    grid-template-columns:96px minmax(0,1fr) auto;
+    align-items:start;
+    gap:12px;
+    margin-top:12px;
+    border-left:3px solid var(--border);
+    padding:6px 0 6px 12px;
+}
+.pc-trail-day:last-of-type {border-left-color:var(--accent)}
+.pc-trail-day time {font-variant-numeric:tabular-nums;color:var(--text-dim)}
+.pc-trail-day strong {color:var(--text);font-size:13px}
+.pc-trail-day p {margin:4px 0;line-height:1.65}
+.pc-trail-day small {color:var(--text-dim)}
+.pc-trail details {margin:12px 0 0 15px}
+.pc-trail summary {color:var(--accent);cursor:pointer;width:fit-content}
+.pc-trail > .pc-text {margin-top:8px}
+@media(max-width:810px) {
+    .pc-trail-day {grid-template-columns:minmax(0,1fr) auto;gap:6px}
+    .pc-trail-day div {grid-column:1/-1;grid-row:2}
+    .pc-trail-day .pc-text {grid-column:2;grid-row:1}
+}
