@@ -99,3 +99,40 @@ test("追保条件与客户期限成对出现，通知日不能代替期限",()=
         assert.throws(()=>reviewed(...bad));
     }
 });
+
+test("融资计息的两处原文与折算口径一致，旧主题导出列保持不变",()=>{
+    const input=source();
+    const [docs,,data]=input;
+    for(const [i,packet] of data.documents.entries()){
+        docs.find(d=>d.id===packet.id).conditionCount++;
+        const daily=i===0;
+        const rate=daily ? "融资日利率" : "融资年利率÷365";
+        packet.items.push({topic:"interest",ordinal:20,label:"第二十条",
+            firstPage:i?3:0,lastPage:i?3:0,quote:"融资利息=融资金额×"+rate,
+            marks:[{role:"principal",unit:"operand",text:"融资金额"},
+                {role:"rate",unit:daily?"daily":"per365",text:rate}]});
+    }
+    const found=reviewed(...input).filter(r=>r.item.topic==="interest");
+    assert.equal(select(found,"","per365","÷365").length,4);
+    assert.equal(select(found,"","per360","").length,0);
+    const enc=(keys,rows)=>rows.map(r=>Object.fromEntries(keys.map((k,i)=>[k,r[i]])));
+    const [row]=csv(select(found,"","daily",""),enc);
+    const definition=structuredClone(input);
+    const excerpt=definition[2].documents[1].items.at(-1);
+    excerpt.marks.shift();
+    excerpt.quote="具体计算标准如下：其中：融资日利率="+excerpt.marks[0].text;
+    assert.equal(reviewed(...definition).length,15);
+    assert.equal(row["融资金额依据原文"],"融资金额");
+    assert.equal(row["利率与折算原文"],"融资日利率");
+    assert.match(row["转写提示"],/求和符号/);
+    assert.equal(csv(reviewed(...input).filter(r=>r.item.topic==="withdrawal"),enc)[0]["融资金额依据原文"],undefined);
+    for (const change of [
+        r=>r.marks.pop(), r=>r.marks.reverse(), r=>r.marks[1].unit="per360", r=>r.quote+="2",
+        r=>r.marks.shift(),r=>r.marks[0].text="融资",r=>r.quote+="÷360",r=>r.quote+="×融资天数×计算天数",
+        r=>r.quote=r.quote.replace("融资利息","融券费用"),r=>r.marks[0].unit="per365",
+    ]) {
+        const bad=structuredClone(input);
+        change(bad[2].documents[1].items.at(-1));
+        assert.throws(()=>reviewed(...bad));
+    }
+});
