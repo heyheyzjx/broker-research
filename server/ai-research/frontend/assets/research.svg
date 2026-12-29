@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <title>券商研究</title>
-  <rect x="2" y="2" width="60" height="60" rx="16" fill="#3730A3"/>
-  <path d="M16 17h24M16 27h10M16 37h8" stroke="#A5F3FC" stroke-width="4" stroke-linecap="round"/>
-  <circle cx="37" cy="35" r="10" stroke="white" stroke-width="4"/>
-  <path d="m44 42 7 7" stroke="white" stroke-width="4" stroke-linecap="round"/>
-</svg>
