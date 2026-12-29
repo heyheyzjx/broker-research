@@ -30,6 +30,8 @@ import {
 } from "./elements.js";
 import { check } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
+import { matches } from "../engine/forecast.js";
+import { rows as probabilityRows, periodsView, resultLabel } from "./forecast.js";
 import { holdingsView } from "./holdings.js";
 import { decisionsView } from "./decisions.js";
 import { noteOutcomes } from "../engine/analytics.js?v=groups1";
@@ -275,12 +277,15 @@ function forecast(s) {
       btn("predict", "按当时复核", { cls: "primary" }),
     "controls",
   );
-  if (!a) return head + controls;
+  if (!matches(conf, a))
+    return head + controls + note("参数已更改，按当前条件重新复核后显示结果。");
+  const history = probabilityRows(s);
   const unstable = a.leaveOne && a.leaveOne[0] <= 0 && a.leaveOne[1] >= 0;
-  const data = a.events.slice().reverse();
+  const data = history.visible;
   return (
     head +
     controls +
+    '<div data-prediction aria-live="polite">' +
     stats(
       [
         ["可评分", a.scored + " 笔", "样本不足 " + a.insufficient + " 笔"],
@@ -309,9 +314,10 @@ function forecast(s) {
             (a.leaveOne ? "改善范围 " + num(a.leaveOne[0], 4) + " 至 " + num(a.leaveOne[1], 4) + "。" : ""),
         ),
     ) +
+    periodsView(s, history) +
     (data.length
       ? table(
-          ["信号日", "组别", "历史胜 / 样本", "当时估计", "95% 区间", "基线", "后来结果", "查看样本"],
+          ["信号日", "组别", "历史胜 / 样本", "当时估计", "95% 区间", "基线", "后来结果", "平仓日", "误差改善", "查看样本"],
           slice(data, s).map((e) => [
             jump(e.signal),
             h(e.label),
@@ -319,16 +325,15 @@ function forecast(s) {
             e.rate === null ? "样本不足" : pct(e.rate, 1, false),
             ci(e.interval),
             pct(e.base, 1, false),
-            e.status === "closed"
-              ? e.observed
-                ? "盈利"
-                : "未盈利"
-              : h({ pending: "待执行", open: "尚未平仓" }[e.status] || reasons[e.status] || "—"),
+            h(resultLabel(e)),
+            jump(e.exit),
+            paint(e.gain, num(e.gain, 6)),
             e.n ? btn("training", "查看", { cls: "text", arg: e.signal }) : "—",
           ]),
           "逐次预测",
         ) + pager(s, data.length)
-      : empty("观察日之前没有可用的买入委托"))
+      : empty(history.all.length ? "所选范围内没有记录" : "截至观察日没有可用的买入委托")) +
+    "</div>"
   );
 }
 function noteReport(s) {

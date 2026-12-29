@@ -27,7 +27,9 @@ import { revisionCSV } from "./vintages.js";
 import { timingCSV } from "./timing.js?v=vintages1";
 import { stabilityCSV } from "./stability.js";
 import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=decisions1";
-import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=decisions1";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=forecast1";
+import { matches as currentEstimate } from "../engine/forecast.js";
+import { forecastCSV } from "./forecast.js";
 import { decisionsCSV } from "./decisions.js";
 
 export function launch(root, { worker, owner, offline = false }) {
@@ -395,6 +397,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.groups = await compute("groups", { ...s.attribution, bounds: splitNumbers(s.attribution.bounds, true) });
   }
   async function predict() {
+    s.forecastPeriod = "all";
     s.calibration = await compute("estimate", {
       ...s.predict,
       bounds: splitNumbers(s.predict.bounds, true),
@@ -712,8 +715,22 @@ export function launch(root, { worker, owner, offline = false }) {
       case "attr":
         s.attribution[k] = v;
         return;
-      case "pred":
+      case "pred": {
+        if (!own(s.predict, k) || s.predict[k] === v) return;
         s.predict[k] = v;
+        s.calibration = null;
+        s.page = 0;
+        const prior = $("[data-prediction]");
+        if (prior) prior.textContent = "参数已更改，按当前条件重新复核后显示结果。";
+        return;
+      }
+      case "forecast-period":
+        if (changed && s.tab === "forecast" && currentEstimate(s.predict, s.calibration)) {
+          s.forecastPeriod = v;
+          s.page = 0;
+          updateJournal();
+          $('[data-input="forecast-period"]').focus({ preventScroll: true });
+        }
         return;
       case "window-filter":
         if (changed) {
@@ -1699,7 +1716,11 @@ export function launch(root, { worker, owner, offline = false }) {
         s.page = 0;
         updateJournal();
         return;
+      case "forecast-csv":
+        download(s.result.code + "-forecast-" + s.predict.asOf + ".csv", forecastCSV(s), "text/csv;charset=utf-8");
+        return;
       case "training":
+        check(s.tab === "forecast" && currentEstimate(s.predict, s.calibration), "请按当前参数重新复核");
         return modal("概率样本核查", training(arg), "training");
       case "load-plan":
         return loadPlan(s.library[+arg].recipe);
