@@ -6,6 +6,7 @@ import "./contract-editions.cases.mjs";
 import "./contract-amendments.cases.mjs";
 import "./contract-search.cases.mjs";
 import "./contract-changes.cases.mjs";
+import "./practice-contracts.cases.mjs";
 
 const require = createRequire(import.meta.url);
 const terminal = require("../assets/broker-terminal.js");

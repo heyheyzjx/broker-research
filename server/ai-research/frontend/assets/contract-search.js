@@ -389,6 +389,6 @@
         }
         return {open};
     }
-    if (typeof module !== "undefined" && module.exports) module.exports={match,filter,csv,position,subjects,forSubject,reach,reachCSV};
-    else site.ContractSearch={create};
+    if (typeof module !== "undefined" && module.exports) module.exports={match,filter,csv,position,subjects,forSubject,reach,reachCSV,outlineHint};
+    else site.ContractSearch={create,subjects,forSubject,position,csv,outlineHint};
 })(globalThis);

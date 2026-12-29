@@ -20,9 +20,39 @@
                 document.head.append(node);
             });
         }
-        Promise.all([asset(css), asset(module)]).then(() => {
+        function lazyScript(url, name) {
+            let loading;
+            return () => {
+                if (!loading) {
+                    const script = document.createElement("script");
+                    script.src = url;
+                    loading = asset(script).then(() => {
+                        if (!window[name]) throw Error();
+                        return window[name];
+                    }).catch(error => {
+                        script.remove();
+                        loading = null;
+                        throw error;
+                    });
+                }
+                return loading;
+            };
+        }
+        const contracts = lazyScript(host.dataset.contracts, "PracticeContracts");
+        const search = lazyScript(host.dataset.search, "ContractSearch");
+        async function loadContracts() {
+            const [module, helpers] = await Promise.all([contracts(), search()]);
+            return {
+                mount: module.mount, search: helpers,
+                read: (url, signal) => App.fetchJson(url, {signal, cache:"no-store"})
+            };
+        }
+        Promise.all([asset(css), asset(module), App.ready]).then(([, , me]) => {
+            const allowed = me?.user?.is_admin === true ||
+                me?.menus?.some(m => m.path === "/broker-margin.html");
             host.replaceChildren();
             window.PracticeStudy.mount(host, {
+                loadContracts: allowed ? loadContracts : undefined,
                 read: (days, signal) => App.fetchJson("/api/broker/practices?days=" + days, {signal}),
                 original: id => App.fetchJson("/api/broker/research/" + encodeURIComponent(id)),
             });

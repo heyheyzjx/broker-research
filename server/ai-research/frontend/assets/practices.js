@@ -407,9 +407,9 @@
         setTimeout(() => URL.revokeObjectURL(a.href), 1500);
     }
 
-    function mount(host, {read, original, offline = false, openVersion}) {
+    function mount(host, {read, original, offline = false, openVersion, loadContracts}) {
         const params = new URLSearchParams(location.search);
-        let data, records, controller;
+        let data, records, controller, contractController;
         let sceneKey = params.get("scene") || "", picked = (params.get("brokers") || "").split(",").filter(Boolean);
         let manual = picked.length > 0;
         let references = params.get("scope") === "reference", differences = false, onlyPicked = false;
@@ -470,6 +470,7 @@
             history.replaceState(null, "", "?" + url);
         }
         async function load() {
+            contractController?.abort();
             controller?.abort();
             const current = controller = new AbortController();
             panel.replaceChildren();
@@ -561,6 +562,7 @@
             }
         }
         function refresh(filterChanged = false) {
+            contractController?.abort();
             if (!data) return;
             const days = Number(period.value);
             const span = comparing ? periods(data, days, source.value) : null;
@@ -661,7 +663,41 @@
             exportButton.title = "导出所选机构在本场景中的全部匹配证据";
             const picker = button(actions, "调整机构", () => dialog(scene, available, draw, picker), "primary");
             picker.disabled = !available.size;
+            function addContractCheck() {
+                const view = el(box, "section", "", "pc-contract-check");
+                view.setAttribute("aria-label", "同名机构合同原文");
+                view.id = "pc-contract-check";
+                view.hidden = true;
+                tableArea.before(view);
+                const toggle = button(pick, "核对合同", async () => {
+                    contractController?.abort();
+                    view.replaceChildren();
+                    view.hidden = !view.hidden;
+                    toggle.setAttribute("aria-expanded", String(!view.hidden));
+                    toggle.textContent = view.hidden ? "核对合同" : "收起合同";
+                    if (view.hidden) return;
+                    const {signal} = contractController = new AbortController();
+                    const firms = [...picked];
+                    const active = () => !signal.aborted && view.isConnected;
+                    view.textContent = "正在加载合同核对…";
+                    try {
+                        const tool = await loadContracts();
+                        if (!active()) return;
+                        view.replaceChildren();
+                        tool.mount(view, {
+                            el, button, link, select, scene, picked:firms,
+                            search:tool.search, read:tool.read, signal, download, encode:csvTable
+                        });
+                    } catch (_) {
+                        if (active()) view.textContent = "组件加载失败，请收起后再试。";
+                    }
+                });
+                toggle.setAttribute("aria-controls", view.id);
+                toggle.setAttribute("aria-expanded", "false");
+            }
             function draw() {
+                contractController?.abort();
+                box.querySelector(".pc-contract-check")?.remove();
                 save();
                 pick.replaceChildren();
                 tableArea.replaceChildren();
@@ -705,6 +741,7 @@
                     if (shown.length) show(parts);
                     return;
                 }
+                if (loadContracts && !offline) addContractCheck();
                 table(scene, available, tableArea, matrix(scene, available, picked), check.checked);
                 const subset = onlyPicked ? direct.filter(r => picked.includes(r.broker)) : direct;
                 list(scene, subset, false, history, () => {
