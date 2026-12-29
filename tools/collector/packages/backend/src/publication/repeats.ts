@@ -1,5 +1,6 @@
 // Decide at publication time, before the search row, selection, push or sync ledger is written.
 // The archive check loads the same candidates and calls the same evidence function.
+import { BEIJING_TIMEZONE } from "@aihot/contracts/time";
 import type { Tx } from "../db.ts";
 import { listedCondition } from "./scope.ts";
 import { evidence, prepare, type Evidence, type Material, type Prepared } from "./repeat-evidence.ts";
@@ -43,13 +44,15 @@ export async function candidates(
   // Never compare truncated material. A pending, withdrawn or delayed card cannot hide a public one.
   // Keep editorial decisions, then existing selections, then the first arrival (including microseconds).
   const rows = await tx<Row[]>`
-    SELECT a.id, a.source_id, a.revision AS "originalRevision", a.url, a.raw->>'guid' AS guid, a.title, a.excerpt,
+    SELECT a.id, a.source_id, s.name AS "publisherName", a.author,
+      to_char(a.published_at AT TIME ZONE ${BEIJING_TIMEZONE}, 'YYYY-MM-DD HH24:MI:SS') AS "publishedLocal",
+      a.revision AS "originalRevision", a.url, a.raw->>'guid' AS guid, a.title, a.excerpt,
       CASE WHEN a.body_status='ok' AND length(a.body_text)<=60000 THEN a.body_text END AS body,
       coalesce(a.body_status='ok' AND length(a.body_text)>60000,false) AS clipped,
       a.media::text AS media, p.summary, p.selected, p.revision, ${listed} IS TRUE AS listed,
       (eo.article_id IS NOT NULL OR go.article_id IS NOT NULL OR
         p.seo_indexed_at IS NOT NULL OR p.seo_excluded_at IS NOT NULL) AS protected
-    FROM articles a LEFT JOIN publications p ON p.article_id=a.id
+    FROM articles a JOIN sources s ON s.id=a.source_id LEFT JOIN publications p ON p.article_id=a.id
       LEFT JOIN editorial_overrides eo ON eo.article_id=a.id
       LEFT JOIN grouping_overrides go ON go.article_id=a.id
     WHERE a.source_id=${source} AND a.x_post IS NULL ${relevant} AND (a.id=${currentId} OR ${listed})
