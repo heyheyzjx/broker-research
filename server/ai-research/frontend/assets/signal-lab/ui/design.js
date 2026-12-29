@@ -33,8 +33,8 @@ import { reasons } from "../engine/matching.js";
 import { templateNames } from "../engine/templates.js";
 import { orderStatus, decisions } from "../engine/archive.js?v=paths1";
 import { flowPanel, names } from "./overview.js?v=rolling1";
-import { eventModes, executionPane } from "./disposition.js";
-import { sampleSummary, observationLabels } from "./evidence.js?v=paths1";
+import { eventModes, executionPane } from "./disposition.js?v=decisions1";
+import { sampleSummary, observationLabels } from "./evidence.js?v=decisions1";
 
 export function assumptions(s) {
   const cfg = s.draft.settings;

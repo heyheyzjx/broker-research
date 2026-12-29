@@ -4,24 +4,25 @@ import { layers, orderFields } from "../engine/policy.js";
 import { reviewNote, readRecipe, recipe } from "../engine/archive.js?v=paths1";
 import { csv, fileNames } from "../engine/csv.js";
 
-import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=paths1";
+import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=decisions1";
 import { h, num, compact, icon, flex, heading, note, table, jump, input, label, toggle, tag, btn } from "./elements.js";
 import { appHeader, innerTabs, helpPane } from "./header.js?v=rolling1";
 import { holdingCSV, holdingLocation } from "./holdings.js";
 import { relativeView, relativeCSV } from "./relative.js";
 import { rollingView, rollingCSV, rollingSpec } from "./rolling.js";
-import { levelView, levelCSV } from "./levels.js";
-import { cohortView, cohortCSV } from "./cohorts.js?v=trace1";
+import { levelView, levelCSV } from "./levels.js?v=decisions1";
+import { cohortView, cohortCSV } from "./cohorts.js?v=decisions1";
 import { trajectoryCSV, updateTrajectory } from "./trajectory.js";
 import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js?v=paths1";
 import { draw, cursor, point } from "./chart.js";
 import { names, overview, dayPanel } from "./overview.js?v=rolling1";
-import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=rolling1";
-import { executionCSV } from "./disposition.js";
-import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=rolling1";
+import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=decisions1";
+import { executionCSV } from "./disposition.js?v=decisions1";
+import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=decisions1";
 import { stabilityCSV } from "./stability.js";
-import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=paths1";
-import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=rolling1";
+import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=decisions1";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=decisions1";
+import { decisionsCSV } from "./decisions.js";
 
 export function launch(root, { worker, owner, offline = false }) {
   const book = localBook(owner);
@@ -242,6 +243,8 @@ export function launch(root, { worker, owner, offline = false }) {
     s.noteKey = result.stamp.runId;
     s.notes = importedNotes?.length ? importedNotes : book.notes(s.noteKey);
     s.outcomes = {
+      view: "history",
+      band: "all",
       mode: s.notes.some((n) => n.mode === "review") && !s.notes.some((n) => n.mode === "blind") ? "review" : "blind",
       horizon: 20,
       separate: true,
@@ -912,6 +915,15 @@ export function launch(root, { worker, owner, offline = false }) {
       case "show-outcomes":
         await openTab("review", "outcomes");
         $(".review-sheet").scrollIntoView({ block: "start" });
+        return;
+      case "export-decisions":
+        cleanOnly();
+        check(s.view === "review" && s.tab === "outcomes" && s.outcomes.view === "compare" && !s.blind, "请先打开判断对照");
+        download(
+          s.result.code + "-对照-" + s.outcomes.horizon + "d-" + s.outcomes.mode + ".csv",
+          decisionsCSV(s),
+          "text/csv;charset=utf-8",
+        );
         return;
       case "export-outcomes":
         cleanOnly();

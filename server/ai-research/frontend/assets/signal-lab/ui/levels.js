@@ -2,7 +2,7 @@ import { check } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
 import { horizons } from "../engine/cohorts.js";
 import { levels, lookbacks, skipped } from "../engine/levels.js";
-import { observationLabels, points } from "./evidence.js?v=paths1";
+import { observationLabels, points } from "./evidence.js?v=decisions1";
 import {
   btn,
   color,

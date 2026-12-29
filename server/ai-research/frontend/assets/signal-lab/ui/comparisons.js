@@ -24,7 +24,7 @@ import {
   pager,
   slice,
 } from "./elements.js";
-import { sampleSummary, accountTable, points } from "./evidence.js?v=paths1";
+import { sampleSummary, accountTable, points } from "./evidence.js?v=decisions1";
 import { stabilityView } from "./stability.js";
 import { check, idFor } from "../engine/common.js";
 import { csv } from "../engine/csv.js";

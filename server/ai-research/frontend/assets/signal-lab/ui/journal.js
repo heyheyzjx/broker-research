@@ -31,9 +31,10 @@ import {
 import { check } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
 import { holdingsView } from "./holdings.js";
+import { decisionsView } from "./decisions.js";
 import { noteOutcomes } from "../engine/analytics.js?v=groups1";
 import { layerDetails, graphPanel, reviewModes } from "./overview.js?v=rolling1";
-import { observationLabels as outcomeLabels } from "./evidence.js?v=paths1";
+import { observationLabels as outcomeLabels } from "./evidence.js?v=decisions1";
 import { reasons } from "../engine/matching.js";
 import { orderStatus, actions, decisions, sides } from "../engine/archive.js?v=paths1";
 import { layerKeys, layers } from "../engine/policy.js";
@@ -181,7 +182,7 @@ export function noteEditor(s) {
         v.confidence,
         "信心",
         "number",
-        'min="0" max="100" required' + (locked ? " readonly" : ""),
+        'min="0" max="100" step="any" required' + (locked ? " readonly" : ""),
       ),
     ) +
     "</div>" +
@@ -391,9 +392,10 @@ export function outcomesCSV(s) {
 }
 
 function outcomes(s) {
-  const r = noteReport(s);
-  const counts = r.counts;
+  check(!s.blind, "请先结束盲复盘");
+  const r = s.outcomes;
   const controls = flex(
+    select("outcomes~view", { history: "判断表现", compare: "对照策略" }, r.view || "history", "判断复核视图") +
     select("outcomes~mode", { blind: "盲复盘", review: "事后笔记" }, r.mode, "复核笔记类型") +
       select(
         "outcomes~horizon",
@@ -404,6 +406,11 @@ function outcomes(s) {
       toggle("outcomes~separate", r.separate, "排除重叠"),
     "wrap outcome-tools",
   );
+  if (r.view === "compare") return decisionsView(s, controls);
+  return performanceReview(s, noteReport(s), controls);
+}
+function performanceReview(s, r, controls) {
+  const counts = r.counts;
   const head = heading("判断后标的表现", controls, "次日开盘至第 " + r.horizon + " 个交易日收盘。含分红，未扣费。");
   if (!r.rows.length)
     return (
@@ -467,7 +474,7 @@ function outcomes(s) {
             jump(x.date),
             actions[x.note.action],
             paint(x.move),
-            pct(x.note.confidence, 0, false),
+            h(x.note.confidence) + "%",
             jump(x.until),
             h(outcomeLabels[x.status]),
             decisions[x.decision],
