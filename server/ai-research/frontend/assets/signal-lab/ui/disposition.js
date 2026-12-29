@@ -2,7 +2,7 @@ import { check, own } from "../engine/common.js";
 import { disposition } from "../engine/disposition.js";
 import { csv } from "../engine/csv.js";
 import { reasons } from "../engine/matching.js";
-import { observationLabels } from "./evidence.js?v=paths1";
+import { observationLabels } from "./evidence.js?v=decisions1";
 import {
   h,
   pct,

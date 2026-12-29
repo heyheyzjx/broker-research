@@ -291,7 +291,7 @@ function evidenceItem({ d, order: o, personal: n, trade, incoming, signal }) {
       ? "<strong>" +
         h(actions[n.action]) +
         " · " +
-        pct(n.confidence, 0, false) +
+        h(n.confidence) + "%" +
         "</strong>" +
         "<small>" +
         (n.mode === "blind" ? "盲复盘" : "事后笔记") +

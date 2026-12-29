@@ -232,6 +232,8 @@ class Lab:
         here = self.field("jump-date").input_value()
         self.click("note")
         self.field("note~thesis").fill('<img src="missing" onerror="throw 1">')
+        self.field("note~confidence").fill("79.999")
+        assert self.field("note~confidence").evaluate("input => input.checkValidity()")
         self.field("note~review").fill("复核后才知道的结果")
         self.root.locator("[data-form=note] button[type=submit]").click()
         self.ready()
@@ -240,6 +242,7 @@ class Lab:
         assert self.field("jump-date").get_attribute("max") == here
         self.capture("blind")
         assert not self.btn("tab", "outcomes").count()
+        assert not self.btn("export-decisions").count() and not self.field("outcomes~view").count()
         assert not self.btn("test-tab", "relative").count() and not self.btn("export-relative").count()
         assert not self.btn("tab", "levels").count() and not self.btn("export-levels").count()
         assert not self.btn("tab", "holdings").count()
@@ -305,8 +308,35 @@ class Lab:
         result = self.download("export-outcomes").decode("utf-8-sig")
         assert len(result.splitlines()) == 2 and "回避" in result and "盲复盘" in result
         assert "开盘前保存" not in result and "信号触发后" not in result
+        self.field("outcomes~view").select_option("compare")
+        matches = journal.get_by_role("region", name="笔记与策略对照明细")
+        assert "回避" in matches.inner_text() and noted in matches.inner_text()
+        self.field("outcomes~band").select_option("high")
+        assert "当前信心范围内没有判断" in journal.inner_text()
+        self.field("outcomes~band").select_option("mid")
+        checked = self.rows("export-decisions")
+        assert len(checked) == 1 and checked[0]["信心(%)"] == "67"
+        assert checked[0]["观察至"] == through and checked[0]["我的取向"] == "空仓"
+        assert checked[0]["已写复核"] == "是" and checked[0]["分歧待复核"] == "否"
+        assert "开盘前保存" not in str(checked) and "信号触发后" not in str(checked)
+        self.field("filter").select_option("pending")
+        assert self.btn("export-decisions").is_disabled()
+        self.field("outcomes~band").select_option("all")
+        assert self.field("filter").input_value() == ""
+        self.capture("decisions")
         self.field("outcomes~mode").select_option("review")
+        assert here in matches.inner_text() and noted not in matches.locator("tbody th").inner_text()
+        assert "仅观察" in matches.inner_text() and "79.999%" in matches.inner_text()
+        revised = self.rows("export-decisions")[0]
+        assert revised["信心(%)"] == "79.999" and revised["信心分组"] == "50% 至不足 80%"
+        assert revised["方向分歧"] == ""
+        self.click("outcome-note", here)
+        assert self.field("note~confidence").input_value() == "79.999"
+        self.root.locator("[data-form=note] button[type=submit]").click()
+        self.ready()
+        self.field("outcomes~view").select_option("history")
         assert here in line.inner_text() and "回避" not in line.inner_text()
+        assert "79.999%" in line.inner_text()
         self.click("jump", here)
         assert self.field("jump-date").input_value() == here
         self.click("view", "library")
@@ -314,6 +344,7 @@ class Lab:
         assert self.field("outcomes~mode").input_value() == "review"
         self.click("view", "library")
         assert "复核后才知道" in self.root.inner_text() and not self.root.locator("img").count()
+        assert "79.999%" in self.root.inner_text()
 
     def windows(self):
         self.click("tab", "segments")

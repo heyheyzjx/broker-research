@@ -420,7 +420,7 @@ export function library(s) {
                   jump(n.date),
                   n.mode === "blind" ? "盲复盘" : "复核",
                   actions[n.action],
-                  pct(n.confidence, 0, false),
+                  h(n.confidence) + "%",
                   h(n.thesis),
                   h(n.review),
                 ]),
