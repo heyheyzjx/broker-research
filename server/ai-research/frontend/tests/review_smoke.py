@@ -23,7 +23,7 @@ def serve(route):
     if url.hostname != "localhost":
         return route.abort()
     if url.path == "/api/auth/me":
-        return route.fulfill(json={"user": {"is_admin": True, "username": "demo"}, "menus": []})
+        return route.fulfill(json={"user": {"id": 1, "is_admin": True, "username": "demo"}, "menus": []})
     if url.path == "/api/invest/brief":
         return route.fulfill(json={"date": "2026-01-05", "source_dates": {"情绪": "2026-01-05"},
                                    "market_strip": [], "signal_changes": [], "industry": {}})
