@@ -4,7 +4,8 @@
 import { toPublicApiCategory } from "@aihot/contracts/taxonomy";
 import { isBusinessLine, isBusinessPriority, isBusinessSubTopic, MARGIN_SUBTOPICS, WEALTH_SUBTOPICS } from "@aihot/industry/taxonomy";
 import { SITE } from "@aihot/site";
-import { identityKeyForUrl, wechatPostUrl } from "../lib/url.ts";
+import { wechatAddress } from "./repeat-evidence.ts";
+import { checkSource, lockSource, repeatedPost } from "./repeats.ts";
 import { one, sql, type Tx } from "../db.ts";
 import { sha256, stableJson } from "../lib/ids.ts";
 import { collapseWhitespace, isChineseText } from "../lib/text.ts";
@@ -252,41 +253,6 @@ export async function republishTx(tx: Tx, articleId: string, options: PublishOpt
   return result;
 }
 
-// A repeat can have a new URL and a different generated title. Compare only the
-// publisher's own material. Never collapse a recurring headline or teaser alone.
-function wechatAddress(value: string | null) {
-  if (!value || !/^https?:\/\/mp\.weixin\.qq\.com\/s(?:\/[^/?#]+|\?)/i.test(value)) return null;
-  const url = URL.parse(value);
-  if (!url || (!wechatPostUrl(value) && !/^\/s\/[^/]+$/.test(url.pathname))) return null;
-  return identityKeyForUrl(value);
-}
-
-async function repeatedPost(tx: Tx, article: ArticleRow, listed: boolean): Promise<boolean> {
-  // Serialize competing first publications. Only writes for this source wait.
-  await tx`SELECT pg_advisory_xact_lock(hashtext(${"wechat-publication:" + article.source_id}))`;
-  // One current publication per article. Editorial edits advance only the publication revision.
-  const matches = await tx<{ url: string; guid: string | null; incoming: string | null; same_body: boolean }[]>`
-    SELECT a.url, a.raw->>'guid' AS guid, incoming.raw->>'guid' AS incoming,
-      (incoming.body_status = 'ok' AND a.body_status = 'ok'
-       AND char_length(btrim(incoming.body_text)) >= 120 AND a.body_text = incoming.body_text
-       AND a.media = incoming.media) AS same_body
-    FROM articles incoming JOIN articles a ON a.source_id = incoming.source_id
-      AND a.id <> incoming.id AND a.title = incoming.title
-    JOIN publications p ON p.article_id = a.id
-    WHERE incoming.id = ${article.id} AND p.visibility = 'public' AND p.eligible
-      AND (NOT ${listed} OR (a.discovered_at, a.id) < (incoming.discovered_at, incoming.id))`;
-  const current = wechatAddress(article.url);
-  for (const other of matches) {
-    const address = wechatAddress(other.url);
-    if (!address) continue;
-    const guid = wechatAddress(other.guid);
-    const incoming = wechatAddress(other.incoming);
-    if (other.same_body || address === current
-        || (guid && (guid === incoming || guid === current)) || address === incoming) return true;
-  }
-  return false;
-}
-
 export async function publishArticleTx(tx: Tx, articleId: string, options: PublishOptions = {}): Promise<PublishResult | null> {
   const [article] = await tx<ArticleRow[]>`
     SELECT id, revision, source_id, url, title, language, published_at, discovered_at, timeline_at, backfill, body_status,
@@ -318,7 +284,6 @@ export async function publishArticleTx(tx: Tx, articleId: string, options: Publi
   // Reports wait for in-flight publication transactions before taking their candidate snapshot.
   // Stamp releases after all lock waits, which can cross an edition's cutoff.
   await tx`SELECT pg_advisory_xact_lock_shared(hashtext('report_candidates'))`;
-  const now = options.now ?? new Date();
 
   const f = override?.fields ?? {};
   // While an editorial policy reviews material, an unanalysed revision withholds its new raw text and media
@@ -357,10 +322,17 @@ export async function publishArticleTx(tx: Tx, articleId: string, options: Publi
   // An undated archive has a readable detail page, but its discovery is not a news timestamp.
   // Explicit imports can retain an editorial decision already published elsewhere.
   const wechat = !!wechatAddress(article.url);
-  const eligible = isPoolEligible({ participationMode: source.participation_mode, relevance, title, summary, originalPost: !!original })
-    && (!article.backfill || article.published_at !== null || !!options.releasedAt)
-    && (!wechat || visibility !== "public" || f.selected === true
-        || !await repeatedPost(tx, article, previous?.eligible === true && previous.visibility === "public"));
+  const qualified = isPoolEligible({ participationMode: source.participation_mode, relevance, title, summary, originalPost: !!original })
+    && (!article.backfill || article.published_at !== null || !!options.releasedAt);
+  const compare = qualified && visibility === "public" && !suppressOriginal && !article.x_post
+    && checkSource(source.kind, source.id, wechat)
+    && (wechat || (article.body_status === "ok" && (article.body_text?.length ?? 0) >= 60));
+  // A concurrent release may first become visible while this transaction waits for its source.
+  // Use a single post-lock timestamp for both listing existing cards and publishing the new one.
+  if (compare) await lockSource(tx, source.id);
+  const now = options.now ?? new Date();
+  const duplicate = compare && !override && await repeatedPost(tx, article, summary, wechat, now);
+  const eligible = qualified && !duplicate;
   const selectionCandidate = isSelectable(eligible, judgedSelected, source.tier);
   // Scoring nominates a report; a completed identity/value decision admits it to selection.
   // Nothing releases a candidate without one: a timeout, a missing or invalid answer is no evidence the
@@ -467,14 +439,7 @@ export async function publishArticleTx(tx: Tx, articleId: string, options: Publi
         EXCLUDED.sort_at)`;
 
   // The pool search row follows eligibility; its body part only covers full text the site may show.
-  if (eligible) {
-    const body = bodyMode === "full" ? (article.body_text ?? "").slice(0, 12000).toLowerCase() : "";
-    await tx`INSERT INTO pool_search (article_id, direct, body) VALUES (${articleId}, ${searchText}, ${body})
-             ON CONFLICT (article_id) DO UPDATE SET direct = EXCLUDED.direct, body = EXCLUDED.body
-             WHERE pool_search.direct IS DISTINCT FROM EXCLUDED.direct OR pool_search.body IS DISTINCT FROM EXCLUDED.body`;
-  } else {
-    await tx`DELETE FROM pool_search WHERE article_id = ${articleId}`;
-  }
+  await writePoolSearch(tx, articleId, eligible, searchText, bodyMode, article.body_text);
 
   // Content-group push: once, for an item that arrives live and becomes selected (never for imports,
   // backfill or stale-on-discovery material).
@@ -498,6 +463,57 @@ export async function publishArticleTx(tx: Tx, articleId: string, options: Publi
       (previous!.body_mode === "full" && bodyMode !== "full") ||
       (!previous!.suppress_original && suppressOriginal));
   return { articleId, changed, changeKind, selected, visibility, ledger, reduced };
+}
+
+async function writePoolSearch(tx: Tx, articleId: string, eligible: boolean, searchText: string, bodyMode: string, raw: string | null) {
+  if (eligible) {
+    const body = bodyMode === "full" ? (raw ?? "").slice(0, 12000).toLowerCase() : "";
+    await tx`INSERT INTO pool_search (article_id, direct, body) VALUES (${articleId}, ${searchText}, ${body})
+             ON CONFLICT (article_id) DO UPDATE SET direct = EXCLUDED.direct, body = EXCLUDED.body
+             WHERE pool_search.direct IS DISTINCT FROM EXCLUDED.direct OR pool_search.body IS DISTINCT FROM EXCLUDED.body`;
+  } else {
+    await tx`DELETE FROM pool_search WHERE article_id = ${articleId}`;
+  }
+}
+
+export interface ArchivedProjection {
+  selected: boolean;
+  selection_candidate: boolean;
+  reason: string | null;
+  indexable: boolean;
+  visible_after: string | null;
+  sort_at: string;
+  searchable: boolean;
+}
+
+// The audited archive operation changes pool membership only. Do not rebuild old copy from a
+// newer analysis or run grouping, scoring or live pushes. Restores are from the matching receipt.
+export async function projectArchivedRepeat(
+  tx: Tx, id: string, revision: number, restore: ArchivedProjection | null, now: Date,
+) {
+  const [card] = await tx<Array<{
+    fact_id: number | null; story_id: number | null; search_text: string; body_mode: string; body_text: string | null;
+  }>>`SELECT p.fact_id, p.story_id, p.search_text, p.body_mode, a.body_text FROM publications p
+    JOIN articles a ON a.id=p.article_id
+    WHERE p.article_id=${id} AND p.revision=${revision} AND p.eligible=${!restore}
+      AND p.visibility='public' AND NOT p.suppress_original AND p.source_id=a.source_id
+      AND p.seo_indexed_at IS NULL AND p.seo_excluded_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM editorial_overrides WHERE article_id=a.id)
+      AND NOT EXISTS (SELECT 1 FROM grouping_overrides WHERE article_id=a.id)
+    FOR UPDATE OF p,a`;
+  if (!card) throw new Error("ARCHIVE_PROJECTION_DRIFT");
+  if (card.fact_id !== null) await tx`SELECT pg_advisory_xact_lock(hashtext(${`seat:${card.fact_id}`}))`;
+  await tx`SELECT pg_advisory_xact_lock_shared(hashtext('report_candidates'))`;
+  await tx`UPDATE publications SET revision=revision+1, eligible=${!!restore},
+    selected=${restore?.selected ?? false}, selection_candidate=${restore?.selection_candidate ?? false},
+    indexable=${restore?.indexable ?? false}, reason=${restore?.reason ?? null},
+    visible_after=${restore?.visible_after ?? null}::timestamptz, sort_at=coalesce(${restore?.sort_at ?? null}::timestamptz, timeline_at),
+    updated_at=now() WHERE article_id=${id}`;
+  await writePoolSearch(tx, id, restore?.searchable ?? false, card.search_text, card.body_mode, card.body_text);
+  await settleSeats(tx, card.fact_id, id, now);
+  await syncLedger(tx, id, now);
+  await emit("articleChanged", { id, kind:"content", reason: restore ? "restore repetition" : "fold repetition",
+    reduced: !restore, previousStoryIds: card.story_id === null ? [] : [card.story_id] }, tx);
 }
 
 /**

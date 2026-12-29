@@ -10,7 +10,9 @@ import { after, before, test } from "node:test";
 import { closeDb, sql } from "@aihot/backend/db";
 import { upsertMaterial } from "@aihot/backend/content/materials";
 import { stopBoss } from "@aihot/backend/jobs/queue";
-import { publishArticle } from "@aihot/backend/publication/publish";
+import { publishArticle, publishArticleTx } from "@aihot/backend/publication/publish";
+import { lockSource } from "@aihot/backend/publication/repeats";
+import { setTimeout as delay } from "node:timers/promises";
 import { textToHtml } from "@aihot/backend/content/sanitize";
 import { addressRuns, shortAddresses } from "@aihot/contracts/addresses";
 import { buildApp } from "../apps/api/src/app.ts";
@@ -242,4 +244,323 @@ test("a WeChat reprint on a later day does not return to the pool or selection, 
     assert.equal(row.eligible, keep);
     assert.equal(row.selected, keep);
   }
+});
+
+let repeatSequence = 0;
+const feedback = "欢迎订阅用户通过下方对话框向本公众号反馈资讯意见和建议。本资料仅供参考，请注意风险。";
+const howTo = "融资融券网上预约开户操作指南";
+const first =
+  "从手机首页的业务办理进入两融预约开户，系统自动核验交易经验、日均资产和数字证书。再进行人脸识别、视频、知识测评和短信校验。";
+const next =
+  "通过手机申请融资融券预约开户，流程包括交易经验、资产和数字证书校验、人脸识别、观看视频、知识测评与短信验证。";
+async function source(kind = "rss") {
+  const id = "rep-" + T + "-" + ++repeatSequence;
+  await sql`INSERT INTO sources (id, name, kind, tier, participation_mode, next_fetch_at) VALUES
+    (${id}, 'Example credit desk', ${kind}, 'T1', 'editorial', '2100-01-01')`;
+  return id;
+}
+async function article(
+  id: string,
+  title: string,
+  opts: {
+    body?: string;
+    summary?: string;
+    display?: string;
+    selected?: boolean;
+    web?: boolean;
+    guid?: string;
+    excerpt?: string;
+  } = {},
+) {
+  const i = ++repeatSequence;
+  const date = new Date(Date.now() - (200 - i) * 86400000);
+  const url = opts.web
+    ? "https://example.invalid/archive/" + T + "/" + i
+    : "https://mp.weixin.qq.com/s?__biz=publisher&idx=1&mid=" + i + "&sn=" + T;
+  const { articleId } = await upsertMaterial({
+    sourceId: id,
+    title,
+    url,
+    bodyStatus: opts.body ? "ok" : "pending",
+    bodyText: opts.body,
+    excerpt: opts.excerpt,
+    publishedAt: date,
+    via: "fetch",
+    raw: opts.guid ? { guid: opts.guid } : {},
+  });
+  await sql`UPDATE articles SET discovered_at = ${date}, timeline_at = ${date}, grouping_status = 'complete', grouped_at=now() WHERE id=${articleId}`;
+  await sql`INSERT INTO analyses (article_id,input_revision,origin,relevance,category,business_line,title_zh,summary_zh,score,selected,tags)
+   VALUES (${articleId},1,'rule','pass','fintech','margin',${opts.display ?? "服务指引 " + i},${opts.summary ?? "原文公开了操作流程。"},80,${opts.selected ?? true},ARRAY[${T}])`;
+  return articleId;
+}
+async function status(ids: string[]) {
+  const rows = await sql`SELECT article_id, visibility, eligible, selected, selection_candidate,
+       EXISTS(SELECT 1 FROM pool_search ps WHERE ps.article_id=p.article_id) AS searchable
+       FROM publications p WHERE article_id IN ${sql(ids)}`;
+  return ids.map((id) => rows.find((r) => r.article_id === id)!);
+}
+async function assertOne(ids: string[]) {
+  const rows = await status(ids);
+  assert.equal(rows.filter((r) => r.eligible).length, 1);
+  for (const r of rows) {
+    assert.equal(r.visibility, "public");
+    assert.equal(r.searchable, r.eligible);
+    assert.equal(r.selected, r.eligible);
+    assert.equal(r.selection_candidate, r.eligible);
+  }
+}
+test("a short publisher feedback invitation survives once even after repeated rewriting and delivery", async () => {
+  const s = await source();
+  const ids = [];
+  for (let i = 0; i < 4; i++) {
+    const id = await article(s, i % 2 ? "欢迎反馈意见与建议！" : "欢迎反馈意见与建议", {
+      body: feedback,
+      display: i % 2 ? "订阅号邀用户提建议" : "邀请读者通过对话栏反馈资讯意见",
+    });
+    ids.push(id);
+    await publishArticle(id);
+  }
+  await assertOne(ids);
+  await Promise.all(ids.map((id) => publishArticle(id)));
+  await assertOne(ids);
+});
+
+test("the same appointment guide under a new URL can have different summaries, but a revised procedure survives", async () => {
+  const s = await source();
+  const a = await article(s, howTo, { summary: first });
+  const b = await article(s, howTo, { summary: next, display: "两融网上预约开户指南" });
+  const c = await article(s, howTo + "（修订版）", { summary: next });
+  const d = await article(s, "融资融券网上预约开户资料补交指南", { summary: next });
+  for (const id of [a, b, c, d]) await publishArticle(id);
+  await assertOne([a, b]);
+  assert.deepEqual(
+    (await status([c, d])).map((r) => r.eligible),
+    [true, true],
+  );
+});
+
+test("a daily series with a recycled teaser and another source's report each retain their own cards", async () => {
+  const s = await source(),
+    t = await source();
+  const ids = [];
+  for (const id of [s, s, t]) {
+    const item = await article(id, "信用业务每日参考", { excerpt: "关注信用账户风险，详情请查看海报。", summary: next });
+    ids.push(item);
+    await publishArticle(item);
+  }
+  assert.equal((await status(ids)).filter((r) => r.eligible).length, 3);
+});
+
+test("archive keeps selection, unlists via publication, removes search cards, audits and replays idempotently", async () => {
+  const { reviewRepeats, reconcileRepeats, restoreRepeats } = await import("@aihot/backend/publication/reconcile");
+  const s = await source();
+  const a = await article(s, howTo, { summary: "先发布的摘要", selected: false });
+  const b = await article(s, howTo, { summary: first });
+  const c = await article(s, howTo + "！", { summary: "原来的摘要" });
+  for (const id of [a, b, c]) await publishArticle(id);
+  await sql`UPDATE analyses SET summary_zh=${next} WHERE article_id IN ${sql([a, c])}`;
+  await sql`UPDATE publications SET summary=${next} WHERE article_id IN ${sql([a, c])}`;
+  // Only the stored text and search text are made consistent for this simulated pre-upgrade archive.
+  await sql`UPDATE publications SET search_text=replace(replace(search_text,'先发布的摘要',${next}),'原来的摘要',${next}) WHERE article_id IN ${sql([a, c])}`;
+  const now = new Date();
+  const preview = await sql.begin("isolation level repeatable read read only", (tx) => reviewRepeats(tx, now));
+  assert.deepEqual(
+    preview.changes.filter((m) => [a, b, c].includes(m.article)).map((m) => [m.article, m.keep]),
+    [
+      [c, b],
+      [a, b],
+    ],
+  );
+  await assert.rejects(
+    sql.begin((tx) => reconcileRepeats(tx, "wrong", now)),
+    /PLAN_CHANGED/,
+  );
+  assert.equal((await status([a, b, c])).filter((r) => r.eligible).length, 3);
+  const res = await sql.begin("isolation level repeatable read", (tx) =>
+    reconcileRepeats(tx, preview.summary.signature, now),
+  );
+  assert.ok(res.fold >= 2);
+  await assertOne([a, b, c]);
+  assert.equal((await status([b]))[0].selected, true);
+  assert.equal(
+    (
+      await sql`SELECT 1 FROM audit_log WHERE action='publication.fold' AND subject IN ${sql([a, c].map((id) => "content:" + id))}`
+    ).length,
+    2,
+  );
+  assert.equal((await sql`SELECT 1 FROM selected_ledger WHERE article_id=${c} AND op='remove'`).length, 1);
+  assert.equal((await sql`SELECT 1 FROM articles WHERE id IN ${sql([a, b, c])}`).length, 3);
+  assert.equal((await sql.begin((tx) => reviewRepeats(tx, now))).summary.fold, 0);
+
+  await assert.rejects(
+    sql.begin((tx) => restoreRepeats(tx, res.signature, res.fold + 1, now)),
+    /RECEIPTS_CHANGED/,
+  );
+  // A changed folded publication prevents even partial restoration. The simulated edit rolls back too.
+  await assert.rejects(
+    sql.begin(async (tx) => {
+      await tx`UPDATE publications SET revision=revision+1 WHERE article_id=${c}`;
+      await restoreRepeats(tx, res.signature, res.fold, now);
+    }),
+    /RESTORE_DRIFT/,
+  );
+  await assertOne([a, b, c]);
+  await assert.rejects(
+    sql.begin(async (tx) => {
+      await tx`INSERT INTO editorial_overrides(article_id,fields) VALUES (${a},'{}')`;
+      await restoreRepeats(tx, res.signature, res.fold, now);
+    }),
+    /CARD_PROTECTED/,
+  );
+  const undone = await sql.begin("isolation level repeatable read", (tx) =>
+    restoreRepeats(tx, res.signature, res.fold, now),
+  );
+  assert.equal(undone.restored, res.fold);
+  const rows = await status([a, b, c]);
+  assert.deepEqual(
+    rows.map((r) => r.eligible),
+    [true, true, true],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.selected),
+    [false, true, true],
+  );
+  assert.ok(rows.every((r) => r.searchable));
+  assert.deepEqual(
+    (await sql`SELECT op FROM selected_ledger WHERE article_id=${c} ORDER BY seq`).map((r) => r.op),
+    ["upsert", "remove", "upsert"],
+  );
+  await assert.rejects(
+    sql.begin((tx) => restoreRepeats(tx, res.signature, res.fold, now)),
+    /RESTORE_DRIFT/,
+  );
+  const again = await sql.begin((tx) => reviewRepeats(tx, now));
+  assert.notEqual(again.summary.signature, res.signature);
+  await assert.rejects(
+    sql.begin((tx) => reconcileRepeats(tx, res.signature, now)),
+    /PLAN_CHANGED/,
+  );
+  await sql.begin((tx) => reconcileRepeats(tx, again.summary.signature, now));
+  await assertOne([a, b, c]);
+  await Promise.all([a, b, c].map((id) => publishArticle(id)));
+  await assertOne([a, b, c]);
+});
+
+test("race, delayed release, manual overrides and withdrawal cannot leave an invisible winner", async () => {
+  const s = await source(),
+    t = await source();
+  const invite = () => article(s, "读者意见反馈", { body: feedback });
+  const pair = await Promise.all([invite(), invite()]);
+  await Promise.all(pair.map((id) => publishArticle(id)));
+  await assertOne(pair);
+  const winner = (await status(pair)).find((r) => r.eligible)!.article_id;
+  const other = pair.find((id) => id !== winner)!;
+  await sql`UPDATE publications SET visible_after=now()+interval '1 day' WHERE article_id=${winner}`;
+  await publishArticle(other);
+  assert.equal((await status([other]))[0].eligible, true);
+  await sql`INSERT INTO editorial_overrides (article_id,visibility) VALUES (${other},'withdrawn')`;
+  await publishArticle(other);
+  const third = await invite();
+  await publishArticle(third);
+  assert.equal((await status([third]))[0].eligible, true);
+  const manual = await invite(),
+    grouped = await invite();
+  await sql`INSERT INTO editorial_overrides(article_id,fields) VALUES (${manual},'{"selected":true}')`;
+  await sql`INSERT INTO grouping_overrides(article_id) VALUES (${grouped})`;
+  for (const id of [manual, grouped]) await publishArticle(id);
+  const elsewhere = await article(t, "读者意见反馈", { body: feedback });
+  await publishArticle(elsewhere);
+  const rows = await status([manual, grouped, elsewhere]);
+  assert.ok(rows.every((r) => r.eligible));
+});
+
+test("sibling RSS and web-list cards share the original-text rule without crossing sources", async () => {
+  const body =
+    "进入手机证券客户端前往我的账户业务办理，根据页面提示核对已经签署的信用业务协议和清单，按合约到期提醒、按期还款、按实际使用天数计算利息。".repeat(
+      3,
+    );
+  for (const kind of ["rss", "web_list"]) {
+    const s = await source(kind);
+    const ids = await Promise.all([1, 2].map(() => article(s, "到期提醒说明", { body, web: true })));
+    await Promise.all(ids.map((id) => publishArticle(id)));
+    await assertOne(ids);
+  }
+});
+test("the same winner appears once in browse, two-finance, search, research and selected views; originals remain readable", async () => {
+  const s = await source();
+  const label = "dup-scope-" + T;
+  await sql`UPDATE sources SET tags=ARRAY['公众号'] WHERE id=${s}`;
+  const ids: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    const id = await article(s, i % 2 ? "两融网上预约开户指南" : howTo, {
+      summary: i % 2 ? next : first,
+      display: i % 2 ? "客户在线开通信用交易的操作" : "手机预约开户指南",
+    });
+    await sql`UPDATE analyses SET tags=ARRAY[${label}] WHERE article_id=${id}`;
+    await publishArticle(id);
+    ids.push(id);
+  }
+  const only = ids[0];
+  await assertOne(ids);
+  for (const route of [
+    "pool?",
+    "pool?businessLine=margin&",
+    "pool?q=申请&",
+    "pool?q=数字证书&",
+    "pool?scan=research&",
+    "timeline?",
+  ]) {
+    const res = await app.inject({ method: "GET", url: "/api/site/" + route + "tag=" + encodeURIComponent(label) });
+    assert.equal(res.statusCode, 200, route);
+    const found =
+      route === "timeline?"
+        ? res.json().cards.map((c: { item: { id: string } }) => c.item.id)
+        : res.json().items.map((item: { id: string }) => item.id);
+    // A term only present in the rewritten duplicate must not rediscover its discarded pool entry.
+    assert.deepEqual(found, route === "pool?q=申请&" ? [] : [only], route);
+  }
+  for (const id of ids) {
+    const res = await app.inject({ method: "GET", url: "/api/site/items/" + id });
+    assert.equal(res.statusCode, 200);
+  }
+});
+
+test("a weaker excerpt cannot bridge opposing versions into a single history", async () => {
+  const s = await source();
+  const ids = [];
+  for (const tail of ["", "测评80分。", "测评90分。", "测评80分。"]) {
+    const id = await article(s, howTo, { summary: first + tail });
+    await publishArticle(id);
+    ids.push(id);
+  }
+  assert.deepEqual(
+    (await status(ids)).map((r) => r.eligible),
+    [true, true, true, false],
+  );
+});
+
+test("a release waiting for its source compares against the winner that just became public", async () => {
+  const s = await source();
+  const ids = [await article(s, howTo, { summary: first }), await article(s, howTo, { summary: next })];
+  let waiting: Promise<unknown> | undefined;
+  await sql.begin(async (tx) => {
+    await lockSource(tx, s);
+    const [{ pid }] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+    waiting = publishArticle(ids[1]);
+    const deadline = performance.now() + 8000;
+    while (!(await sql`SELECT 1 FROM pg_stat_activity WHERE ${pid} = ANY(pg_blocking_pids(pid))`)[0]) {
+      assert.ok(performance.now() < deadline, "publisher must wait for source lock");
+      await Promise.race([waiting.then(() => assert.fail("release did not wait")), delay(10)]);
+    }
+    // The waiting transaction has already entered publishArticleTx, but its sibling becomes
+    // visible only now. A pre-lock clock would exclude the winner as a future publication.
+    await delay(4);
+    await publishArticleTx(tx, ids[0]);
+  });
+  await waiting;
+  assert.deepEqual(
+    (await status(ids)).map((r) => r.eligible),
+    [true, false],
+  );
+  await assertOne(ids);
 });
