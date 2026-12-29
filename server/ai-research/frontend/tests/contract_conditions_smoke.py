@@ -189,6 +189,35 @@ def check(browser, width):
     expect(view).to_contain_text("指定版本无法核对")
     expect(matrix).to_have_count(0)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    # The same view accepts four-topic archives and those with a fifth,
+    # reviewed repayment context. Reload from the edition link in each case.
+    for i, packet in enumerate(report["documents"]):
+        d = next(x for x in library["documents"] if x["id"] == packet["id"])
+        phrase = "选择卖券还款方式" if i < 2 else "选择“现金直接还款”方式"
+        quote = ("甲方" + phrase + "卖出信用账户内证券所得资金，按到期先后依次偿还。" if i < 2 else
+                 "甲方" + phrase + "偿还融资负债的，将按照融资“先发生先偿还”的原则逐笔偿还。")
+        packet["items"].append(dict(topic="repayment", ordinal=1, label="第1条", firstPage=1, lastPage=1,
+                                    quote=quote, marks=[dict(text=phrase, role="scenario",
+                                                             unit="sale" if i < 2 else "cash")]))
+        d["conditionCount"] += 1
+        texts[d["id"]]["clauses"][0]["body"] += "。" + quote
+    page.goto(saved)
+    expect(matrix.locator("tbody tr")).to_have_count(6)
+    expect(matrix).to_contain_text("融资还款")
+    btn("融资还款 · 11 份").click()
+    if width < 500:
+        assert topics.evaluate_all("els=>els.length===6 && els.every(b=>b.offsetHeight<=60 && b.offsetWidth>=112)")
+    page.get_by_label("条文口径").select_option("sale")
+    expect(view.locator(".cc-quote")).to_have_count(2)
+    out = export(page, ".cc-view .cl-file-count button")
+    assert len(out) == 2 and all(r["还款场景原话"] == "选择卖券还款方式" for r in out)
+    for _ in range(2):
+        view.locator(".co-item button[aria-pressed=false]").first.click()
+    btn("并排对读").click()
+    page.reload()
+    expect(tray.locator("mark.cc-scenario")).to_have_count(2)
+    expect(page.get_by_label("条文口径")).to_have_value("sale")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     report["searchKey"] = "b" * 64
     page.goto(link)
     expect(page.locator(".cl-pane")).to_contain_text("无法核对条件")

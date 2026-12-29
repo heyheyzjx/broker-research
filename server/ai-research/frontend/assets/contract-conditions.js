@@ -2,24 +2,27 @@
  * not a derived threshold: two issuers can use the same percentage for different tests. */
 (function (site) {
     "use strict";
-    const topics = {renewal:"合约展期", withdrawal:"提取担保物", cure:"追保期限", interest:"融资计息"};
+    const topics = {renewal:"合约展期", withdrawal:"提取担保物", cure:"追保期限", interest:"融资计息", repayment:"融资还款"};
     const roles = {term:"每次展期", before:"提取条件", after:"提取后", trigger:"触发情形", response:"补足或恢复期限",
-        principal:"融资金额依据", rate:"利率与折算"};
+        principal:"融资金额依据", rate:"利率与折算", scenario:"还款场景"};
     const units = {months:"月", calendar:"自然日", days:"天（类型未注明）", rule:"引述规定",
         percent:"百分比", line:"约定比例或提取线", basis:"原文条件",
         specified:"按约定或通知", session:"交易日内", close:"收盘前", clock:"具体时刻",
-        operand:"原文金额项", per360:"摘录中除以 360", per365:"摘录中除以 365", daily:"按日表述"};
-    const labels = topic => topic === "interest" ? ["principal","rate"] : topic === "cure" ? ["trigger","response"] : topic === "renewal" ? ["term"] : ["before","after"];
-    const scales = topic => topic === "interest" ? ["per360","per365","daily"] : topic === "cure" ? ["session","close","clock","specified"] :
+        operand:"原文金额项", per360:"摘录中除以 360", per365:"摘录中除以 365", daily:"按日表述",
+        sale:"卖券还款", cash:"现金直接还款", loans:"多笔或逐笔偿还", sold:"卖出未了结合约的证券"};
+    const labels = topic => topic === "repayment" ? ["scenario"] : topic === "interest" ? ["principal","rate"] : topic === "cure" ? ["trigger","response"] : topic === "renewal" ? ["term"] : ["before","after"];
+    const scales = topic => topic === "repayment" ? ["sale","cash","loans","sold"] : topic === "interest" ? ["per360","per365","daily"] : topic === "cure" ? ["session","close","clock","specified"] :
         topic === "renewal" ? ["months","calendar","days","rule"] : ["percent","line"];
     const title = doc => [doc.broker,doc.version || doc.published || doc.effective || doc.title].join(" · ");
     const firms = rows => new Set(rows.map(r => r.doc.legal)).size;
     const stamp = r => r.firstPage ? "PDF 第 " + r.firstPage +
         (r.lastPage === r.firstPage ? "" : "–" + r.lastPage) + " 页" : "DOCX 无固定页码";
     const interestWarning = "仅核对计息片段。原件的求和符号、上下标或图形可能未转为文字，请打开原件核算。";
+    const repaymentNote = "只标出一处还款场景。请同时核对指定合约、剩余款项、公告和例外，勿将融券还券或卖出担保品的约定套用于卖券还款。";
     const transcription = ({doc,item}) => !doc.outline ? "" : doc.outline.marks.some(m=>m.ordinal === item.ordinal) ?
         "按 PDF 字形转写，本条含原件疑字，请核原件" : "按 PDF 字形转写，请核原件";
-    const special = row => [transcription(row),row.item.topic==="interest" && interestWarning].filter(Boolean).join("。");
+    const special = row => [transcription(row),row.item.topic==="interest" && interestWarning,
+        row.item.topic==="repayment" && repaymentNote].filter(Boolean).join("。");
     const fold = s => s.normalize("NFKC").replace(/\s+/g,"").toLowerCase();
     const cn = new Intl.Collator("zh-CN",{numeric:true});
     const size = 8;
@@ -33,6 +36,20 @@
         check(typeof item.quote === "string" && item.quote.length <= 640 &&
             (item.topic==="interest" || item.quote.endsWith("。")));
         check(Array.isArray(item.marks) && item.marks.length && item.marks.length <= 6);
+        if (item.topic === "repayment") {
+            const a = item.marks[0], patterns = {
+                cash:/^选择“现金直接还款”方式$/,
+                sale:/^(?:选择|使用|以)“?卖券还款”?方式$/,
+                loans:/^(?:对于多笔融资(?:交易|合约)|偿还融资负债时)$/,
+                sold:/^卖出信用(?:证券)?账户[内中](?:融资买入尚未了结合约的证券所得的?价款|有尚未了结融资合约的标的证券时)$/
+            };
+            const numbered = /顺序偿还债务：1[.．] [1-9]\d{0,2}个自然日（含）内到期[^。；]+；2[.．][^。；]+；3[.．][^。；]+。$/;
+            check(!/[<>\p{C}]/u.test(item.quote) && (!/\s/u.test(item.quote) ||
+                item.quote.match(/\s/gu).length===1 && numbered.test(item.quote)));
+            check(item.marks.length===1 && a.role==="scenario" && Object.hasOwn(patterns,a.unit) &&
+                patterns[a.unit].test(a.text) && item.quote.split(a.text).length===2 &&
+                item.quote.split("。").length===2 && !/[:：]1[.．]\d/.test(item.quote));
+        }
         if (item.topic === "interest") {
             const rate=item.marks.at(-1);
             const base=item.marks.length===2 && item.marks[0];
@@ -88,7 +105,7 @@
             check(d && /^[a-f0-9]{32}$/.test(d.id) && !seen.has(d.id) && d.verified === true && d.retained === false &&
                 d.kind === "contract" && d.state === "indexed" && Number.isSafeInteger(d.count) &&
                 /^[a-f0-9]{64}$/.test(d.readingKey) && packet.readingKey === d.readingKey &&
-                Array.isArray(packet.items) && [1,2,3,4].includes(d.conditionCount) && packet.items.length === d.conditionCount);
+                Array.isArray(packet.items) && [1,2,3,4,5].includes(d.conditionCount) && packet.items.length === d.conditionCount);
             seen.add(d.id);
             const kinds = new Set();
             for (const item of packet.items) {
@@ -125,12 +142,14 @@
     function csv(rows,encode) {
         const extra = rows.some(r=>r.item.topic === "cure");
         const interest = rows.some(r=>r.item.topic === "interest");
-        const keys = ["term","before","after",...(extra ? ["trigger","response"] : []),...(interest ? ["principal","rate"] : [])];
+        const repayment = rows.some(r=>r.item.topic === "repayment");
+        const keys = ["term","before","after",...(extra ? ["trigger","response"] : []),...(interest ? ["principal","rate"] : []),
+            ...(repayment ? ["scenario"] : [])];
         const column = (item,k) => item.marks.filter(m=>m.role === k).map(m=>m.text).join("　/　");
         return encode(["主题","券商","公示全称","原件","版本","发布日","生效或适用日","所在条","页码",
             "每次展期原话","提取条件原话","提取后原话",...(extra ? ["追保触发原话","补足或恢复期限原话"] : []),
             ...(interest ? ["融资金额依据原文","利率与折算原文"] : []),
-            "表述口径（依文序）","条文摘录（已合并空白）",
+            ...(repayment ? ["还款场景原话"] : []),"表述口径（依文序）","条文摘录（已合并空白）",
             "转写提示","入库日","存档编号","文字版本","官网原文","附件序号"],
         rows.map(r=>{
             const {doc:d,item:t} = r;
@@ -142,9 +161,11 @@
 
     function open({box,node,button,field,files,source,encodeTable,offer,message,back,compare,save},all,rows,params,revision) {
         const valid = !params.get("name") || params.get("name") === revision;
-        const first = Object.keys(topics).find(k=>rows.some(r=>r.item.topic === k));
+        const available = {...topics};
+        if (!rows.some(r=>r.item.topic==="repayment")) delete available.repayment;
+        const first = Object.keys(available).find(k=>rows.some(r=>r.item.topic === k));
         const requested = params.get("topic");
-        let topic = Object.hasOwn(topics,requested) ? requested : first;
+        let topic = Object.hasOwn(available,requested) ? requested : first;
         const lists = new Map();
         const head = node(box,"div","cl-heading");
         node(head,"h3","","关键条件对读");
@@ -157,7 +178,7 @@
         node(box,"p","cl-note","只标出核过的原句，未摘录的版本也可能有相关约定。不同版本的资格、限制及例外请结合原件核实。");
         const tabs = node(box,"div","cl-actions cc-topics");
         const body = node(box,"div","cc-view");
-        for (const [key,label] of Object.entries(topics)) {
+        for (const [key,label] of Object.entries(available)) {
             const group = rows.filter(r=>r.item.topic === key);
             const trigger = button(tabs,label+" · "+group.length+" 份","cl-action",()=>{topic = key; render();});
             lists.set(key,{group,trigger,params:new URLSearchParams()});
@@ -248,7 +269,7 @@
             for (const t of lists.values()) t.trigger.setAttribute("aria-pressed",String(trigger === t.trigger));
             if (topic==="versions") {
                 site.ContractGrid.open({
-                    node,body,button,field,files,source,compare,topics,highlight,stamp,special,offer,encodeTable,
+                    node,body,button,field,files,source,compare,topics:available,highlight,stamp,special,offer,encodeTable,
                     save(q) {
                         lists.get("versions").params = q;
                         save(q);
@@ -257,7 +278,8 @@
                 return;
             }
             node(body,"p","cl-note",total+" 份主合同中，本项已核 "+group.length+" 份，涉及 "+firms(group)+" 家券商。"+
-                (topic === "interest" ? "按融资利息原文对读，不推断客户实际利率。“按日表述”仅指所摘片段未列出折算除数。"+interestWarning :
+                (topic === "repayment" ? "按标出的还款场景筛选，可搜索“先到期”“指定合约”等原话。"+repaymentNote :
+                    topic === "interest" ? "按融资利息原文对读，不推断客户实际利率。“按日表述”仅指所摘片段未列出折算除数。"+interestWarning :
                     topic === "cure" ? "按客户补足或恢复的期限措辞筛选。留意起算日、到账条件、转账截止时间及紧急情形。通知日、平仓日另看原文。" :
                     topic === "renewal" ? "保留月、自然日和原文未注明类型的天数，不作换算。" :
                     "分列提取条件与提取后的要求。百分比和约定比例可能并存。"));
