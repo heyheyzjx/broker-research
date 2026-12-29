@@ -3,7 +3,7 @@
 .cl-nav,.cl-heading,.cl-history-tools,.cl-actions,.cl-search,.cl-compare-tools,.cl-topics,.cl-references,
 .cl-colhead,.cl-location,.cl-reading-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
 .mc-root .cl-nav {
-    width: fit-content; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 3px;
+    width: fit-content; display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 3px;
     margin: 14px 0 18px; padding: 4px; background: var(--panel); border: 1px solid var(--border);
     border-radius: 11px; scroll-margin-top: 62px;
 }
@@ -230,4 +230,50 @@ th:first-child .cl-pos { color: var(--accent); }
 }
 @media (max-width: 355px) {
     .mc-root .cl-nav { grid-template-columns: repeat(3, minmax(0,1fr)); }
+}
+
+/* Search across issuers. The page is local to the result set, not the directory. */
+.mc-root .cl-nav { max-width: 100%; }
+.mc-root .cs-search {
+    display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px;
+    max-width: 720px; margin: 14px 0 10px;
+}
+.mc-root .cs-search .cs-submit {
+    padding: 7px 24px; background: var(--accent); color: var(--panel); border-color: var(--accent);
+}
+.mc-root .cs-search .cs-submit:hover { background: var(--accent-soft); color: var(--accent); }
+.cs-result { scroll-margin-top: 72px; }
+.mc-root .cs-result > [role=status] { margin: 14px 0 10px; color: var(--text); font-weight: 600; }
+.cs-filters select { min-width: 0; max-width: 100%; }
+.cs-tray:not(:empty) {
+    padding: 10px 14px; margin-top: 12px; border-radius: 10px; background: var(--accent-soft);
+    font-size: 13px;
+}
+.cs-tray .cl-note { flex-basis: 100%; }
+.cs-hits { display: grid; gap: 10px; min-width: 0; margin-top: 10px; }
+.cs-hit {
+    min-width: 0; padding: 16px 20px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel);
+}
+.mc-root .cs-hit .cl-heading { margin: 0 0 4px; justify-content: flex-start; }
+.cs-hit .cl-count { margin-left: auto; }
+.cs-label {
+    padding: 2px 8px; border-radius: 6px; color: var(--accent); background: var(--accent-soft);
+    font-size: 12px; font-weight: 600;
+}
+.mc-root .cs-hit .cs-text { margin: 8px 0; line-height: 1.8; }
+.cs-text mark { background: var(--gold-soft); color: inherit; border-bottom: 1px solid var(--gold); }
+.cs-text strong { font-size: 12px; color: var(--text-dim); }
+.cs-hit .cl-actions { margin-top: 10px; }
+.cs-pick[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); }
+.cs-pages { justify-content: center; padding: 16px 0; }
+@media (max-width: 1020px) {
+    .mc-root .cl-nav { grid-template-columns: repeat(3, minmax(0,1fr)); width: 100%; box-sizing: border-box; }
+}
+@media (max-width: 680px) {
+    .mc-root .cs-filters { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+    .cs-hit { padding: 12px; }
+    .cs-hit .cl-count { margin: 0; }
+    .cs-hit .cl-actions { gap: 7px; }
+    .mc-root .cs-hit .cl-actions button { padding: 6px 9px; font-size: 13px; }
+    .mc-root .cs-search .cs-submit { padding: 7px 15px; }
 }

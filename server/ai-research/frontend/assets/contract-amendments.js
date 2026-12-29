@@ -218,11 +218,11 @@
             paint();
         }
 
-        function open({all, row, first, valid}) {
+        function open({all, row, first, valid, position}) {
             const docs = all.filter(d => d.amendmentCount > 0 && !d.retained);
             if (first) state = {broker:initial.get("mode") || "", docId:initial.get("tag") || "",
                 query:(initial.get("q") || "").trim().slice(0,48), key:initial.get("name") || ""};
-            if (row) state = {...init(), broker:row.broker, docId:row.id};
+            if (row) state = {...init(), broker:row.broker, docId:row.id, key:position || ""};
             state ??= init();
             if (!docs.length) {
                 if (state.docId || state.key || state.broker) return missing();

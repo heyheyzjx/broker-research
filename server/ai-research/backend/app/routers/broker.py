@@ -871,12 +871,12 @@ def margin_contracts(response: Response):
         raise HTTPException(503, detail="两融合同目录暂不可用，请稍后重试") from exc
 
 
-def _contract_read(response, uid=None, download=False, *, amendments=False):
+def _contract_read(response, uid=None, download=False, *, amendments=False, search=None):
     from urllib.parse import quote
 
     from sqlalchemy.exc import SQLAlchemyError
 
-    from app import contract_store
+    from app import contract_store, contract_search
     from app.deps import engine
 
     headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
@@ -885,9 +885,13 @@ def _contract_read(response, uid=None, download=False, *, amendments=False):
         raise HTTPException(404, "未找到可查看的合同存档", headers=headers)
     try:
         scope = contract_store.active()
-        if uid is None and not scope.records:
+        if uid is None and not scope.records and search is None:
             return {"checked": scope.day, "documents": []}
         with engine.connect() as con:
+            if search is not None:
+                if amendments or uid is not None:
+                    raise contract_search.NarrowQuery()
+                return contract_search.search(con, scope, search)
             if uid is None:
                 return contract_store.library(con, scope, amendments=amendments)
             result = contract_store.read(con, scope, uid, file=download)
@@ -902,14 +906,16 @@ def _contract_read(response, uid=None, download=False, *, amendments=False):
         headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
         headers["Cross-Origin-Resource-Policy"] = "same-origin"
         return Response(content=blob, media_type="application/octet-stream", headers=headers)
+    except contract_search.NarrowQuery as exc:
+        raise HTTPException(422, "请用 1 至 4 个关键词缩小检索范围，合计不超过 48 字", headers=headers) from exc
     except (OSError, LookupError, TypeError, ValueError, SQLAlchemyError) as exc:
         logger.warning("合同存档读取未完成 (%s)", type(exc).__name__)
         raise HTTPException(503, "合同存档暂不可用，可先查阅官网原件", headers=headers) from exc
 
 
 @router.get("/broker/margin-contracts/library")
-def contract_library(response: Response, amendments: bool = False):
-    return _contract_read(response, amendments=amendments)
+def contract_library(response: Response, amendments: bool = False, search: str | None = None):
+    return _contract_read(response, amendments=amendments, search=search)
 
 
 @router.get("/broker/margin-contracts/library/{uid}")
