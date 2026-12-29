@@ -7,7 +7,7 @@ import sys
 
 import sqlalchemy as sa
 
-from app import contract_amendments, contract_attachments, contract_outline
+from app import contract_amendments, contract_attachments, contract_objections, contract_outline
 from app import contract_store as db
 from app.contract_store import check
 from app.contract_text import extract
@@ -151,6 +151,9 @@ def ingest(con, current, stream):
         added += original(con, digest, spec, data)
         if digest in current.attachments:
             contract_attachments.verify_html(current.attachments[digest], data, items, owners[digest])
+        for _, record in owners[digest]:
+            if "objection" in record:
+                contract_objections.verify_original(record["objection"], spec, data)
         del data
         text = stream.read(spec["textSize"])
         parts = clauses(spec, text)

@@ -346,6 +346,8 @@
             sort.onchange = () => { oldest = !!sort.value; renderHistory(); };
             if (site.ContractChanges) {
                 button(controls,"变更追踪","cl-action",()=>show("changes",{scroll:true}));
+                if (site.ContractObjections)
+                    button(controls,"异议对读","cl-action",()=>show("changes",{scroll:true,review:true}));
                 button(controls,"适用日历","cl-link",()=>show("changes",{scroll:true,dates:true}));
             }
             const visible = timeline(series.filter(r => !textsOnly || r.kind === "contract" || r.kind === "supplement"), oldest);
@@ -826,7 +828,7 @@
                     read: doc => openChapter(doc)
                 });
                 try {
-                    changes.open(all,opts.first,opts.dates);
+                    changes.open(all,opts.first,opts.dates,opts.review);
                 } catch {
                     box.replaceChildren();
                     message(box,"无法确认原件关联。请在版本演进中逐份核对。");
