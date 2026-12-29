@@ -37,11 +37,56 @@ def synthetic():
                 sources=sources, records=rows, asOf=DAY, updates="ok")
 
 
-def export(page):
+def export(page, selector=".mc-save"):
     with page.expect_download() as job:
-        page.locator(".mc-save").click()
+        page.locator(selector).click()
     content = job.value.path().read_text(encoding="utf-8-sig")
     return list(csv.DictReader(io.StringIO(content)))
+
+
+def directory(browser):
+    """Large directory, one broker per row, including firms without a confirmed page."""
+    page = browser.new_page(viewport={"width": 1280, "height": 720}, accept_downloads=True)
+    page.set_default_timeout(6000)
+    sample = synthetic()
+    sample["registry"].update(qualified=94, total=96)
+    for i in range(90):
+        name = f"示例{i:02d}证券"
+        sample["sources"].append(dict(sample["sources"][0], broker=name, legal=name + "有限公司",
+                                      page=f"https://sample{i}.example.org/credit"))
+    page.route(API, lambda r: r.fulfill(json=sample))
+    page.goto(PAGE + "?view=contracts")
+    firms = page.locator(".mc-firm")
+    expect(firms).to_have_count(94)
+    target = firms.last.locator("span").first.inner_text()
+    current = page.locator('.mc-firm[aria-pressed="true"]')
+    page.set_viewport_size({"width": 390, "height": 780})
+    page.get_by_role("combobox", name="按券商筛选").select_option(label=target)
+    expect(page.locator(".mc-chosen")).to_contain_text(target)
+    page.set_viewport_size({"width": 1280, "height": 720})
+    expect(current).to_be_in_viewport(ratio=0.98)
+    page.reload()
+    expect(current).to_contain_text(target)
+    expect(current).to_be_in_viewport(ratio=0.98)
+    assert page.evaluate("window.scrollY === 0")
+    expect(page.locator(".mc-save")).to_be_disabled()
+    page.locator(".mc-help > summary").click()
+    rows = export(page, ".mc-cover")
+    by_name = {v["公示全称"]: v for v in rows}
+    assert len(rows) == len(by_name) == 94
+    assert sum(int(v["合同文本"] or 0) for v in rows) == 3
+    assert sum(int(v["待核线索"] or 0) for v in rows) == 1
+    assert by_name["北辰证券有限公司"]["收录状态"] == "官网栏目待核"
+    assert by_name["北辰证券有限公司"]["栏目地址"] == ""
+    assert by_name["北辰证券有限公司"]["合同文本"] == ""
+    assert by_name["示例32证券有限公司"]["合同文本"] == "0"
+    assert by_name["松屿证券股份有限公司"]["收录状态"] == "已收录合同文本"
+    assert all(v["资格核对日"] == DAY for v in rows)
+    page.locator(".mc-help > summary").click()
+    page.locator(".mc-tools .mc-reset").click()
+    expect(current).to_have_text("全部券商12")
+    expect(current).to_be_in_viewport(ratio=0.98)
+    page.close()
 
 
 def check(browser, width):
@@ -161,4 +206,5 @@ if __name__ == "__main__":
         browser = pw.chromium.launch(executable_path=which("chromium"), args=["--no-sandbox"])
         for width in (1440, 390, 320):
             check(browser, width)
+        directory(browser)
         browser.close()
