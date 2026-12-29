@@ -19,7 +19,8 @@ import { names, overview, dayPanel } from "./overview.js?v=rolling1";
 import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=touch1";
 import { touchCSV } from "./first-touch.js";
 import { executionCSV } from "./disposition.js?v=decisions1";
-import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=vintages1";
+import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=trace1";
+import { traceCSV } from "./rule-trace.js";
 import { revisionCSV } from "./vintages.js";
 import { timingCSV } from "./timing.js?v=vintages1";
 import { stabilityCSV } from "./stability.js";
@@ -265,6 +266,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.zoomStart = null;
     s.mode = "equity";
     s.experiment = null;
+    s.trace = null;
     s.holdings = { key: "", filter: "all" };
     s.pathDay = null;
     s.cohort = { mode: "all", horizon: 20, phase: 0, year: "", filter: "all" };
@@ -370,7 +372,7 @@ export function launch(root, { worker, owner, offline = false }) {
     if (view === "backtest" && mode === "segments" && !s.segments && s.period.mode !== "cut")
       s.segments = await compute("segments", s.period);
     if (view === "review" && mode === "attribution") await group();
-    if (previous !== mode) s.experiment = null;
+    if (previous !== mode) s.trace = s.experiment = null;
     s.view = view;
     s.tab = mode;
     clearPage();
@@ -443,6 +445,7 @@ export function launch(root, { worker, owner, offline = false }) {
     if (!date) return;
     const val = await compute("blind", { date });
     s.blind = true;
+    s.trace = null;
     s.timing.data = s.vintages.data = null;
     s.result = val;
     s.index = val.days.length - 1;
@@ -537,6 +540,9 @@ export function launch(root, { worker, owner, offline = false }) {
     if (s.view === "library" || s.tab === "walk" || s.tab === "compare") render();
     toast(old ? "本机已有相同研究，已更新摘要。" : "已保存规则、参数和摘要，完整数据请另行导出。");
   }
+  function traceActive() {
+    return !s.blind && s.view === "backtest" && s.tab === "ablation" && s.experiment?.kind === "ablation";
+  }
   function revisionsActive() {
     return !s.blind && s.view === "backtest" && s.tab === "sensitivity" && s.sensitivity.kind === "revisions";
   }
@@ -624,6 +630,14 @@ export function launch(root, { worker, owner, offline = false }) {
         if (changed) {
           s.chartMetric = v;
           refreshPlot();
+        }
+        return;
+      case "trace":
+        if (changed && k === "filter" && traceActive() && s.trace) {
+          s.trace.filter = v;
+          clearPage();
+          render();
+          $('[data-input="trace~filter"]').focus({ preventScroll: true });
         }
         return;
       case "revisions":
@@ -1133,6 +1147,12 @@ export function launch(root, { worker, owner, offline = false }) {
         return;
       }
       case "page":
+        if (traceActive() && s.trace && !currentModal) {
+          s.page = Number(arg);
+          render();
+          $(".trace-ledger").scrollIntoView({ block: "start" });
+          return;
+        }
         if (revisionsActive() && s.vintages.data && !currentModal) {
           s.page = Number(arg);
           render();
@@ -1353,6 +1373,43 @@ export function launch(root, { worker, owner, offline = false }) {
       case "scan-open":
         cleanOnly();
         return rerun(s.scanned[+arg].request);
+      case "trace-run": {
+        cleanOnly();
+        const list = s.experiment;
+        const slot = Number(arg);
+        check(traceActive() && list.results[slot]?.stats && slot > 0, "请先逐项检验条件");
+        const data = await compute("ruleTrace", { slot, runId: s.result.stamp.runId });
+        if (!traceActive() || list !== s.experiment || data.a.runId !== s.result.stamp.runId) return;
+        const picked = list.results[slot];
+        check(
+          data.condition.title === picked.title &&
+            data.b.returnPct === picked.stats.returnPct &&
+            data.b.filled === picked.stats.filled,
+          "复算与停用方案不符，请重新检验",
+        );
+        s.trace = { data, filter: data.totals.qualified ? "qualified" : data.totals.changed ? "changed" : "all" };
+        clearPage();
+        render();
+        $(".trace-summary").scrollIntoView({ block: "start" });
+        return;
+      }
+      case "trace-close": {
+        if (!traceActive() || !s.trace) return;
+        const slot = s.trace.data.condition.slot;
+        s.trace = null;
+        clearPage();
+        render();
+        $('[data-act="trace-run"][data-arg="' + slot + '"]')?.focus();
+        return;
+      }
+      case "trace-export":
+        cleanOnly();
+        check(traceActive() && s.trace, "请先选择停用条件");
+        return download(
+          s.result.code + "-rule-" + s.trace.data.condition.slot + ".csv",
+          traceCSV(s),
+          "text/csv;charset=utf-8",
+        );
       case "revisions-run": {
         cleanOnly();
         check(revisionsActive(), "请先进入首版对照");
@@ -1420,6 +1477,8 @@ export function launch(root, { worker, owner, offline = false }) {
           });
         }
         s.experiment = await compute("experiment", cfg);
+        s.trace = null;
+        if (arg === "ablation") clearPage();
         render();
         return;
       }

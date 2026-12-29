@@ -2,6 +2,7 @@ import { check } from "./common.js";
 import { fromCSV, parseCSV } from "./csv.js";
 import { inspectValue } from "./data.js";
 import { compareTiming } from "./timing.js?v=vintages1";
+import { ruleTrace } from "./rule-trace.js";
 import { compareRevisions } from "./vintages.js";
 import { segments } from "./segments.js?v=groups1";
 import { Laboratory } from "./research.js?v=groups1";
@@ -132,6 +133,8 @@ export class Workspace {
           };
         });
       }
+      case "ruleTrace":
+        return ruleTrace(lab, result, args);
       case "timing":
         return compareTiming(lab, result, args.clock);
       case "revisions":

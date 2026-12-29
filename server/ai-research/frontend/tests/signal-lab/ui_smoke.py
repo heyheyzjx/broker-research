@@ -15,7 +15,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 FRONTEND = Path(__file__).resolve().parents[2]
 LAB = "#investment-lab"
@@ -858,6 +858,28 @@ class Lab:
         self.revisions()
         self.click("tab", "ablation")
         self.click("experiment", "ablation")
+        self.click("trace-run", "1")
+        ledger = self.root.locator(".trace-ledger")
+        expect(ledger).to_be_visible()
+        self.field("trace~filter").select_option("all")
+        expect(ledger.locator(".trace-date")).to_have_count(6)
+        items = self.rows("trace-export")
+        assert len(items) == 2200 and len(items[0]) <= 50
+        for left, right in zip(items[::2], items[1::2]):
+            assert (left["账户"], right["账户"]) == ("当前", "停用")
+            assert left["交易日"] == right["交易日"] and left["基准权益"] == right["基准权益"]
+        ledger.scroll_into_view_if_needed()
+        self.capture("rule-trace")
+        self.click("page", "1")
+        expect(ledger.locator(".trace-date").first).to_contain_text(items[12]["交易日"])
+        self.field("trace~filter").select_option("fill")
+        changed = [r for r in items if r["成交变化"] == "是"]
+        if changed:
+            assert [r["交易日"] for r in self.rows("trace-export")] == [r["交易日"] for r in changed]
+        else:
+            assert self.btn("trace-export").is_disabled()
+        self.click("trace-close")
+        expect(ledger).to_have_count(0)
         self.windows()
         self.click("tab", "freeze")
         self.click("settings")
