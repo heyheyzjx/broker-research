@@ -181,11 +181,22 @@ def run():
             assert not page.locator(".pc-paired").is_visible()
             assert page.get_by_text("导出两期", exact=True).is_disabled()
             page.get_by_label("只看两期差异").uncheck()
+            if width == 390:
+                # 短视口或长证据清单允许页面滚动至标题，固定导航不能遮住焦点。
+                page.set_viewport_size({"width":width, "height":430})
             page.locator(".pc-pair").first.click()
             assert page.get_by_text("返回对读表").is_visible()
+            if width == 390:
+                heading = page.locator("#pc-compared-evidence h2").bounding_box()
+                bar = page.locator(".sidebar").bounding_box()
+                assert bar["y"] + bar["height"] <= heading["y"] < 430 - heading["height"]
             assert page.locator('.pc-paired section').last.locator('a[href*="version=4.9"]').count() == 1
             page.get_by_text("返回对读表").click()
             assert page.locator(".pc-pair").first.evaluate("el=>el===document.activeElement")
+            if width == 390:
+                row = page.locator(".pc-pair").first.bounding_box()
+                assert bar["height"] <= row["y"] <= 430 - row["height"]
+                page.set_viewport_size({"width":width, "height":844})
             page.get_by_text("查看全部已选").click()
             with page.expect_download() as download:
                 page.get_by_text("导出两期", exact=True).click()
