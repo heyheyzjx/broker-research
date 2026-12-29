@@ -758,6 +758,36 @@ class Lab:
         assert len(all_rows) == int(summary[0]["复核日数"]) > 12
         assert sum(int(row["复核日数"]) for row in summary if row["汇总口径"] == "逐起点独立核对") == len(all_rows)
         assert all(r["研究编号"] and r["研究截止日"] for r in all_rows)
+        self.click("cohort-balance")
+        self.root.locator(".balance-sheet").evaluate("e=>e.scrollIntoView({block:'start'})")
+        self.capture("balance")
+        assert self.root.locator(".balance-sheet").evaluate("e=>e.getBoundingClientRect().top>=52")
+        assert self.root.locator(".balance-stats strong").evaluate_all(
+            "els=>els.length===3 && els.every(e=>e.scrollWidth<=e.clientWidth+1)")
+        for key, value in [("grain","month"), ("minimum","3"), ("weighting","smaller")]:
+            self.field("balance~" + key).select_option(value)
+            self.ready()
+        months = self.rows("export-balance", "summary")
+        days = self.rows("export-balance", "days")
+        assert len(months) > 12 and [r["复核日"] for r in days] == [r["复核日"] for r in all_rows]
+        assert sum(int(r["复核日数"]) for r in months) == len(days)
+        assert all(r["复核日"].startswith(r["复核期"]) for r in days)
+        assert all((r["参与同期差"] == "是") == (r["入选状态"] == "可对照" and r["观察状态"] == "已纳入") for r in days)
+        self.click("page", "1")
+        target = months[-13]["复核期"]
+        self.click("balance-period", target)
+        assert "本期复核日" in self.root.locator(".balance-ledger [role=region]").get_attribute("aria-label")
+        assert self.rows("export-balance", "summary") == months
+        self.click("balance-period")
+        assert self.root.locator(".balance-ledger [data-act=balance-period]").first.inner_text() == target
+        self.field("cohort~phase").select_option("2")
+        self.ready()
+        assert [r["复核日"] for r in self.rows("export-balance","days")] == [
+            r["复核日"] for r in all_rows if r["所属起点"]=="2"]
+        self.field("cohort~phase").select_option("0")
+        self.ready()
+        self.click("cohort-balance")
+        assert self.rows("export-cohorts", "detail") == all_rows
         path = self.root.locator(".lab-trajectory")
         path.evaluate("e=>e.scrollIntoView({block:'center'})")
         self.capture("trajectory")

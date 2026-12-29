@@ -1,3 +1,4 @@
+import { balanceView } from "./calendar-balance.js";
 import { pathPanel } from "./trajectory.js";
 import { check } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
@@ -318,6 +319,7 @@ export function cohortView(s) {
     : r.stride > 1
       ? "相邻样本可能共享行情。选一个固定起点，可让两组的窗口都不重叠。"
       : "当前复核间隔下的观察窗口互不重叠。";
+  if (s.balance) return balanceView(s, r, controls, sampling);
   const byGroup = (title, g) => [title, pct(g.mean), g.n + " 次纳入", color(g.mean)];
   const logic = details(
     "如何区分两组",
@@ -329,7 +331,11 @@ export function cohortView(s) {
     panel(
       heading(
         "触发与未触发",
-        btn("export-cohorts", "导出汇总", { arg: "summary", icon: "down", disabled: !total }),
+        flex(
+          btn("cohort-balance", "同期对照", { cls: "text" }) +
+            btn("export-cohorts", "导出汇总", { arg: "summary", icon: "down", disabled: !total }),
+          "tight wrap",
+        ),
         "同一标的，均值差为触发组减去未触发组。",
       ) +
         controls +

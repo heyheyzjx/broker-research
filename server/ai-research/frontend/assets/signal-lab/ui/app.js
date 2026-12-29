@@ -12,7 +12,8 @@ import { relativeView, relativeCSV } from "./relative.js?v=sessions1";
 import { sessionView, sessionCSV } from "./sessions.js";
 import { rollingView, rollingCSV, rollingSpec } from "./rolling.js";
 import { levelView, levelCSV } from "./levels.js?v=decisions1";
-import { cohortView, cohortCSV } from "./cohorts.js?v=decisions1";
+import { cohortView, cohortCSV } from "./cohorts.js?v=balance1";
+import { balanceCSV } from "./calendar-balance.js";
 import { trajectoryCSV, updateTrajectory } from "./trajectory.js";
 import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js?v=paths1";
 import { draw, cursor, point } from "./chart.js";
@@ -279,6 +280,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.trace = null;
     s.holdings = { key: "", filter: "all" };
     s.pathDay = null;
+    s.balance = null;
     s.cohort = { mode: "all", horizon: 20, phase: 0, year: "", filter: "all" };
     s.events = null;
     s.eventExec = false;
@@ -389,6 +391,7 @@ export function launch(root, { worker, owner, offline = false }) {
       s.segments = await compute("segments", s.period);
     if (view === "review" && mode === "attribution") await group();
     if (previous !== mode) s.trace = s.experiment = null;
+    if (view !== "study" || mode !== "cohorts") s.balance = null;
     s.paired = null;
     s.view = view;
     s.tab = mode;
@@ -840,11 +843,28 @@ export function launch(root, { worker, owner, offline = false }) {
           $('[data-input="' + input + '"]').focus({ preventScroll: true });
         }
         return;
+      case "balance":
+        if (
+          changed &&
+          !s.blind &&
+          s.view === "study" &&
+          s.tab === "cohorts" &&
+          s.balance &&
+          ["minimum", "grain", "weighting"].includes(k)
+        ) {
+          s.balance[k] = k === "minimum" ? Number(v) : v;
+          s.balance.selected = "";
+          clearPage();
+          render();
+          $('[data-input="' + input + '"]').focus({ preventScroll: true });
+        }
+        return;
       case "cohort":
         if (changed && !s.blind && own(s.cohort, k)) {
           if (k === "horizon") s.cohort.phase = 0;
           if (k === "horizon" || k === "mode" || k === "phase") {
             s.pathDay = null;
+            if (s.balance) s.balance.selected = "";
             s.cohort.year = "";
             s.cohort.filter = "all";
           }
@@ -1325,6 +1345,30 @@ export function launch(root, { worker, owner, offline = false }) {
         s.page = +arg;
         updateJournal();
         if (s.tab === "attribution" && s.exitFilter) $(".exit-ledger")?.scrollIntoView({ block: "start" });
+        return;
+      case "cohort-balance":
+        check(!s.blind && s.view === "study" && s.tab === "cohorts", "请先打开触发与未触发");
+        s.balance = s.balance ? null : { grain: "quarter", minimum: 1, weighting: "equal", selected: "" };
+        clearPage();
+        render();
+        $('[data-act="cohort-balance"]').focus({ preventScroll: true });
+        if (s.balance) $(".balance-sheet").scrollIntoView({ block: "start" });
+        return;
+      case "balance-period":
+        check(!s.blind && s.view === "study" && s.tab === "cohorts" && s.balance, "请先打开同期对照");
+        if (arg) s.balance.back = s.page;
+        s.balance.selected = arg || "";
+        s.page = arg ? 0 : s.balance.back || 0;
+        render();
+        $(".balance-ledger").scrollIntoView({ block: "start" });
+        return;
+      case "export-balance":
+        cleanOnly();
+        download(
+          s.result.code + "-" + s.cohort.horizon + "d-balance-" + arg + ".csv",
+          balanceCSV(s, arg === "days"),
+          "text/csv;charset=utf-8",
+        );
         return;
       case "cohort-year":
         check(!s.blind, "请先结束盲复盘");
