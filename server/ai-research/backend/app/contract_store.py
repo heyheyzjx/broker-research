@@ -1,0 +1,220 @@
+"""Append-only, issuer-bound contract library. Ordinary web requests only run SELECTs."""
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import timezone
+from functools import lru_cache
+from hashlib import sha256
+import json
+import re
+
+import sqlalchemy as sa
+
+from app import margin_contracts as catalog
+
+SCHEMA = "margin_archive"
+TABLES = sa.MetaData(schema=SCHEMA)
+MIME = {
+    "pdf": "pdf", "docx": "docx", "xlsx": "xlsx", "xls": "xls", "doc": "doc",
+    # Browser code is never served as active content, even for same-origin downloads.
+    "html": "html.txt", "text": "txt",
+}
+ID = re.compile("[0-9a-f]{32}")
+HASH = re.compile("[0-9a-f]{64}")
+
+# Keep the original bytes independent of editions, provenance snapshots and extraction runs.
+files = sa.Table(
+    "originals", TABLES,
+    sa.Column("digest", sa.String(64), primary_key=True),
+    sa.Column("media", sa.String(10), nullable=False),
+    sa.Column("size", sa.Integer, nullable=False),
+    sa.Column("content", sa.LargeBinary, nullable=False),
+    sa.Column("created", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+    sa.CheckConstraint("size > 0 AND length(digest) = 64"),
+)
+editions = sa.Table(
+    "editions", TABLES,
+    sa.Column("id", sa.String(32), primary_key=True),
+    sa.Column("legal", sa.String(80), nullable=False),
+    sa.Column("digest", sa.String(64), sa.ForeignKey(files.c.digest), nullable=False),
+    sa.Column("kind", sa.String(20), nullable=False),
+    sa.Column("created", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+    sa.UniqueConstraint("legal", "digest"),
+)
+readings = sa.Table(
+    "readings", TABLES,
+    sa.Column("id", sa.String(64), primary_key=True),
+    sa.Column("edition", sa.String(32), sa.ForeignKey(editions.c.id), nullable=False),
+    sa.Column("parser", sa.String(32), nullable=False),
+    sa.Column("text_hash", sa.String(64), nullable=False),
+    sa.Column("pages", sa.Integer, nullable=False),
+    sa.Column("state", sa.String(16), nullable=False),
+    sa.Column("count", sa.Integer, nullable=False),
+    sa.CheckConstraint("count >= 0 AND pages >= 0"),
+    sa.UniqueConstraint("edition", "parser", "text_hash"),
+)
+articles = sa.Table(
+    "clauses", TABLES,
+    sa.Column("reading", sa.String(64), sa.ForeignKey(readings.c.id), primary_key=True),
+    sa.Column("ordinal", sa.Integer, primary_key=True),
+    sa.Column("label", sa.String(40), nullable=False),
+    sa.Column("chapter", sa.Text, nullable=False),
+    sa.Column("section", sa.Text, nullable=False),
+    sa.Column("body", sa.Text, nullable=False),
+    sa.Column("first_page", sa.Integer, nullable=False),
+    sa.Column("last_page", sa.Integer, nullable=False),
+    sa.CheckConstraint("ordinal > 0 AND first_page >= 0 AND last_page >= first_page"),
+)
+batches = sa.Table(
+    "catalogs", TABLES,
+    sa.Column("id", sa.String(64), primary_key=True),
+    sa.Column("manifest", sa.String(64), nullable=False),
+    sa.Column("registry_date", sa.Date, nullable=False),
+    sa.Column("count", sa.Integer, nullable=False),
+    sa.Column("created", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+)
+citations = sa.Table(
+    "citations", TABLES,
+    sa.Column("serial", sa.Integer, primary_key=True),
+    sa.Column("batch", sa.String(64), sa.ForeignKey(batches.c.id), nullable=False),
+    sa.Column("edition", sa.String(32), sa.ForeignKey(editions.c.id), nullable=False),
+    sa.Column("reading", sa.String(64), sa.ForeignKey(readings.c.id), nullable=False),
+    sa.Column("provenance", sa.JSON, nullable=False),
+    sa.UniqueConstraint("batch", "edition"),
+)
+
+
+def check(ok):
+    if not ok:
+        raise ValueError("合同存档与核验材料不一致")
+
+
+def key(text):
+    return sha256(text.encode()).hexdigest()
+
+
+def edition_key(legal, digest):
+    return key(legal + "\n" + digest)[:32]
+
+
+def fingerprint(value):
+    return key(json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
+
+
+@dataclass(frozen=True)
+class Scope:
+    batch: str
+    day: str
+    records: dict
+    firms: dict
+    hosts: dict
+
+
+def scope(doc):
+    sources, owners, rows, _, registry = catalog.listing(doc)
+    firms = {item["broker"]: item["legal"] for item in sources}
+    domains = defaultdict(set)
+    for host, name in owners.items():
+        domains[firms[name]].add(host)
+    documents = {}
+    digests = {}
+    for item in doc["records"]:
+        u = catalog.official_url(item["url"], owners)
+        digests[catalog.identity(item["broker"], u)] = item["digest"]
+    for row in rows:
+        legal = firms[row["broker"]]
+        digest = digests[row["id"]]
+        name = edition_key(legal, digest)
+        check(name not in documents)
+        documents[name] = dict(row, legal=legal, digest=digest)
+    return Scope(fingerprint(doc), registry["checked"] if registry else "", documents,
+                 {legal: name for name, legal in firms.items()}, dict(domains))
+
+
+@lru_cache(maxsize=1)
+def active():
+    return scope(json.loads(catalog.INDEX.read_text(encoding="utf-8")))
+
+
+def authorized(con, current, requested=None):
+    """Verify the current catalog every time. Old files survive replacement at the same URL.
+
+    Historic entries only appear for currently reviewed issuers, source hosts and URL
+    families still present in the active catalog. A withdrawn URL cannot be fetched by ID.
+    """
+    if not current.records:
+        return []
+    if requested is not None and not ID.fullmatch(requested):
+        return []
+    marker = con.execute(sa.select(batches.c.count).where(batches.c.id == current.batch)).scalar()
+    if marker is None:
+        raise LookupError("本批原件尚未入库")
+    check(marker == len(current.records))
+    active_urls = {(r["legal"], r["kind"], r["url"]) for r in current.records.values()}
+    as_of = sa.select(sa.func.max(citations.c.serial)).where(citations.c.batch == current.batch).scalar_subquery()
+    q = (sa.select(editions.c.id, editions.c.legal, editions.c.digest, editions.c.kind,
+                   editions.c.created, citations.c.batch, citations.c.provenance,
+                   files.c.size, files.c.media, readings.c.pages, readings.c.state, readings.c.count,
+                   readings.c.id.label("reading"))
+         .select_from(citations.join(editions, editions.c.id == citations.c.edition)
+                      .join(readings, sa.and_(readings.c.id == citations.c.reading,
+                                              readings.c.edition == editions.c.id))
+                      .join(files, files.c.digest == editions.c.digest))
+         .where(editions.c.legal.in_(list(current.hosts)), citations.c.serial <= as_of)
+         .order_by(sa.case((citations.c.batch == current.batch, 0), else_=1), citations.c.serial.desc()))
+    if requested is not None:
+        q = q.where(editions.c.id == requested)
+    found = {}
+    for r in con.execute(q).mappings():
+        if r["id"] in found:
+            continue
+        legal = r["legal"]
+        entry = r["provenance"]
+        check(edition_key(legal, r["digest"]) == r["id"] and entry["kind"] == r["kind"] and
+              entry["legal"] == legal and entry["digest"] == r["digest"] and r["media"] in MIME)
+        if (legal, entry["kind"], entry["url"]) not in active_urls:
+            continue
+        if not all(catalog.official_url(entry[k], current.hosts[legal]) == entry[k] for k in ("url", "source")):
+            continue
+        retained = r["batch"] != current.batch
+        if not retained:
+            check(entry == current.records.get(r["id"]))
+        if retained and r["id"] in current.records:
+            continue
+        instant = r["created"]
+        if instant.tzinfo is None:
+            instant = instant.replace(tzinfo=timezone.utc)
+        found[r["id"]] = dict(entry, id=r["id"], catalogId=entry["id"], retained=retained,
+                              broker=current.firms[legal], archived=instant.astimezone(catalog.CN).date().isoformat(),
+                              size=r["size"], fileType=MIME[r["media"]], state=r["state"],
+                              pages=r["pages"], count=r["count"], reading=r["reading"])
+    if requested is None:
+        check(current.records.keys() <= found.keys())
+    return list(found.values())
+
+
+def library(con, current):
+    result = authorized(con, current)
+    ids = {r["catalogId"]: r["id"] for r in result if not r["retained"]}
+    for row in result:
+        row.pop("reading")
+        row.pop("digest")
+        # Don't point from an older capture to a subsequently replaced attachment.
+        row["related"] = [] if row["retained"] else [ids[k] for k in row["related"] if k in ids]
+    return dict(checked=current.day, documents=result)
+
+
+def read(con, current, uid, file=False):
+    rows = authorized(con, current, uid)
+    if not rows:
+        return None
+    row = rows[0]
+    if file:
+        blob = con.execute(sa.select(files.c.content).where(files.c.digest == row["digest"])).scalar_one()
+        check(len(blob) == row["size"] and sha256(blob).hexdigest() == row["digest"])
+        return row, bytes(blob)
+    provisions = con.execute(sa.select(articles).where(articles.c.reading == row["reading"])
+                             .order_by(articles.c.ordinal)).mappings()
+    data = [dict(ordinal=r["ordinal"], label=r["label"], chapter=r["chapter"], section=r["section"], body=r["body"],
+                 firstPage=r["first_page"], lastPage=r["last_page"]) for r in provisions]
+    check(len(data) == row["count"] and all(i == c["ordinal"] for i, c in enumerate(data, 1)))
+    return dict(id=uid, state=row["state"], count=row["count"], pages=row["pages"], clauses=data)

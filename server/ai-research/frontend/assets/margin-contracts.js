@@ -39,7 +39,7 @@
     function encodeTable(fields, lines) {
         function quote(raw) {
             let s = String(raw || "");
-            if (/^\s*[=+\-@＝＋－＠]/.test(s) || /^[\t\r\n]/.test(s)) s = "'" + s;
+            if (/^[\s\x00-\x1f\x7f]*[=+\-@＝＋－＠]/.test(s) || /^[\t\r\n]/.test(s)) s = "'" + s;
             return '"' + s.replaceAll('"', '""') + '"';
         }
         return "\ufeff" + [fields, ...lines].map(line => line.map(quote).join(",")).join("\r\n") + "\r\n";
@@ -166,6 +166,10 @@
             node(root, "p", "mc-empty", "暂无已核实资格并匹配官网的券商。");
             return;
         }
+        const nav = node(root, "div", "cl-nav");
+        nav.setAttribute("role", "group");
+        nav.setAttribute("aria-label", "两融合同视图");
+        const box = node(root, "div", "cl-pane");
         const tools = node(root, "div", "mc-tools");
         const input = node(tools, "input", "mc-search");
         input.setAttribute("aria-label", "搜索合同与变更");
@@ -268,6 +272,11 @@
             if (r.evidence) node(item, "blockquote", "mc-evidence", r.evidence);
             if (r.topics.length) node(item, "div", "mc-topics", r.topics.join("  ·  "));
             const refs = node(item, "div", "mc-links");
+            if (r.verified) {
+                button(refs, "版本与存档", "cl-link", () => library.open("history", r));
+                if (["contract", "supplement"].includes(r.kind))
+                    button(refs, "条款对比", "cl-link", () => library.open("compare", r));
+            }
             for (const id of r.related) {
                 const link = byId.get(id);
                 if (link?.verified && link.broker === r.broker)
@@ -343,7 +352,9 @@
         let previousBroker;
         window.addEventListener("resize", revealBroker, {signal});
         info.addEventListener("toggle", revealBroker, {signal});
-        update(state.page);
+        const restore = () => { update(state.page); revealBroker(); };
+        const library = site.ContractLibrary.setup({root, nav, box, directory: [tools, layout], initial: params, sources: firms,
+            selectedBroker: () => state.broker, restore, signal, node, button, field, external, TYPES, encodeTable, offer});
     }
     if (typeof module !== "undefined" && module.exports) module.exports = {address, select, csv};
     else site.MarginContracts = {mount};
