@@ -1,5 +1,6 @@
 // Decide at publication time, before the search row, selection, push or sync ledger is written.
 // The archive check loads the same candidates and calls the same evidence function.
+import { BEIJING_TIMEZONE } from "@aihot/contracts/time";
 import type { Tx } from "../db.ts";
 import { listedCondition } from "./scope.ts";
 import { evidence, prepare, type Evidence, type Material, type Prepared } from "./repeat-evidence.ts";
@@ -44,7 +45,7 @@ export async function candidates(
   // Keep editorial decisions, then existing selections, then the first arrival (including microseconds).
   const rows = await tx<Row[]>`
     SELECT a.id, a.source_id, s.name AS "publisherName", a.author,
-      to_char(a.published_at AT TIME ZONE 'Asia/Shanghai', 'YYYY-MM-DD HH24:MI:SS') AS "publishedLocal",
+      to_char(a.published_at AT TIME ZONE ${BEIJING_TIMEZONE}, 'YYYY-MM-DD HH24:MI:SS') AS "publishedLocal",
       a.revision AS "originalRevision", a.url, a.raw->>'guid' AS guid, a.title, a.excerpt,
       CASE WHEN a.body_status='ok' AND length(a.body_text)<=60000 THEN a.body_text END AS body,
       coalesce(a.body_status='ok' AND length(a.body_text)>60000,false) AS clipped,
