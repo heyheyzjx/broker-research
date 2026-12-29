@@ -26,11 +26,14 @@ import {
   slice,
 } from "./elements.js";
 import { functions, inputs } from "../engine/formulas.js";
+import { check } from "../engine/common.js";
+import { csv } from "../engine/csv.js";
 import { layers, layerKeys, ops, modes, orderFields } from "../engine/policy.js";
 import { reasons } from "../engine/matching.js";
 import { templateNames } from "../engine/templates.js";
-import { decisions } from "../engine/archive.js";
-import { flowPanel, names } from "./overview.js";
+import { decisions } from "../engine/archive.js?v=windows1";
+import { flowPanel, names } from "./overview.js?v=windows1";
+import { sampleSummary, observationLabels } from "./evidence.js?v=windows1";
 
 export function assumptions(s) {
   const cfg = s.draft.settings;
@@ -298,14 +301,74 @@ export function templatePane(s) {
     note("模板会载入对应的持有、复核和风控参数。资金、费率、滑点与决策时点沿用当前输入。模板仅供研究。")
   );
 }
+const eventModes = { all: "五层全部通过", raw: "仅入场层", edge: "首次转为通过" };
+function eventRows(s) {
+  check(!s.blind, "请先结束盲复盘");
+  const e = s.events;
+  const days = new Map(s.result.days.map((d) => [d.date, d]));
+  return e.points
+    .concat(e.excluded)
+    .filter((p) => !s.filter || s.filter === p.status)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map((p) => {
+      const d = days.get(p.date);
+      const order = d.order ? s.result.orders[d.order - 1] : null;
+      return { ...p, decision: decisions[d.decision], execution: order ? reasons[order.status] : reasons[d.reason] };
+    });
+}
+export function eventsCSV(s) {
+  const { stamp, code, to } = s.result;
+  const e = s.events;
+  return csv(
+    [
+      "研究编号",
+      "规则编号",
+      "数据编号",
+      "标的",
+      "数据类型",
+      "研究截止日",
+      "信号口径",
+      "观察日数",
+      "排除重叠",
+      "信号日",
+      "观察至",
+      "观察状态",
+      "指标",
+      "指标值",
+      "标的含息涨跌(%)",
+      "最大不利(%)",
+      "最大有利(%)",
+      "策略动作",
+      "委托结果或原因",
+    ],
+    eventRows(s).map((p) => [
+      stamp.runId,
+      stamp.ruleId,
+      stamp.dataId,
+      code,
+      stamp.simulated ? "合成样本" : "本机数据",
+      to,
+      eventModes[e.mode],
+      e.focus,
+      e.separate ? "是" : "否",
+      p.date,
+      p.until,
+      observationLabels[p.status],
+      e.metric,
+      p.value,
+      p.move,
+      p.worst,
+      p.best,
+      p.decision,
+      p.execution,
+    ]),
+  );
+}
 export function events(s) {
   const e = s.events;
   const opts = s.eventConfig;
   const controls = flex(
-    label(
-      "信号口径",
-      select("event~mode", { all: "五层全部通过", raw: "仅入场层", edge: "首次转为通过" }, opts.mode, "信号口径"),
-    ) +
+    label("信号口径", select("event~mode", eventModes, opts.mode, "信号口径")) +
       label("相关性指标", select("event~metric", namesOf(s.result), opts.metric, "相关性指标")) +
       label(
         "查看持有期",
@@ -314,7 +377,7 @@ export function events(s) {
       toggle("event~separate", opts.separate, "剔除重叠信号"),
     "controls",
   );
-  const title = heading("条件触发后，价格怎么走", "", "在复核日独立观察，不受实际持仓和买入预算限制。");
+  const title = heading("条件触发后，价格怎么走", "", "按所选口径观察信号。成交与平仓取自全期策略账户，独立计数。");
   if (!e) return panel(title + controls);
   const rows = e.rows.map((r) => [
     btn("horizon", r.h + " 日", { arg: r.h, cls: "text" }),
@@ -327,17 +390,20 @@ export function events(s) {
     paint(r.mae),
     paint(r.mfe),
     num(r.ic, 3),
-    r.immature,
   ]);
-  const points = e.points.slice().reverse();
+  const points = eventRows(s);
   return (
     panel(
       title +
         controls +
+        sampleSummary(
+          e.rows.find((r) => r.h === e.focus),
+          s.result.stats,
+        ) +
         table(
           [
             "持有期",
-            "完成",
+            "纳入",
             "均值",
             "同期均值",
             "差值 / 百分点",
@@ -346,7 +412,6 @@ export function events(s) {
             "平均不利",
             "平均有利",
             "秩相关",
-            "未到期",
           ],
           rows,
           "持有期研究",
@@ -354,27 +419,77 @@ export function events(s) {
           e.rows.findIndex((x) => x.h === opts.focus),
         ) +
         details(
-          "观察口径与局限",
-          "<p>从下一交易日开盘到第 N 日收盘，计入期间应得现金分红，忽略佣金、滑点和资金约束。1 日只描述当日变化，无法用于 T+1 当天平仓。</p><p>同期均值覆盖可观察的复核日。剔除重叠时只筛选信号组。秩相关为所有可观察复核日指标值与随后变化的 Spearman 系数。重叠样本可能相关，区间仅供描述。结果不参与信号生成。</p>",
+          "各期样本数与统计口径",
+          table(
+            [
+              "持有期",
+              "触发",
+              "可观察",
+              "纳入",
+              "重叠排除",
+              "观察期未满",
+              "次日受限",
+              "缺数或停牌",
+              "同期样本",
+              "秩相关样本",
+            ],
+            e.rows.map((r) => [
+              r.h + " 日",
+              r.triggered,
+              r.observable,
+              r.n,
+              r.skipped,
+              r.immature,
+              r.blocked,
+              r.missing,
+              r.baseline.n,
+              r.icN,
+            ]),
+            "观察样本核对",
+          ) +
+            "<p>可观察数由纳入和重叠排除组成。再加上观察期未满、次日不可买、行情缺失或期末停牌，即为全部触发。</p>" +
+            "<p>从下一交易日开盘到第 N 日收盘，计入期间应得现金分红，忽略佣金、滑点和资金约束。1 日只描述当日变化，无法用于 T+1 当天平仓。</p><p>同期均值覆盖可观察的复核日。剔除重叠时只筛选信号组。秩相关为所有可观察复核日指标值与随后变化的 Spearman 系数。重叠样本可能相关，区间仅供描述。结果不参与信号生成。</p>",
         ),
     ) +
     panel(
-      heading(e.focus + " 日观察明细", tag(e.mode === "raw" ? "仅入场层" : "完整规则"), "点击信号日查看当时的判断。") +
+      heading(
+        e.focus + " 日观察明细",
+        flex(
+          select("event-filter", { "": "全部触发", ...observationLabels }, s.filter, "筛选观察状态") +
+            btn("export-events", "导出筛选结果", { icon: "down", disabled: !points.length }),
+          "tight wrap outcome-tools",
+        ),
+        eventModes[e.mode] + " · 共 " + points.length + " 条 · 点击信号日查看当时的判断。",
+      ) +
         (points.length
           ? table(
-              ["信号日", namesOf(s.result)[e.metric] || e.metric, "观察至", "变化", "最大不利", "最大有利", "状态"],
+              [
+                "信号日",
+                "观察状态",
+                "变化",
+                "策略动作",
+                "委托结果或原因",
+                "观察至",
+                namesOf(s.result)[e.metric] || e.metric,
+                "最大不利",
+                "最大有利",
+              ],
               slice(points, s).map((p) => [
                 jump(p.date),
-                compact(p.value, 5),
-                p.until ?? "—",
+                h(observationLabels[p.status]),
                 paint(p.move),
+                h(p.decision),
+                h(p.execution),
+                jump(p.until),
+                compact(p.value, 5),
                 paint(p.worst),
                 paint(p.best),
-                h({ mature: "已到期", immature: "未到期", missing: "数据缺失", blocked: "次日不可买" }[p.status]),
               ]),
               "触发后表现",
             ) + pager(s, points.length)
-          : empty("当前口径没有信号", "可切换到仅入场层，或查看首个阻断条件。")),
+          : s.filter
+            ? empty("本筛选下没有记录")
+            : empty("当前口径没有信号", "可切换到仅入场层，或查看首个阻断条件。")),
     )
   );
 }

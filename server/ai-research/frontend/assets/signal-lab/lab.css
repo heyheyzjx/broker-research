@@ -2008,3 +2008,102 @@
     padding: 5px 7px;
   }
 }
+
+.siglab .segment-cut {
+  flex: 0 1 240px;
+  margin: 0;
+  flex-wrap: nowrap;
+}
+.siglab .segment-cut > .lab-button.primary {
+  flex: 0 0 auto;
+}
+.siglab .walk-window > .account-metrics,
+.siglab .walk-window > .account-metrics + .lab-flex,
+.siglab [data-window-list],
+.siglab [data-act="window-back"] + * {
+  margin-top: 12px;
+}
+.siglab .walk-window > .lab-flex > [data-act="window-open"] {
+  margin-left: auto;
+}
+.siglab .account-metrics .lab-table :is(th, td) {
+  padding-inline: 10px;
+}
+.siglab dialog[data-window] {
+  width: min(950px, calc(100vw - 30px));
+}
+.siglab dialog[data-window] [data-body] > .lab-heading {
+  margin-bottom: 4px;
+}
+.siglab [data-window-list] {
+  scroll-margin-top: 82px;
+}
+.siglab .window-evidence {
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.siglab .window-evidence ul {
+  list-style: none;
+}
+.siglab .window-evidence > div,
+.siglab .window-evidence li {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 1.55fr 1fr;
+  gap: 9px 16px;
+  padding: 10px 14px;
+  align-items: center;
+}
+.siglab .window-evidence > div {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 550;
+  background: var(--land);
+  border-radius: 10px 10px 0 0;
+}
+.siglab .window-evidence li {
+  border-top: 1px solid var(--line);
+}
+.siglab .window-evidence li > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+.siglab .window-evidence .lab-button.text {
+  padding-inline: 0;
+  white-space: normal;
+}
+@container lab (max-width: 710px) {
+  .siglab .account-metrics .lab-table :is(th, td) {
+    padding-inline: 6px;
+  }
+  .siglab .window-evidence > div {
+    display: none;
+  }
+  .siglab .window-evidence li {
+    grid-template-columns: 1fr 1fr;
+    padding: 12px;
+  }
+  .siglab .window-evidence li:first-child {
+    border-top: 0;
+  }
+  .siglab .window-evidence li .proof-note {
+    grid-area: 1 / 2;
+    align-items: flex-end;
+    text-align: right;
+  }
+  .siglab .window-evidence .proof-plan,
+  .siglab .window-evidence .proof-fill {
+    align-self: start;
+  }
+  .siglab .window-evidence .proof-plan::before,
+  .siglab .window-evidence .proof-fill::before {
+    content: "收盘计划";
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .siglab .window-evidence .proof-fill::before {
+    content: "开盘执行";
+  }
+}

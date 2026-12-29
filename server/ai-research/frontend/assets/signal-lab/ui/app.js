@@ -1,17 +1,18 @@
 import { check, clone, ident, own, number } from "../engine/common.js";
 import { template } from "../engine/templates.js";
 import { layers, orderFields } from "../engine/policy.js";
-import { reviewNote, readRecipe, recipe } from "../engine/archive.js";
+import { reviewNote, readRecipe, recipe } from "../engine/archive.js?v=windows1";
 import { csv, fileNames } from "../engine/csv.js";
 
-import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=notes1";
+import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=windows1";
 import { h, num, compact, icon, flex, heading, note, table, jump, input, label, toggle, tag, btn } from "./elements.js";
-import { appHeader, innerTabs, helpPane } from "./header.js";
+import { appHeader, innerTabs, helpPane } from "./header.js?v=windows1";
 import { draw, cursor, point } from "./chart.js";
-import { names, overview, dayPanel } from "./overview.js";
-import { assumptions, design, templatePane, events, scan } from "./design.js";
-import { experiments, walkForward, frozen, segmentView } from "./comparisons.js";
-import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=notes1";
+import { names, overview, dayPanel } from "./overview.js?v=windows1";
+import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=windows1";
+import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=windows1";
+import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=windows1";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=windows1";
 
 export function launch(root, { worker, owner, offline = false }) {
   const book = localBook(owner);
@@ -73,6 +74,7 @@ export function launch(root, { worker, owner, offline = false }) {
   }
   function modal(title, content, mode = "") {
     currentModal = mode;
+    dialog.toggleAttribute("data-window", mode === "window");
     $("#lab-dialog-title").textContent = title;
     $("[data-body]").innerHTML = content;
     clearError();
@@ -82,6 +84,7 @@ export function launch(root, { worker, owner, offline = false }) {
   function close() {
     if (dialog.open) dialog.close();
     currentModal = "";
+    s.evidence = null;
     $("[data-body]").replaceChildren();
   }
   function busyLabel(msg = "正在计算…") {
@@ -175,6 +178,11 @@ export function launch(root, { worker, owner, offline = false }) {
       " 日 · " +
       h(s.result.stamp.engine) +
       "</span></footer>";
+    for (const active of stage.querySelectorAll('.lab-tabs [aria-pressed="true"]')) {
+      const menu = active.parentElement;
+      const overflow = active.getBoundingClientRect().right - menu.getBoundingClientRect().right;
+      if (overflow > 0) menu.scrollLeft += overflow + 12;
+    }
     refreshPlot();
     if (move) root.scrollIntoView({ block: "start" });
   }
@@ -208,10 +216,11 @@ export function launch(root, { worker, owner, offline = false }) {
     r.request.policy.indicators.find((x) => /涨幅|动量|回撤|反弹|强弱|强度/.test(x.name))?.name ||
     r.request.policy.indicators[0]?.name ||
     "close";
-  function activate(result, importedNotes = null) {
+  function activate(result, importedNotes = null, analysis = null) {
     s.loading = false;
     s.blind = false;
     s.result = result;
+    s.restoredWindow = analysis;
     s.info ??= {};
     s.noteKey = result.stamp.runId;
     s.notes = importedNotes?.length ? importedNotes : book.notes(s.noteKey);
@@ -244,6 +253,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.gate = { train, test, min: 15, lower: 45, drawdown: 20, requireExcess: false, mode: "rolling" };
     s.freezeDate = result.days[Math.floor((count - 1) * 0.7)].date;
     s.segments = null;
+    s.independent = false;
     s.period = { mode: "year", cutoff: s.freezeDate };
     s.sensitivity = {
       kind: "parameters",
@@ -258,9 +268,9 @@ export function launch(root, { worker, owner, offline = false }) {
     clearPage();
     resetDraft();
   }
-  function setup({ info, result, notes }) {
+  function setup({ info, result, notes, analysis }) {
     s.info = info;
-    activate(result, notes);
+    activate(result, notes, analysis);
     s.view = "backtest";
     s.tab = "overview";
     s.preview = null;
@@ -448,7 +458,7 @@ export function launch(root, { worker, owner, offline = false }) {
     if (kind !== "example") cleanOnly();
     const prefix = s.result.code + "-" + s.result.to + "-";
     const notes = s.notes;
-    const val = await compute(kind, { notes });
+    const val = await compute(kind, { notes, analysis: kind === "report" ? s.restoredWindow : null });
     const zipped = ["tables", "sources", "example"].includes(kind);
     if (zipped) download((kind === "example" ? "signal-lab-" : prefix) + kind + ".zip", zip(val), "application/zip");
     else download(prefix + kind + ".json", val);
@@ -469,7 +479,12 @@ export function launch(root, { worker, owner, offline = false }) {
     const next = [item, ...s.library.filter((o) => o.id !== item.id)];
     book.put(next);
     s.library = next;
-    s.comparisons = s.comparisons.filter((k) => k.startsWith("template."));
+    // Saved choices use library indexes, which can change when a plan moves to the front.
+    if (s.comparisons.some((k) => k.startsWith("saved."))) {
+      s.comparisons = s.comparisons.filter((k) => k.startsWith("template."));
+      s.walk = null;
+      if (s.experiment?.kind === "models") s.experiment = null;
+    }
     if (s.view === "library" || s.tab === "walk" || s.tab === "compare") render();
     toast(old ? "本机已有相同研究，已更新摘要。" : "已保存规则、参数和摘要，完整数据请另行导出。");
   }
@@ -586,12 +601,28 @@ export function launch(root, { worker, owner, offline = false }) {
       case "pred":
         s.predict[k] = v;
         return;
+      case "window-filter":
+        if (changed) {
+          s.evidence.filter = v;
+          s.evidence.page = 0;
+          updateEvidenceList();
+          $('[data-input="window-filter"]').focus({ preventScroll: true });
+        }
+        return;
+      case "event-filter":
+        if (changed) {
+          s.filter = v;
+          s.page = 0;
+          render();
+          $('[data-input="event-filter"]').focus({ preventScroll: true });
+        }
+        return;
       case "event":
         if (changed) {
           s.eventConfig[k] = k === "focus" ? +v : v;
           guard(async () => {
             s.events = await compute("events", s.eventConfig);
-            s.page = 0;
+            clearPage();
             render();
           });
         }
@@ -626,24 +657,46 @@ export function launch(root, { worker, owner, offline = false }) {
     if (el) el.innerHTML = journalTable(s);
     else render();
   }
-  function writeNote(next) {
+  function showEvidence() {
+    const e = s.evidence;
+    modal(e.title, evidence(s), "window");
+    if (e.expanded) dialog.querySelector("details").open = true;
+    dialog.scrollTop = e.scroll;
+  }
+  function updateEvidenceList() {
+    $("[data-window-list]").innerHTML = evidenceList(s);
+  }
+  function evidenceDetail(title, content, mode = "window-detail") {
+    if (currentModal === "window") {
+      s.evidence.scroll = dialog.scrollTop;
+      s.evidence.expanded = dialog.querySelector("details").open;
+    }
+    modal(title, btn("window-back", "返回窗口", { icon: "back", cls: "text" }) + content, mode);
+  }
+  function noteDate() {
+    return currentModal === "window-note" ? s.evidence.noteDate : s.result.days[s.index].date;
+  }
+  function writeNote(next, removed = null) {
     next.sort((a, b) => a.date.localeCompare(b.date));
     if (!s.notes.length && next.length) s.outcomes.mode = next[0].mode;
     s.notes = next;
-    let saved = true;
+    let saveError;
     try {
-      book.write(s.noteKey, next);
-    } catch {
-      saved = false;
+      book.write(s.noteKey, next, removed);
+    } catch (e) {
+      saveError = e;
     }
-    close();
+    if (currentModal === "window-note") {
+      if (removed) s.evidence.page = s.evidence.scroll = 0;
+      showEvidence();
+    } else close();
     if (s.view === "library") render();
     if (s.view === "review" && (s.tab === "outcomes" || (s.tab === "sessions" && s.filter === "notes"))) {
       s.page = 0;
       updateJournal();
     }
-    if (saved) toast("已更新本机笔记。");
-    else error(new Error("浏览器未允许持久保存。笔记已留在当前页面，请在关闭前导出研究包。"));
+    if (saveError) error(saveError);
+    else toast("已更新本机笔记。");
   }
   function training(signal) {
     const c = s.calibration;
@@ -847,20 +900,68 @@ export function launch(root, { worker, owner, offline = false }) {
         }
         return toast(+arg > 0 ? "已到最后一条委托" : "前面没有委托了");
       }
-      case "jump":
-        return jumpDate(arg);
+      case "window-open": {
+        cleanOnly();
+        const spec = windowSpec(s, arg);
+        const replay = arg === "restored" ? { result: s.result, ...s.restoredWindow } : await compute("window", spec);
+        s.evidence = evidenceState(spec, replay);
+        return showEvidence();
+      }
+      case "window-back":
+        return showEvidence();
+      case "window-day":
+      case "jump": {
+        if (!s.evidence) return jumpDate(arg);
+        const result = s.evidence.result;
+        const index = result.days.findIndex((d) => d.date === arg);
+        check(index >= 0, "日期不在本次回放内");
+        const source = await compute("vintage", { date: arg });
+        return evidenceDetail(arg + " · 信号依据", dayExplanation({ ...s, result, index }, source));
+      }
+      case "window-trade":
+        return evidenceDetail("交易拆解", tradeCard({ ...s, result: s.evidence.result }, arg));
+      case "window-note": {
+        check(!s.blind, "请先结束盲复盘");
+        const index = s.result.days.findIndex((d) => d.date === arg);
+        check(index >= 0, "笔记不在本次研究内");
+        s.evidence.noteDate = arg;
+        return evidenceDetail("原研究 · 复盘笔记", noteEditor({ ...s, index }), "window-note");
+      }
+      case "window-report": {
+        const { request, from, continuous } = s.evidence;
+        const report = await compute("window", { request, from, continuous, report: true });
+        download(request.code + "-" + request.end + "-window.json", report);
+        return;
+      }
+      case "export-window":
+        download(
+          s.result.code + "-" + s.evidence.summary.until + "-execution.csv",
+          evidenceCSV(s),
+          "text/csv;charset=utf-8",
+        );
+        return;
       case "blocked":
         return jumpDate(s.result.counts.layers.find((x) => x.key === arg).first, arg);
       case "explain":
         return modal(arg + " · 信号依据", dayExplanation(s, await compute("vintage", { date: arg })), "detail");
       case "page":
+        if (currentModal === "window") {
+          s.evidence.page = +arg;
+          updateEvidenceList();
+          $("[data-window-list]").scrollIntoView({ block: "start" });
+          return;
+        }
         s.page = +arg;
         updateJournal();
+        return;
+      case "export-events":
+        cleanOnly();
+        download(s.result.code + "-" + s.events.focus + "d-events.csv", eventsCSV(s), "text/csv;charset=utf-8");
         return;
       case "horizon":
         s.eventConfig.focus = +arg;
         s.events = await compute("events", s.eventConfig);
-        s.page = 0;
+        clearPage();
         render();
         return;
       case "scan":
@@ -914,77 +1015,28 @@ export function launch(root, { worker, owner, offline = false }) {
         s.segments = await compute("segments", s.period);
         s.page = 0;
         return render();
+      case "segment-account":
+        s.independent = arg === "independent";
+        return render();
       case "segment-run": {
         cleanOnly();
         const row = s.segments.rows[Number(arg)];
         return rerun({ ...s.result.request, start: row.from, end: row.until });
       }
-      case "export-segments": {
+      case "export-segments":
         cleanOnly();
-        const data = csv(
-          [
-            "研究编号",
-            "区间",
-            "起始日期",
-            "截止日期",
-            "交易日",
-            "期初份额",
-            "期末份额",
-            "期初权益",
-            "期末权益",
-            "连续净收益%",
-            "持有%",
-            "超额(百分点)",
-            "段内回撤%",
-            "谷底日期",
-            "盈亏",
-            "已实现变化",
-            "浮盈变化",
-            "确认分红",
-            "佣金",
-            "滑点",
-            "跨段平仓",
-            "胜",
-            "平仓",
-            "独立净收益%",
-            "独立持有%",
-            "独立回撤%",
-            "独立平仓",
-          ],
-          s.segments.rows.map((r) => [
-            s.result.stamp.runId,
-            r.label,
-            r.from,
-            r.until,
-            r.sessions,
-            r.startQty,
-            r.qty,
-            r.opening,
-            r.closing,
-            r.net,
-            r.benchmark,
-            r.excess,
-            r.drawdown,
-            r.bottom,
-            r.pnl,
-            r.realized,
-            r.floatingChange,
-            r.income,
-            r.fees,
-            r.slippage,
-            r.carried,
-            r.wins,
-            r.n,
-            r.fresh,
-            r.freshBenchmark,
-            r.freshDrawdown,
-            r.freshTrades,
-          ]),
+        download(
+          s.result.code + (s.independent ? "-independent.csv" : "-continuous.csv"),
+          segmentsCSV(s),
+          "text/csv;charset=utf-8",
         );
-        download(s.result.code + "-segments.csv", data, "text/csv;charset=utf-8");
         return;
-      }
+      case "export-walk-csv":
+        cleanOnly();
+        download(s.result.code + "-walk.csv", walkCSV(s), "text/csv;charset=utf-8");
+        return;
       case "export-walk":
+        cleanOnly();
         download(s.result.code + "-walk.json", { stamp: s.result.stamp, ...s.walk });
         return;
       case "train-open":
@@ -1011,17 +1063,23 @@ export function launch(root, { worker, owner, offline = false }) {
         return modal("交易拆解", tradeCard(s, arg), "trade");
       case "note":
         return modal("复盘笔记", noteEditor(s), "note");
-      case "remove-note":
+      case "remove-note": {
         check(!s.blind, "请先结束盲复盘");
-        if (confirm("删除这一天的复盘笔记？")) writeNote(s.notes.filter((n) => n.date !== s.result.days[s.index].date));
+        const prior = s.notes.find((n) => n.date === noteDate());
+        if (confirm("删除这一天的复盘笔记？"))
+          writeNote(
+            s.notes.filter((n) => n !== prior),
+            prior,
+          );
         return;
+      }
       case "toggle-blind":
         cleanOnly();
         if (!s.blind) return blind(s.index);
         {
           const index = s.index,
             notes = s.notes;
-          activate(await compute("back"), notes);
+          activate(await compute("back"), notes, s.restoredWindow);
           s.index = index;
           s.view = "review";
           s.tab = "trades";
@@ -1088,7 +1146,7 @@ export function launch(root, { worker, owner, offline = false }) {
   async function submit(form) {
     if (form.dataset.form === "note") {
       const read = (k) => form.querySelector('[data-input="note~' + k + '"]').value;
-      const date = s.result.days[s.index].date;
+      const date = noteDate();
       const prior = s.notes.find((n) => n.date === date);
       check(!s.blind || date === s.result.to, "盲复盘只能记录最新揭晓日的判断");
       const note = reviewNote({

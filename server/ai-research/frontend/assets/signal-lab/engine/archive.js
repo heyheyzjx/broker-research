@@ -44,6 +44,7 @@ function validatedNotes(notes, result) {
 }
 export function packageReport(lab, result, notes = [], extras = null) {
   const meta = { format: "lab-report/1", engine: ENGINE, stamp: result.stamp };
+  if (extras?.format === "lab-window/1") meta.windowId = idFor({ stamp: result.stamp, analysis: extras });
   return {
     ...meta,
     data: lab.data,
@@ -64,6 +65,19 @@ export function verifyReport(lab, report) {
     "报告与按数据重算的结果不同，已停止导入",
   );
   const notes = validatedNotes(report.notes ?? [], result);
+  if (
+    Object.hasOwn(report, "windowId") ||
+    (typeof report.analysis?.format === "string" && report.analysis.format.startsWith("lab-window/"))
+  ) {
+    const stored = report.analysis;
+    check(stored?.format === "lab-window/1" && typeof report.windowId === "string", "窗口研究包不完整或版本不匹配");
+    const analysis = lab.windowAnalysis(result, stored.summary?.from, stored.continuous);
+    check(
+      stable(analysis) === stable(stored) && idFor({ stamp: result.stamp, analysis }) === report.windowId,
+      "窗口范围、账户或费用复算不一致，已停止导入",
+    );
+    return { result, notes, analysis };
+  }
   return { result, notes };
 }
 export function sourceFiles(data, info) {
