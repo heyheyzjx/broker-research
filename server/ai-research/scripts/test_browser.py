@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import os
+import re
 import secrets
 import shutil
 import socket
@@ -14,6 +15,16 @@ from urllib.request import build_opener, ProxyHandler
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 from run_tests import test_profile as product_samples  # noqa: E402
+
+
+def annotate(test, output):
+    """Surface the failing test line even when the full build log is unavailable."""
+    if os.getenv("GITHUB_ACTIONS") != "true" or not re.fullmatch(r"[a-z0-9_]+_smoke\.py", test.name):
+        return
+    frames = re.findall(rb'File "' + re.escape(os.fsencode(test)) + rb'", line ([0-9]+)', output)
+    line = int(frames[-1]) if frames else 1
+    print(f"::error file=server/ai-research/frontend/tests/{test.name},line={line}::"
+          f"Browser regression in {test.name} on line {line}", flush=True)
 
 
 def run():
@@ -55,8 +66,12 @@ def run():
                 errors = []
                 for test in sorted((stage / "frontend/tests").glob("*_smoke.py")):
                     print("Running", test.name, flush=True)
-                    result = subprocess.run([sys.executable, str(test)], env=env, cwd=stage, timeout=180)
+                    result = subprocess.run([sys.executable, str(test)], env=env, cwd=stage,
+                                            stderr=subprocess.PIPE, timeout=180)
+                    if result.stderr:
+                        sys.stderr.buffer.write(result.stderr)
                     if result.returncode:
+                        annotate(test, result.stderr)
                         errors.append(test.name)
                 if errors:
                     sys.exit("Failed UI tests " + ", ".join(errors))
