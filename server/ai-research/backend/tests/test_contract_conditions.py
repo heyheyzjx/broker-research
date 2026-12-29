@@ -111,6 +111,70 @@ class Conditions(TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 marked(bad)
 
+    def test_interest_operands_do_not_cross_into_lending_fees(self):
+        amount = "融资金额"
+        rate = "融资年利率÷365"
+        formula = "融资利息=" + amount + "×" + rate
+        pages = [*PAGES[:-1], PAGES[-1] + "计算方式：" + formula + "；融券费用=示例。"]
+        item = dict(topic="interest", ordinal=4, firstPage=2, lastPage=2, quote=formula)
+
+        def extra(packet, _):
+            packet["format"] = "contract-conditions/3"
+            packet["items"].append(item)
+
+        values = data(extra, pages=pages)
+        self.load(values)
+        with self.engine.connect() as con:
+            report = store.condition_report(con, values[0])
+        result = report["documents"][0]["items"][-1]
+        self.assertEqual(result["marks"], [dict(role="principal", unit="operand", text=amount),
+                                            dict(role="rate", unit="per365", text=rate)])
+        self.assertEqual(result["quote"], formula)
+        with self.assertRaises(ValueError):
+            data(lambda p, _: p.update(format="contract-conditions/3"))
+        with self.assertRaises(ValueError):
+            data(lambda p, _: p["items"].append(item), pages=pages)
+        for fake in (formula.replace("融资利息", "融券费用"), formula + "0", formula + ".1",
+                     formula.replace("年", "罚息年"), formula.replace("÷", "+"),
+                     formula.replace("金额", "费率"), formula + "×罚息", formula.replace("365", "3 65")):
+            with self.assertRaises(ValueError):
+                conditions.markers(dict(item, quote=fake))
+
+    def test_day_factor_is_single_and_never_part_of_a_daily_definition(self):
+        start = "融资利息=融资金额×融资年利率"
+        for ok in [start + "×实际融资天数/360", start + "/360×融资天数"]:
+            self.assertEqual(conditions.markers(dict(topic="interest", quote=ok))[-1]["unit"], "per360")
+        for fake in [start + "×实际融资天数/360×融资天数",
+                     "具体计算标准如下：其中：融资日利率=融资年利率×融资天数/360",
+                     "融资利息=（每日融资负债余额×融资日利率）其中，融资日利率=融资利率/360×计算天数"]:
+            with self.subTest(fake), self.assertRaises(ValueError):
+                conditions.markers(dict(topic="interest", quote=fake))
+
+    def test_interest_requires_intact_boundaries_and_original_line_for_a_following_number(self):
+        q = "融资利息=应收融资款×融资年利率/360"
+        item = dict(topic="interest", ordinal=4, firstPage=2, lastPage=2, quote=q)
+        header = "第四条 计算公式："
+
+        def validate(text):
+            conditions.match_clause(item, text, 2, 2, "第四条")
+
+        validate(header + q)
+        validate(header + q + "\n2、融券费用另计。")
+        for tail in ["2、融券费用另计。", " 2、融券费用另计。", "\n2、计息方法。", "0", ".5", "\n.2", "。"+q]:
+            with self.assertRaises(ValueError, msg=tail):
+                validate(header + q + tail)
+        for value in ["原方案：", "旧计算方式：", "按原规定计算公式：", "此前计算公式：", "修订前计算方式：", "举例说明：", "不适用以下计算公式："]:
+            with self.assertRaises(ValueError):
+                validate("第四条 " + value + q + "。")
+        with self.assertRaises(ValueError):
+            validate(header + q.replace("360", "3\n60"))
+
+    def test_daily_interest_uses_no_inferred_denominator(self):
+        for day in ["融资日利率", "融资利率（天）"]:
+            quote = "融资利息=Σ（融资金额×" + day + "）"
+            last = conditions.markers(dict(topic="interest", quote=quote))[-1]
+            self.assertEqual(last, dict(role="rate", unit="daily", text=day))
+
     def test_wording_preserves_unit_and_before_after_scope(self):
         for text, unit in [
             ("每次展期期限不超过八个月。", "months"),

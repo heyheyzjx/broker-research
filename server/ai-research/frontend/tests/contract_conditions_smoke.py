@@ -34,9 +34,14 @@ def sample():
                           trigger=trigger, response=response, quote=f"当{trigger}，按约通知，{response}。",
                           marks=[dict(role="trigger", unit="basis", text=trigger),
                                  dict(role="response", unit="clock" if i < 2 else "session", text=response)]))
+        rate = "融资年利率÷365" if i < 2 else "融资日利率"
+        terms.append(dict(topic="interest", ordinal=1, label="第1条", firstPage=1, lastPage=1,
+                          quote="融资利息=融资金额×" + rate,
+                          marks=[dict(text="融资金额", role="principal", unit="operand"),
+                                 dict(text=rate, role="rate", unit="per365" if i < 2 else "daily")]))
         d["conditionCount"] = len(terms)
-        for j, t in enumerate(terms, 1):
-            detail["clauses"][j]["body"] = t["label"] + " 申请。" + t["quote"]
+        for t in terms:
+            detail["clauses"][t["ordinal"] - 1]["body"] = t["label"] + " 申请。" + t["quote"]
         report["documents"].append(dict(id=uid, readingKey=d["readingKey"], items=terms))
     return data, library, report, texts
 
@@ -77,6 +82,17 @@ def check(browser, width):
     expected = parse_qs(urlsplit(page.url).query)["tag"][0].split(".")
     assert len(expected) == 2
     assert "追保触发原话" not in exported[0]
+    btn("融资计息 · 11 份").click()
+    page.get_by_label("条文口径").select_option("per365")
+    expect(view.locator(".cc-quote")).to_have_count(2)
+    for button in view.locator(".co-item .cl-action").all():
+        button.click()
+    btn("并排对读").click()
+    expect(tray.locator("mark.cc-rate")).to_have_count(2)
+    expect(tray.locator("mark.cc-principal")).to_have_count(2)
+    expect(tray).to_contain_text("求和符号")
+    values = export(page, ".cc-view .cl-file-count button")
+    assert len(values) == 2 and all(v["利率与折算原文"] == "融资年利率÷365" for v in values)
     btn("追保期限 · 11 份").click()
     page.get_by_label("条文口径").select_option("clock")
     expect(view.locator(".cc-quote")).to_have_count(2)

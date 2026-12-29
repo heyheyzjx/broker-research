@@ -2,20 +2,24 @@
  * not a derived threshold: two issuers can use the same percentage for different tests. */
 (function (site) {
     "use strict";
-    const topics = {renewal:"合约展期", withdrawal:"提取担保物", cure:"追保期限"};
-    const roles = {term:"每次展期", before:"提取条件", after:"提取后", trigger:"触发情形", response:"补足或恢复期限"};
+    const topics = {renewal:"合约展期", withdrawal:"提取担保物", cure:"追保期限", interest:"融资计息"};
+    const roles = {term:"每次展期", before:"提取条件", after:"提取后", trigger:"触发情形", response:"补足或恢复期限",
+        principal:"融资金额依据", rate:"利率与折算"};
     const units = {months:"月", calendar:"自然日", days:"天（类型未注明）", rule:"引述规定",
         percent:"百分比", line:"约定比例或提取线", basis:"原文条件",
-        specified:"按约定或通知", session:"交易日内", close:"收盘前", clock:"具体时刻"};
-    const labels = topic => topic === "cure" ? ["trigger","response"] : topic === "renewal" ? ["term"] : ["before","after"];
-    const scales = topic => topic === "cure" ? ["session","close","clock","specified"] :
+        specified:"按约定或通知", session:"交易日内", close:"收盘前", clock:"具体时刻",
+        operand:"原文金额项", per360:"摘录中除以 360", per365:"摘录中除以 365", daily:"按日表述"};
+    const labels = topic => topic === "interest" ? ["principal","rate"] : topic === "cure" ? ["trigger","response"] : topic === "renewal" ? ["term"] : ["before","after"];
+    const scales = topic => topic === "interest" ? ["per360","per365","daily"] : topic === "cure" ? ["session","close","clock","specified"] :
         topic === "renewal" ? ["months","calendar","days","rule"] : ["percent","line"];
     const title = doc => [doc.broker,doc.version || doc.published || doc.effective || doc.title].join(" · ");
     const firms = rows => new Set(rows.map(r => r.doc.legal)).size;
     const stamp = r => r.firstPage ? "PDF 第 " + r.firstPage +
         (r.lastPage === r.firstPage ? "" : "–" + r.lastPage) + " 页" : "DOCX 无固定页码";
-    const special = ({doc,item}) => !doc.outline ? "" : doc.outline.marks.some(m=>m.ordinal === item.ordinal) ?
+    const interestWarning = "仅核对计息片段。原件的求和符号、上下标或图形可能未转为文字，请打开原件核算。";
+    const transcription = ({doc,item}) => !doc.outline ? "" : doc.outline.marks.some(m=>m.ordinal === item.ordinal) ?
         "按 PDF 字形转写，本条含原件疑字，请核原件" : "按 PDF 字形转写，请核原件";
+    const special = row => [transcription(row),row.item.topic==="interest" && interestWarning].filter(Boolean).join("。");
     const fold = s => s.normalize("NFKC").replace(/\s+/g,"").toLowerCase();
     const cn = new Intl.Collator("zh-CN",{numeric:true});
     const size = 8;
@@ -26,8 +30,33 @@
     }
 
     function spans(item) {
-        check(typeof item.quote === "string" && item.quote.length <= 640 && item.quote.endsWith("。"));
+        check(typeof item.quote === "string" && item.quote.length <= 640 &&
+            (item.topic==="interest" || item.quote.endsWith("。")));
         check(Array.isArray(item.marks) && item.marks.length && item.marks.length <= 6);
+        if (item.topic === "interest") {
+            const rate=item.marks.at(-1);
+            const base=item.marks.length===2 && item.marks[0];
+            check((item.marks.length===1 || base && base.role==="principal" && base.unit==="operand") &&
+                rate.role==="rate" && typeof rate.text==="string" && rate.text.includes("融资") &&
+                !/融券|罚息|其他负债/.test(item.quote) && item.quote.length>=12 && item.quote.length<=160);
+            const definition=/^(?:具体)?计算标准如下：其中：融资日利率[=＝]/.exec(item.quote);
+            if (definition) check(!base && item.quote===definition[0]+rate.text);
+            else {
+                check(base && typeof base.text==="string" && /(?:金额|余额|应收融资款)(?:（天）)?$/.test(base.text));
+                const [before,after,...rest]=item.quote.split(base.text);
+                check(!rest.length && after && /^[）)]?×/.test(after) &&
+                    (/^(?:每日|当日)?融资利息[=＝][Σ∑]?[（(［【]?$/.test(before) ||
+                    !before && /^(?:甲方)?第i日融资负债金额$/.test(base.text)));
+            }
+            const definesDaily=/融资日利率[=＝]/.test(item.quote);
+            check(item.quote.split("天数").length <= (definesDaily ? 1 : 2));
+            const divisor=rate.text.match(/[/／÷](360|365)$/);
+            check(item.quote.split(/[/／÷]/).length===(divisor ? 2 : 1) && (divisor || !definesDaily));
+            check(rate.unit===(divisor ? "per"+divisor[1] : "daily"));
+            if (divisor) check(rate.text.includes("利率") && item.quote.split(rate.text).length===2 &&
+                !/^[.．0-9]/.test(item.quote.split(rate.text)[1]));
+            else check(!/[0-9]/.test(item.quote) && /^(融资日利率|融资利率（天）)$/.test(rate.text));
+        }
         if (item.topic === "cure") {
             const [a,b] = item.marks;
             check(item.marks.length === 2 && a.role === "trigger" && a.unit === "basis" &&
@@ -37,7 +66,7 @@
         const parts = [];
         let index = 0;
         for (const mark of item.marks) {
-            check(labels(item.topic).includes(mark.role) && (mark.role === "trigger" || scales(item.topic).includes(mark.unit)) &&
+            check(labels(item.topic).includes(mark.role) && (mark.role === "trigger" || mark.role === "principal" || scales(item.topic).includes(mark.unit)) &&
                 typeof mark.text === "string" && mark.text);
             const pos = item.quote.indexOf(mark.text,index);
             check(pos >= index);
@@ -59,7 +88,7 @@
             check(d && /^[a-f0-9]{32}$/.test(d.id) && !seen.has(d.id) && d.verified === true && d.retained === false &&
                 d.kind === "contract" && d.state === "indexed" && Number.isSafeInteger(d.count) &&
                 /^[a-f0-9]{64}$/.test(d.readingKey) && packet.readingKey === d.readingKey &&
-                Array.isArray(packet.items) && [1,2,3].includes(d.conditionCount) && packet.items.length === d.conditionCount);
+                Array.isArray(packet.items) && [1,2,3,4].includes(d.conditionCount) && packet.items.length === d.conditionCount);
             seen.add(d.id);
             const kinds = new Set();
             for (const item of packet.items) {
@@ -95,10 +124,12 @@
 
     function csv(rows,encode) {
         const extra = rows.some(r=>r.item.topic === "cure");
-        const keys = ["term","before","after",...(extra ? ["trigger","response"] : [])];
+        const interest = rows.some(r=>r.item.topic === "interest");
+        const keys = ["term","before","after",...(extra ? ["trigger","response"] : []),...(interest ? ["principal","rate"] : [])];
         const column = (item,k) => item.marks.filter(m=>m.role === k).map(m=>m.text).join("　/　");
         return encode(["主题","券商","公示全称","原件","版本","发布日","生效或适用日","所在条","页码",
             "每次展期原话","提取条件原话","提取后原话",...(extra ? ["追保触发原话","补足或恢复期限原话"] : []),
+            ...(interest ? ["融资金额依据原文","利率与折算原文"] : []),
             "表述口径（依文序）","条文摘录（已合并空白）",
             "转写提示","入库日","存档编号","文字版本","官网原文","附件序号"],
         rows.map(r=>{
@@ -211,7 +242,8 @@
             const {group,trigger,params:p} = lists.get(topic);
             for (const t of lists.values()) t.trigger.setAttribute("aria-pressed",String(trigger === t.trigger));
             node(body,"p","cl-note",total+" 份主合同中，本项已核 "+group.length+" 份，涉及 "+firms(group)+" 家券商。"+
-                (topic === "cure" ? "按客户补足或恢复的期限措辞筛选。留意起算日、到账条件、转账截止时间及紧急情形。通知日、平仓日另看原文。" :
+                (topic === "interest" ? "按融资利息原文对读，不推断客户实际利率。“按日表述”仅指所摘片段未列出折算除数。"+interestWarning :
+                    topic === "cure" ? "按客户补足或恢复的期限措辞筛选。留意起算日、到账条件、转账截止时间及紧急情形。通知日、平仓日另看原文。" :
                     topic === "renewal" ? "保留月、自然日和原文未注明类型的天数，不作换算。" :
                     "分列提取条件与提取后的要求。百分比和约定比例可能并存。"));
             const saved = restore(group,p.get("tag"));
