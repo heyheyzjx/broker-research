@@ -111,3 +111,50 @@ test("整版对照的字形提示与原句、版本和条款位置对应", () =>
         assert.doesNotMatch(values[1][active+"节选"],/疑字/);
     }
 });
+
+const {difference} = require("../assets/contract-library.js");
+const {changeRuns, changeTable} = require("../assets/contract-editions.js");
+
+test("条内改动按码点定位，双向重建原文，转写和出处随版本移动", () => {
+    const a = list(["📎比例为118%。双方应当妥善保管凭证。另行通知。签署时提供有效证件。限时3日。以通知为准。"])[0];
+    const b = list(["📎比例为114%。双方应当妥善保管凭证。签署时提供有效证件。限时5日。以通知为准。另有约定。"])[0];
+    a.checks = [{page:2, quote:"比例"}];
+    const base = {...doc,outline:true};
+    for (const [left,right,docs,i] of [[a,b,[base,other],0],[b,a,[other,base],1]]) {
+        const diff = difference(left.body,right.body);
+        const runs = changeRuns(diff);
+        const out = changeTable(docs,{left,right,kind:"parallel"},diff);
+        assert.ok(!out.fields.includes("基准节选"));
+        assert.ok(out.lines.every(line => line.length === out.fields.length));
+        const record = Object.fromEntries(out.fields.map((k,j) => [k,out.lines[0][j]]));
+        const prefix = i ? "对照" : "基准";
+        assert.equal(record[prefix+"存档编号"],base.id);
+        assert.match(record[prefix+"转写提示"], /第 2 页「比例」/);
+        assert.deepEqual(runs[0].from, [10,10]);
+        assert.equal(out.lines.length,runs.length);
+        assert.ok(runs.some(r => r.to[i] === r.from[i]));
+        assert.ok(runs.some(r => r.to[1-i] === r.from[1-i]));
+        for (const j of [0,1]) {
+            const raw = Array.from([left,right][j].body);
+            const target = Array.from([right,left][j].body);
+            for (const {from,to} of [...runs].reverse()) {
+                raw.splice(from[j],to[j]-from[j],...target.slice(from[1-j],to[1-j]));
+            }
+            assert.deepEqual(raw,target);
+        }
+    }
+});
+
+test("近邻改动并段的边界、输入空白与长文粗标不会改变原文", () => {
+    const chunks = gap => ({chunks:[{which:"old",text:" "},{which:"same",text:gap},{which:"new",text:"乙"}]});
+    assert.equal(changeRuns(chunks("一二三四五六📎")).length,1);
+    for (const gap of ["一二三四五六📎八","。","；","\n"]) assert.equal(changeRuns(chunks(gap)).length,2);
+    assert.deepEqual(changeRuns(difference("甲","甲")),[]);
+    const [left,right] = ["甲","乙"].map(s => list([s.repeat(1800)])[0]);
+    const diff = difference(left.body,right.body);
+    assert.ok(diff.coarse);
+    const {fields,lines} = changeTable([doc,other],{left,right,kind:"parallel"},diff);
+    assert.equal(lines.length,1);
+    assert.equal(lines[0][fields.indexOf("标记范围")],"含整段标记");
+    assert.equal(lines[0][fields.indexOf("基准片段")],"甲".repeat(1800));
+});

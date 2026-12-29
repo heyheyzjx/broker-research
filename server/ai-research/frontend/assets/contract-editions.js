@@ -106,17 +106,56 @@
         });
     }
 
-    function table(docs, rows, query) {
+    function table(docs, rows, query, includePreview = true) {
         const transcribed = docs.some(d => d.outline);
         const notes = (doc, c) => doc.outline && c ? ["按 PDF 字形转写", ...(c.checks || [])
             .map(m => "原件疑字 · 第 " + m.page + " 页「" + m.quote + "」")].join(" · ") : "";
         const columns = ["合同", "版本", "发布", "生效或适用", "存档编号", "入库", "原件", "章", "节", "条号", "页码"];
-        const fields = ["公示全称", "关键词", "核对类型", ...["基准", "对照"].flatMap(prefix => columns.map(k => prefix + k)),
-            "基准节选", "对照节选", ...(transcribed ? ["基准转写提示", "对照转写提示"] : [])];
+        const fields = ["公示全称", ...(includePreview ? ["关键词"] : []), "核对类型", ...["基准", "对照"].flatMap(prefix => columns.map(k => prefix + k)),
+            ...(includePreview ? ["基准节选", "对照节选"] : []), ...(transcribed ? ["基准转写提示", "对照转写提示"] : [])];
         const side = (doc, c) => [doc.title, doc.version, doc.published, doc.effective, doc.id, doc.archived,
             doc.url, c?.chapter || "", c?.section || "", c?.label || "", pages(c)];
-        const lines = rows.map(r => [docs[0].legal, query, labels[r.kind], ...side(docs[0], r.left), ...side(docs[1], r.right), ...previews(r),
+        const lines = rows.map(r => [docs[0].legal, ...(includePreview ? [query] : []), labels[r.kind],
+            ...side(docs[0], r.left), ...side(docs[1], r.right), ...(includePreview ? previews(r) : []),
             ...(transcribed ? [notes(docs[0], r.left), notes(docs[1], r.right)] : [])]);
+        return {fields, lines};
+    }
+
+    // Navigation uses the existing raw diff, never the normalized matching key.
+    function changeRuns({chunks}) {
+        const runs = [], cursor = [0,0];
+        let active;
+        for (const [j,part] of chunks.entries()) {
+            const n = Array.from(part.text).length;
+            if (part.which === "same") {
+                if (n >= 8 || /[。！？；\n]/u.test(part.text)) active = null;
+            } else if (!active) {
+                active = {first:j, from:[...cursor]};
+                runs.push(active);
+            }
+            if (part.which !== "new") cursor[0] += n;
+            if (part.which !== "old") cursor[1] += n;
+            if (part.which !== "same") {
+                active.to = [...cursor];
+            }
+        }
+        return runs;
+    }
+
+    function changeTable(docs, row, diff) {
+        const base = table(docs, [row], "", false);
+        const texts = [row.left, row.right].map(c => Array.from(c.body));
+        const detail = ["前置字符数", "片段字符数", "上文", "片段", "下文"];
+        const fields = [...base.fields, "标记范围", "改动段",
+            ...["基准","对照"].flatMap(prefix => detail.map(k => prefix + k))];
+        const lines = changeRuns(diff).map((run,k) => [
+            ...base.lines[0], diff.coarse ? "含整段标记" : "文字对照", String(k+1),
+            ...texts.flatMap((s,i) => {
+                const a = run.from[i], b = run.to[i];
+                return [String(a), String(b-a), s.slice(Math.max(0,a-16),a).join(""),
+                    s.slice(a,b).join(""), s.slice(b,b+16).join("")];
+            })
+        ]);
         return {fields, lines};
     }
 
@@ -177,6 +216,45 @@
             });
         }
 
+        function navigate(bar, docs, item, diff, runs, markers) {
+            const sides = [item.left, item.right].map(c => Array.from(c.body));
+            const options = runs.map((r,k) => {
+                const previews = sides.map((s,i) => {
+                    const a = r.from[i], b = r.to[i];
+                    if (a === b) return "〔空〕";
+                    const segment = s.slice(a, Math.min(a+15,b)).join("").replace(/\s/gu,"·");
+                    return segment + (b-a > 15 ? "…" : "");
+                });
+                return [String(k), "第 " + (k+1) + " 段 · " + previews.join(" → ")];
+            });
+            let current = 0;
+            const menu = field(bar, "选择条内改动", options, "0");
+            const prev = button(bar,"前一段","cl-action",() => jump(current-1));
+            const next = button(bar,"后一段","cl-action",() => jump(current+1));
+            const status = node(bar,"span","cl-count");
+            status.setAttribute("role","status");
+            button(bar,"导出本条改动","cl-action",() => {
+                const {fields, lines} = changeTable(docs, item, diff);
+                offer(encodeTable(fields, lines), "合同条内改动");
+            });
+            function jump(k) {
+                if (!markers[k]) return;
+                for (const side of markers[current]) for (const mark of side) mark.classList.remove("ce-active");
+                current = k;
+                menu.value = String(k);
+                prev.disabled = k === 0;
+                next.disabled = k === runs.length-1;
+                status.textContent = (k+1) + " / " + runs.length + " 段";
+                for (const side of markers[k]) for (const mark of side) mark.classList.add("ce-active");
+                for (const [mark] of markers[k]) {
+                    const pane = mark.parentElement;
+                    pane.scrollTop += mark.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight/3;
+                }
+            }
+            menu.onchange = () => jump(Number(menu.value));
+            jump(0);
+        }
+
         function reading(parent, docs, item) {
             const {left, right, kind} = item;
             const line = node(parent, "div", "cl-heading");
@@ -187,6 +265,10 @@
             const diff = left && right && left.body !== right.body ? difference(left.body, right.body) : null;
             if (diff) node(parent, "p", "cl-note", diff.coarse ? "长段采用整段标记，请核对两侧原文。" :
                 "划线为基准独有文字，下划线为对照独有文字。空格和换行也会被标记。");
+            const runs = kind === "parallel" && diff ? changeRuns(diff) : [];
+            const markers = runs.map(() => [[],[]]);
+            const bar = runs.length && node(parent, "div", "cl-heading ce-runs");
+            if (bar) node(parent, "p", "cl-note", "竖线标出空侧位置。相隔不足 8 字且未跨句末、分号或换行的改动合并显示，段数仅用于定位。");
             const panes = node(parent, "div", "ce-pair");
             [left,right].forEach((c,i) => {
                 const card = node(panes, "div", "ce-side");
@@ -200,12 +282,28 @@
                 const text = node(card, "div", "cl-prose cl-inline");
                 text.tabIndex = 0;
                 text.setAttribute("aria-label", which + "合同 " + c.label);
-                if (!diff) text.textContent = c.body;
-                else for (const part of diff.chunks) {
+                if (!diff) {
+                    text.textContent = c.body;
+                    return;
+                }
+                let k = -1;
+                for (const [j,part] of diff.chunks.entries()) {
+                    if (runs[k+1]?.first === j) {
+                        k++;
+                        if (runs[k].from[i] === runs[k].to[i]) {
+                            const pin = node(text, "span", "ce-anchor");
+                            pin.setAttribute("aria-hidden","true");
+                            markers[k][i].push(pin);
+                        }
+                    }
                     if (part.which === "same") text.append(document.createTextNode(part.text));
-                    else if (part.which === (i ? "new" : "old")) node(text, i ? "ins" : "del", "", part.text);
+                    else if (part.which === (i ? "new" : "old")) {
+                        const mark = node(text, i ? "ins" : "del", "", part.text);
+                        if (k >= 0) markers[k][i].push(mark);
+                    }
                 }
             });
+            if (bar) navigate(bar, docs, item, diff, runs, markers);
         }
 
         function review(docs, rows) {
@@ -353,6 +451,6 @@
         return {open};
     }
 
-    if (typeof module !== "undefined" && module.exports) module.exports = {pairs, classify, select, groups, table};
+    if (typeof module !== "undefined" && module.exports) module.exports = {pairs, classify, select, groups, table, changeRuns, changeTable};
     else site.ContractEditions = {create, groups};
 })(globalThis);

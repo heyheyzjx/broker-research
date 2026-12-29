@@ -170,6 +170,11 @@ th:first-child .cl-pos { color: var(--accent); }
 .ce-side .ce-heading { font-size: 15px; margin: 5px 0; display: block; }
 .ce-side .cl-inline { margin-top: 4px; padding: 8px 6px 0 0; }
 .ce-side .cl-date { line-height: 1.6; }
+.ce-area > .ce-runs { justify-content: flex-start; gap: 8px; }
+.ce-runs select { flex: 1 1 224px; min-width: 0; max-width: min(100%, 530px); }
+.ce-runs .cl-count { white-space: nowrap; }
+.ce-side .cl-inline :is(ins,del).ce-active { outline: 2px solid currentColor; outline-offset: 1px; font-weight: 600; }
+.ce-anchor.ce-active { display: inline-block; width: 0; border-left: 3px solid var(--accent); height: 1.15em; vertical-align: middle; }
 .cl-pane .ce-help { line-height: 1.75; margin: 12px 2px; }
 @media (max-width: 750px) {
     .ce-pair { grid-template-columns: minmax(0, 1fr); gap: 9px; }

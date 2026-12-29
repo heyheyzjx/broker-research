@@ -32,7 +32,7 @@ def fixture():
         bodies = [
             "合同释义。" + ("借贷合同展期释义" if index == 2 else ""),
             "申请约定。融资期限" + str(index) + "个月。" + "办理申请时应当出示签署文件。" * 40 +
-            ("可以展期。展期后应当提供有效凭证。" if index != 10 else "可以申请延期。"),
+            ("可以展期。展期后应当提供有效凭证。" if index != 10 else "可以申请延期。") + ("另行办理。" if index == 6 else ""),
             "双方约定的保证金比例为" + str(112 + index) + "%。",
             "其他条款。\n<img src=x> 前述内容仅用于测试。"
         ]
@@ -146,7 +146,7 @@ def check(browser, width):
     page.locator(".cl-reading").first.get_by_text("下处").click()
     expect(page.locator(".cl-reading-head").first).to_contain_text("2 / 2")
     page.locator(".cl-diff summary").click()
-    expect(page.locator(".cl-inline del")).to_contain_text("6")
+    expect(page.locator(".cl-inline del")).to_have_text(["6", "另行办理。"])
     expect(page.locator(".cl-inline ins")).to_contain_text("2")
     page.locator(".cl-part").first.select_option("c2")
     page.locator(".cl-part").last.select_option("s2")
@@ -229,6 +229,28 @@ def editions(page, texts, width):
     expect(menu).to_have_value("a3.a3")
     page.get_by_role("button", name="上一处").click()
     expect(menu).to_have_value("a2.a2")
+    segments = page.get_by_label("选择条内改动")
+    expect(segments).to_have_value("0")
+    expect(roles.first.locator("del.ce-active")).to_have_text("6")
+    expect(roles.last.locator("ins.ce-active")).to_have_text("2")
+    page.get_by_role("button", name="后一段", exact=True).click()
+    expect(segments).to_have_value("1")
+    expect(roles.first.locator("del.ce-active")).to_have_text("另行办理。")
+    expect(roles.last.locator(".ce-anchor.ce-active")).to_have_count(1)
+    assert roles.all_text_contents() == [texts[k]["clauses"][1]["body"] for k in (baseline, revised)]
+    assert roles.evaluate_all("""panes => panes.every(p => {
+        const mark = p.querySelector('.ce-active').getBoundingClientRect();
+        const box = p.getBoundingClientRect();
+        return mark.top >= box.top - 1 && mark.top < box.bottom;
+    })""")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    detail = export(page, ".ce-runs button:has-text('导出本条改动')")
+    assert len(detail) == 2 and detail[1]["基准片段"] == "另行办理。" and detail[1]["对照片段字符数"] == "0"
+    assert detail[1]["基准存档编号"] == baseline and detail[1]["对照页码"] == "2–3"
+    page.get_by_role("button", name="前一段", exact=True).click()
+    expect(segments).to_have_value("0")
+    segments.select_option("1")
+    expect(page.get_by_role("button", name="后一段", exact=True)).to_be_disabled()
     search = page.get_by_label("在两版合同中查找")
     search.fill("保证金")
     search.press("Enter")
@@ -241,6 +263,7 @@ def editions(page, texts, width):
     expect(page.get_by_label("对照合同版本")).to_have_value(baseline)
     page.locator(".ce-filters").get_by_text("文字一致", exact=False).click()
     expect(menu).to_have_value("a4.a4")
+    expect(segments).to_have_count(0)
     expect(roles.first).to_contain_text("<img src=x>")
     assert not page.locator(".ce-area img").count()
     page.get_by_text("转到条款对比").click()
