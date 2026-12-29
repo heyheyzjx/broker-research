@@ -2778,3 +2778,49 @@
   .siglab .trace-date { font-size: 12px; }
   .siglab .trace-date :is(dd,dt) { padding: 5px 3px; }
 }
+
+/* Matched dates are the row key. Keep both account columns visible together. */
+.siglab .pair-start, .siglab .pair-ledger { scroll-margin-top: 70px; }
+.siglab .pair-ledger .lab-field { max-width: 100%; }
+.siglab .pair-groups { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
+.siglab .pair-groups button[aria-pressed="true"] {
+  background: var(--tint);
+  border-color: var(--indigo);
+  color: var(--indigo);
+}
+.siglab .pair-caption, .siglab .pair-day > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding: 10px 14px;
+  overflow-wrap: anywhere;
+}
+.siglab .pair-caption {
+  background: var(--tint);
+  color: var(--indigo);
+  border-radius: 10px 10px 0 0;
+}
+.siglab .pair-day { border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; }
+.siglab .pair-day header {
+  background: var(--land);
+  color: var(--muted);
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+  padding: 6px 14px;
+}
+.siglab .pair-day > div > div { display: grid; gap: 3px; min-width: 0; font-size: 13px; }
+.siglab .pair-day > div > div > span { color: var(--muted); }
+.siglab .pair-day > div > div + div { border-left: 1px solid var(--line); padding-left: 14px; }
+.siglab .pair-summary .lab-table { width: 100%; table-layout: fixed; min-width: 0; }
+.siglab .pair-summary .lab-table :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
+@container lab (max-width: 560px) {
+  .siglab .pair-caption, .siglab .pair-day > div, .siglab .pair-day header {
+    gap: 6px;
+    font-size: 12px;
+    padding: 7px 4px;
+  }
+  .siglab .pair-day > div > div { font-size: 12px; }
+  .siglab .pair-day > div > div + div { padding-left: 6px; }
+  .siglab .pair-summary .lab-table :is(th, td) { padding: 8px 3px; font-size: 12px; }
+}

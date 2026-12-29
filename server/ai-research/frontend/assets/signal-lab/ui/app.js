@@ -16,7 +16,8 @@ import { trajectoryCSV, updateTrajectory } from "./trajectory.js";
 import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js?v=paths1";
 import { draw, cursor, point } from "./chart.js";
 import { names, overview, dayPanel } from "./overview.js?v=rolling1";
-import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=touch1";
+import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=paired1";
+import { pairedCSV } from "./paired.js";
 import { touchCSV } from "./first-touch.js";
 import { executionCSV } from "./disposition.js?v=decisions1";
 import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=trace1";
@@ -277,6 +278,7 @@ export function launch(root, { worker, owner, offline = false }) {
     resetExecution();
     s.risk = { sort: "depth", state: "all", selected: null, page: 0 };
     s.scanned = null;
+    s.paired = null;
     s.walk = null;
     s.extension = null;
     s.groups = null;
@@ -373,6 +375,7 @@ export function launch(root, { worker, owner, offline = false }) {
       s.segments = await compute("segments", s.period);
     if (view === "review" && mode === "attribution") await group();
     if (previous !== mode) s.trace = s.experiment = null;
+    s.paired = null;
     s.view = view;
     s.tab = mode;
     clearPage();
@@ -540,6 +543,16 @@ export function launch(root, { worker, owner, offline = false }) {
     if (s.view === "library" || s.tab === "walk" || s.tab === "compare") render();
     toast(old ? "本机已有相同研究，已更新摘要。" : "已保存规则、参数和摘要，完整数据请另行导出。");
   }
+  function scanActive() {
+    return !s.blind && !s.dirty && s.view === "study" && s.tab === "scan";
+  }
+  function filterPair(value) {
+    s.paired.filter = value;
+    clearPage();
+    render();
+    $('[data-input="paired~filter"]').focus({ preventScroll: true });
+    $(".pair-ledger").scrollIntoView({ block: "start" });
+  }
   function traceActive() {
     return !s.blind && s.view === "backtest" && s.tab === "ablation" && s.experiment?.kind === "ablation";
   }
@@ -631,6 +644,9 @@ export function launch(root, { worker, owner, offline = false }) {
           s.chartMetric = v;
           refreshPlot();
         }
+        return;
+      case "paired":
+        if (changed && k === "filter" && scanActive() && s.paired) filterPair(v);
         return;
       case "trace":
         if (changed && k === "filter" && traceActive() && s.trace) {
@@ -1147,6 +1163,12 @@ export function launch(root, { worker, owner, offline = false }) {
         return;
       }
       case "page":
+        if (scanActive() && s.paired && !currentModal) {
+          s.page = Number(arg);
+          render();
+          $(".pair-ledger").scrollIntoView({ block: "start" });
+          return;
+        }
         if (traceActive() && s.trace && !currentModal) {
           s.page = Number(arg);
           render();
@@ -1368,7 +1390,38 @@ export function launch(root, { worker, owner, offline = false }) {
       case "scan":
         cleanOnly();
         s.scanned = await compute("scan");
+        s.paired = null;
         render();
+        return;
+      case "paired-run": {
+        cleanOnly();
+        const list = s.scanned, slot = Number(arg);
+        const code = list?.[slot]?.request?.code;
+        check(scanActive() && code && code !== s.result.code, "请选择另一个可回放的标的");
+        const data = await compute("paired", { code, runId: s.result.stamp.runId });
+        if (!scanActive() || list !== s.scanned || s.result.stamp.runId !== data.activeRun) return;
+        s.paired = { data, slot, filter: "review" };
+        clearPage();
+        render();
+        $(".pair-start").scrollIntoView({ block: "start" });
+        $('[data-act="paired-close"]').focus({ preventScroll: true });
+        return;
+      }
+      case "paired-close": {
+        if (!scanActive() || !s.paired) return;
+        const slot = s.paired.slot;
+        s.paired = null;
+        clearPage();
+        render();
+        $('[data-act="paired-run"][data-arg="' + slot + '"]')?.focus();
+        return;
+      }
+      case "paired-export":
+        cleanOnly();
+        check(scanActive() && s.paired, "请先对照两个标的");
+        return download(s.result.code + "-pair-" + s.paired.data.b.code + ".csv", pairedCSV(s), "text/csv;charset=utf-8");
+      case "paired-group":
+        if (scanActive() && s.paired) filterPair(arg);
         return;
       case "scan-open":
         cleanOnly();

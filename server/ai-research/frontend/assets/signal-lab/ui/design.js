@@ -33,6 +33,7 @@ import { reasons } from "../engine/matching.js";
 import { templateNames } from "../engine/templates.js";
 import { orderStatus, decisions } from "../engine/archive.js?v=paths1";
 import { flowPanel, names } from "./overview.js?v=rolling1";
+import { pairedView } from "./paired.js";
 import { touchPane } from "./first-touch.js";
 import { eventModes, executionPane } from "./disposition.js?v=decisions1";
 import { sampleSummary, observationLabels } from "./evidence.js?v=decisions1";
@@ -512,11 +513,12 @@ export function events(s) {
   );
 }
 export function scan(s) {
+  if (s.paired && !s.dirty) return pairedView(s);
   const rows = s.scanned || [];
   const intro = heading(
     "同一规则，逐个标的观察",
     btn("scan", "重新扫描", { icon: "pulse" }),
-    "各自独立模拟，资金不在标的间分配。期间按各自可用区间显示。",
+    "各自按可用日期独立模拟。选另一标的做同区间对照，两侧从共同起点重新记账。",
   );
   return panel(
     intro +
@@ -536,7 +538,9 @@ export function scan(s) {
                     paint(r.stats.returnPct),
                     paint(r.stats.benchmark),
                     pct(r.stats.drawdown, 2, false),
-                    btn("scan-open", "复盘", { arg: i, cls: "text", after: "arrow" }),
+                    flex((r.code === s.result.code ? tag("当前标的") :
+                      btn("paired-run", "同区间对照", { arg: i })) +
+                      btn("scan-open", "复盘", { arg: i, cls: "text", after: "arrow" })),
                   ],
             ),
             "跨标的观察",
