@@ -9,6 +9,7 @@ import re
 
 import sqlalchemy as sa
 
+from app import contract_amendments
 from app import margin_contracts as catalog
 
 SCHEMA = "margin_archive"
@@ -110,7 +111,7 @@ class Scope:
 
 
 def scope(doc):
-    sources, owners, rows, _, registry = catalog.listing(doc)
+    sources, owners, rows, _, registry = catalog.listing(doc, include_amendments=True)
     firms = {item["broker"]: item["legal"] for item in sources}
     domains = defaultdict(set)
     for host, name in owners.items():
@@ -192,15 +193,26 @@ def authorized(con, current, requested=None):
     return list(found.values())
 
 
-def library(con, current):
+def library(con, current, *, amendments=False):
     result = authorized(con, current)
+    tables = []
     ids = {r["catalogId"]: r["id"] for r in result if not r["retained"]}
     for row in result:
         row.pop("reading")
         row.pop("digest")
+        # Replaced files remain readable, but their superseded transcriptions are withdrawn.
+        row.pop("amendments", None)
+        if not row["retained"] and "amendments" in current.records[row["id"]]:
+            data = current.records[row["id"]]["amendments"]
+            contract_amendments.check_file(data, row["fileType"], row["pages"])
+            row["amendmentCount"] = len(data["rows"])
+            row["amendmentKey"] = key(current.batch + row["id"])
+            if amendments:
+                tables.append(dict(id=row["id"], amendmentKey=row["amendmentKey"],
+                                   table=contract_amendments.public_table(data)))
         # Don't point from an older capture to a subsequently replaced attachment.
         row["related"] = [] if row["retained"] else [ids[k] for k in row["related"] if k in ids]
-    return dict(checked=current.day, documents=result)
+    return dict(checked=current.day, documents=tables if amendments else result)
 
 
 def read(con, current, uid, file=False):

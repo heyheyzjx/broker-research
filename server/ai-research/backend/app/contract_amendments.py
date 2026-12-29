@@ -1,0 +1,73 @@
+"""Validated observations from issuer-supplied revision tables, never inferred edits.
+
+The offline reviewer must match each heading, column and cell to the exact original.
+A locator addresses a visible row on a single PDF page or an unpaginated table.
+"""
+import re
+import unicodedata
+
+FIELDS = {"format", "legal", "digest", "beforeHeading", "afterHeading", "beforeColumn", "afterColumn", "rows"}
+ROW = {"page", "table", "row", "label", "action", "before", "after"}
+OLD = {"原文", "原稿", "原规定", "原条款", "原内容", "修订前", "修订前内容", "修改前", "《融资融券业务合同》修订前"}
+NEW = {"修订稿", "现规定", "变更后条款", "修订后", "修订后内容", "修改后", "《融资融券业务合同》修订后"}
+MAX_CELLS = 500_000
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("合同修订表与原件或定位不符")
+
+
+def text(value, limit, optional=False):
+    require(isinstance(value, str) and len(value) <= limit and value.strip() == value and (optional or value))
+    require(not any(unicodedata.category(c) in {"Cc", "Cf", "Cs"} and c != "\n" for c in value))
+    return value
+
+
+def integer(value, lower, upper):
+    require(type(value) is int and lower <= value <= upper)
+    return value
+
+
+def validate(data, legal, digest, kind):
+    """Return a size for the whole-catalog bound. Reject ambiguous or reversed headings."""
+    require(kind in {"comparison", "notice"} and isinstance(data, dict) and set(data) == FIELDS)
+    require(data["format"] == "margin-amendments/1" and data["legal"] == legal and data["digest"] == digest)
+    before = "".join(text(data["beforeHeading"], 80).split())
+    after = "".join(text(data["afterHeading"], 80).split())
+    require(before in OLD and (after in NEW or (
+        before == "原文" and re.fullmatch(r"20[0-9]{2}年(?:0?[1-9]|1[012])月版", after))))
+    require(integer(data["beforeColumn"], 1, 32) != integer(data["afterColumn"], 1, 32))
+    rows = data["rows"]
+    require(isinstance(rows, list) and 0 < len(rows) <= 300)
+    last = (-1, 0, 0)
+    total = 0
+    for row in rows:
+        require(isinstance(row, dict) and set(row) == ROW)
+        pos = (integer(row["page"], 0, 1000), integer(row["table"], 1, 100), integer(row["row"], 1, 5000))
+        require(pos > last)
+        last = pos
+        label = text(row["label"], 180, True)
+        action = text(row["action"], 40, True)
+        old = text(row["before"], 6000, True)
+        new = text(row["after"], 6000, True)
+        # An empty cell alone is not evidence of a deletion or addition.
+        if action in {"新增", "增加"}:
+            require(not old and new)
+        elif action == "删除":
+            require(old and not new)
+        else:
+            require(action in {"", "修改", "修订", "调整", "变更"} and old and new and old != new)
+        total += len(label) + len(action) + len(old) + len(new)
+    return total
+
+
+def check_file(data, media, pages):
+    if media == "pdf":
+        require(all(1 <= r["page"] <= pages for r in data["rows"]))
+    else:
+        require(media in {"docx", "xls", "xlsx"} and pages == 0 and not any(r["page"] for r in data["rows"]))
+
+
+def public_table(data):
+    return {k: data[k] for k in ("beforeHeading", "afterHeading", "beforeColumn", "afterColumn", "rows")}

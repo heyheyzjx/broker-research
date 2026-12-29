@@ -3,7 +3,7 @@
 .cl-nav,.cl-heading,.cl-history-tools,.cl-actions,.cl-search,.cl-compare-tools,.cl-topics,.cl-references,
 .cl-colhead,.cl-location,.cl-reading-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
 .mc-root .cl-nav {
-    width: fit-content; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 3px;
+    width: fit-content; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 3px;
     margin: 14px 0 18px; padding: 4px; background: var(--panel); border: 1px solid var(--border);
     border-radius: 11px; scroll-margin-top: 62px;
 }
@@ -193,4 +193,41 @@ th:first-child .cl-pos { color: var(--accent); }
     .ce-list button > span { display: block; }
     .ce-list button > span:nth-child(2)::before { content: "基准　"; color: var(--text-dim); }
     .ce-list button > span:nth-child(3)::before { content: "对照　"; color: var(--text-dim); }
+}
+
+/* Issuer revision sheets. A locator always refers to the row in the original. */
+.ca-filters {
+    display: grid; grid-template-columns: minmax(130px, .45fr) minmax(210px, 1fr) minmax(325px, 1fr);
+    gap: 10px; margin: 16px 0 12px;
+}
+.ca-filters .mc-select, .ca-filters .cl-search { width: 100%; min-width: 0; max-width: none; }
+.ca-filters .cl-search input { width: 0; min-width: 72px; }
+.ca-topics { margin-bottom: 16px; }
+.cl-pane .ca-intro { margin: 4px 0; line-height: 1.7; }
+.ca-area .cl-topic[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-mid); }
+.ca-area .ca-switch select { width: 0; min-width: 0; max-width: none; }
+.ca-area .ca-switch { padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.ca-item { padding: 6px 0 0; overflow-wrap: anywhere; }
+.ca-owner strong { color: var(--accent); font-size: 14px; }
+.ca-title { margin: 6px 0; }
+.ca-location { color: var(--text-dim); font-weight: 500; }
+.ca-links,.ca-label { margin: 10px 0; }
+.ca-label { font-size: 14px; font-weight: 600; }
+.ca-item .ce-side .cl-date { margin-top: 4px; }
+.ca-item .cl-inline { line-height: 1.85; max-height: min(55vh,32rem); white-space: pre-wrap; }
+@media (max-width: 960px) {
+    .ca-filters { grid-template-columns: 1fr 2fr; }
+    .ca-filters .cl-search { grid-column: 1 / -1; }
+}
+@media (max-width: 750px) {
+    .ca-area .ca-switch select { width: 100%; }
+    .ca-filters { grid-template-columns: minmax(0,1fr); gap: 8px; }
+    .ca-filters .cl-search { gap: 5px; }
+    .ca-filters button { padding-inline: 10px; }
+    .ca-filters .cl-search input { flex: 1; }
+    .ca-owner .cl-date { flex-basis: 100%; }
+    .ca-label { margin-bottom: 8px; }
+}
+@media (max-width: 355px) {
+    .mc-root .cl-nav { grid-template-columns: repeat(3, minmax(0,1fr)); }
 }

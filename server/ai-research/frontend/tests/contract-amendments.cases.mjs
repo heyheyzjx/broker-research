@@ -1,0 +1,74 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+
+const require = createRequire(import.meta.url);
+const {join,select,csv,position,displayed} = require("../assets/contract-amendments.js");
+
+function sample() {
+    const docs = ["晴湾","南溪"].map((name,i) => ({
+        id: String(i).repeat(32), broker: name+"证券", legal: name+"证券股份有限公司",
+        amendmentCount: 2, amendmentKey: String(2+i).repeat(64),
+        published:"2025-01-10", url:"https://sample.example.org/verified",
+        fileType:i?"docx":"pdf", pages:i?0:1, kind:i?"notice":"comparison"
+    }));
+    const documents = docs.map(({id,amendmentKey},i) => ({id,amendmentKey,url:"file:///ignored",table:{
+        beforeColumn:3,afterColumn:2,beforeHeading:"原文",afterHeading:"修订后",
+        rows:[
+            {page:i?0:1,table:1,row:4,action:"修改",label:"第四条",before:"保证\n金１２０％",after:"保证金130%"},
+            {page:i?0:1,table:1,row:6,action:"删除",label:"展期",before:"展期十日",after:""}
+        ]}})).reverse();
+    return {docs, data:{documents}};
+}
+
+test("修订表按目录版本关联，保留倒序列、原始位置和正文", () => {
+    const {docs,data} = sample();
+    const rows = join(docs,data);
+    assert.deepEqual(rows.map(r => r.doc.broker),["晴湾证券","晴湾证券","南溪证券","南溪证券"]);
+    assert.equal(position(rows[0].r),"PDF 第 1 页 · 表 1 · 行 4");
+    assert.equal(position(rows[2].r),"表 1 · 行 4");
+    const [line] = csv(rows, (fields, raw) => raw.map(cells =>
+        Object.fromEntries(fields.map((s,i) => [s,cells[i]]))));
+    assert.equal(line["修订前列号"],3);
+    assert.equal(line["修订前摘录"],"保证\n金１２０％");
+    assert.equal(line["修订后摘录"],"保证金130%");
+    assert.equal(line["官网原件"],docs[0].url);
+    Object.assign(data.documents[0].table.rows[1], {before:"",after:"展期十日",action:"增加"});
+    assert.equal(join(docs,data).at(-1).r.action,"增加");
+});
+
+test("检索支持原表两侧、跨行关键词、同一行组合与精确券商范围", () => {
+    const {docs,data} = sample(), rows = join(docs,data);
+    assert.equal(select(rows,{query:"保证金 120% 130％"}).length,2);
+    assert.equal(select(rows,{broker:"南溪证券",query:"展期"}).length,1);
+    assert.equal(select(rows,{docId:docs[1].id,query:"第四条"}).length,1);
+    assert.equal(select(rows,{query:"删除 保证金"}).length,0);
+    assert.equal(select(rows,{query:"130%展期"}).length,0);
+    assert.equal(select(rows,{broker:"晴湾证券",docId:docs[1].id}).length,0);
+});
+
+test("过时批次、缺失记录、错误页码、空白格或重复位置使整组停止展示", () => {
+    for (const mutate of [
+        (d,x) => d[0].retained = true, d => d[0].kind = "contract", d => d[0].amendmentCount++,
+        (d,x) => x.documents.pop(), (d,x) => x.documents[1] = x.documents[0],
+        (d,x) => x.documents[0].amendmentKey = "a".repeat(64),
+        (d,x,t) => t.afterColumn = 3, (d,x,t) => t.rows[0].page = 1,
+        (d,x,t) => t.rows[1].row = 4, (d,x,t) => t.rows[0].row = 1.5,
+        (d,x,t) => t.rows[0].before = "", (d,x,t) => t.rows[1].after = "补写"
+    ]) {
+        const {docs,data} = sample();
+        mutate(docs,data,data.documents[0].table);
+        assert.throws(() => join(docs,data));
+    }
+});
+
+test("PDF 对读只合并汉字间的排版换行，保留原数值、符号和导出", () => {
+    const text = "甲方的账\n户维持担\n保 比例不低于1\n20％。\nA\nB\n甲\n1";
+    assert.equal(displayed(text, true), "甲方的账户维持担保 比例不低于1\n20％。\nA\nB\n甲\n1");
+    assert.equal(displayed(text, false), text);
+    const {docs,data} = sample();
+    const rows = join(docs,data);
+    assert.equal(displayed(rows[0].r.before,true),"保证金１２０％");
+    assert.equal(displayed(rows[2].r.before,false),"保证\n金１２０％");
+    assert.equal(csv(rows,(_,entries)=>entries)[0][12],"保证\n金１２０％");
+});

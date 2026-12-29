@@ -7,6 +7,7 @@ import sys
 
 import sqlalchemy as sa
 
+from app import contract_amendments
 from app import contract_store as db
 from app.contract_store import check
 from app.contract_text import extract
@@ -101,6 +102,8 @@ def clauses(spec, text):
 
 def edition(con, uid, record, spec, parts):
     original_id = record["digest"]
+    if "amendments" in record:
+        contract_amendments.check_file(record["amendments"], spec["media"], spec["pages"])
     check(not parts or record["kind"] in {"contract", "supplement"})
     existing = con.execute(sa.select(db.editions).where(db.editions.c.id == uid)).mappings().one_or_none()
     info = dict(legal=record["legal"], digest=original_id, kind=record["kind"])
