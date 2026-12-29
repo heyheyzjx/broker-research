@@ -144,6 +144,51 @@ def check(browser, width):
     page.goto(link.replace("c" * 64, "b" * 64))
     expect(page.locator(".cl-pane")).to_contain_text("存档批次已变")
     expect(tray).to_contain_text("已选 0")
+    btn("版本条件一览").click()
+    if width < 500:
+        topics = page.locator(".cc-topics button")
+        assert topics.evaluate_all("els=>els.every(b=>b.offsetHeight<=60 && b.offsetWidth>=112)")
+        assert topics.last.bounding_box()["width"] > topics.first.bounding_box()["width"] * 1.9
+    cards = page.locator(".cm-preview")
+    expect(cards).to_have_count(8)
+    btn("查看更多版本").click()
+    expect(cards).to_have_count(9)
+    cards.first.locator("button").click()
+    expect(view.locator(".cm-total")).to_contain_text("摘录不同")
+    btn("全部版本组").click()
+    expect(cards).to_have_count(8)
+    page.get_by_label("一览券商").select_option(library["documents"][0]["legal"])
+    matrix = page.get_by_role("region", name="同一券商版本条件一览")
+    expect(matrix.locator("tbody tr")).to_have_count(5)
+    expect(matrix.locator("thead th")).to_have_count(3)
+    assert not matrix.locator("img").count()
+    first = [d["id"] for d in library["documents"][:2]]
+    assert parse_qs(urlsplit(page.url).query)["tag"][0].split(".") == first
+    btn("交换主看和参照").click()
+    saved = page.url
+    page.reload()
+    expect(page.get_by_label("主看版本", exact=True)).to_have_value(first[1])
+    assert page.get_by_label("参照版本", exact=True).input_value() == first[0]
+    out = export(page, "button:text-is('导出版本条件')")
+    assert len(out) == 8 and out[0]["存档编号"] == "d-" + first[1]
+    if width < 500:
+        btn("转到参照版本").click()
+        expect(matrix).to_be_visible()
+        assert matrix.evaluate("e=>e.scrollLeft") > 0
+        btn("转到主看版本").click()
+    btn("追保期限整条对比").click()
+    expect(page.locator(".cl-reading .cl-reading-head")).to_have_count(2)
+    assert page.locator(".cl-part").evaluate_all("els=>els.map(e=>e.value)") == ["a4", "a4"]
+    btn("返回关键条件对读").click()
+    expect(page.get_by_label("主看版本", exact=True)).to_have_value(first[1])
+    page.get_by_label("参照版本", exact=True).select_option("")
+    expect(matrix.locator("thead th")).to_have_count(2)
+    page.reload()
+    expect(matrix.locator("thead th")).to_have_count(2)
+    page.goto(saved.replace(first[0], library["documents"][10]["id"]))
+    expect(view).to_contain_text("指定版本无法核对")
+    expect(matrix).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     report["searchKey"] = "b" * 64
     page.goto(link)
     expect(page.locator(".cl-pane")).to_contain_text("无法核对条件")

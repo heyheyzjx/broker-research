@@ -162,6 +162,11 @@
             const trigger = button(tabs,label+" · "+group.length+" 份","cl-action",()=>{topic = key; render();});
             lists.set(key,{group,trigger,params:new URLSearchParams()});
         }
+        if (site.ContractGrid) {
+            const trigger = button(tabs,"版本条件一览","cl-action",()=>{topic="versions"; render();});
+            lists.set("versions",{trigger,params:new URLSearchParams()});
+            if (requested==="versions") topic = requested;
+        }
         if (valid) lists.get(topic).params = params;
         const total = all.filter(d=>!d.retained && d.kind === "contract" && d.verified === true).length;
 
@@ -241,6 +246,16 @@
             body.replaceChildren();
             const {group,trigger,params:p} = lists.get(topic);
             for (const t of lists.values()) t.trigger.setAttribute("aria-pressed",String(trigger === t.trigger));
+            if (topic==="versions") {
+                site.ContractGrid.open({
+                    node,body,button,field,files,source,compare,topics,highlight,stamp,special,offer,encodeTable,
+                    save(q) {
+                        lists.get("versions").params = q;
+                        save(q);
+                    }
+                },all,rows,p,revision);
+                return;
+            }
             node(body,"p","cl-note",total+" 份主合同中，本项已核 "+group.length+" 份，涉及 "+firms(group)+" 家券商。"+
                 (topic === "interest" ? "按融资利息原文对读，不推断客户实际利率。“按日表述”仅指所摘片段未列出折算除数。"+interestWarning :
                     topic === "cure" ? "按客户补足或恢复的期限措辞筛选。留意起算日、到账条件、转账截止时间及紧急情形。通知日、平仓日另看原文。" :
