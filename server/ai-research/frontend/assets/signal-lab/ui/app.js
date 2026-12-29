@@ -12,7 +12,8 @@ import { relativeView, relativeCSV } from "./relative.js?v=sessions1";
 import { sessionView, sessionCSV } from "./sessions.js";
 import { rollingView, rollingCSV, rollingSpec } from "./rolling.js";
 import { levelView, levelCSV } from "./levels.js?v=decisions1";
-import { cohortView, cohortCSV } from "./cohorts.js?v=balance1";
+import { cohortView, cohortCSV } from "./cohorts.js?v=runs1";
+import { runCSV } from "./trigger-runs.js";
 import { balanceCSV } from "./calendar-balance.js";
 import { trajectoryCSV, updateTrajectory } from "./trajectory.js";
 import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js?v=paths1";
@@ -246,6 +247,14 @@ export function launch(root, { worker, owner, offline = false }) {
   function touchActive() {
     return !s.blind && s.view === "study" && s.tab === "events" && s.eventTouch && !!s.events;
   }
+  function setRunFilter(kind) {
+    check(!s.blind && s.view === "study" && s.tab === "cohorts" && s.runs, "请先打开首次与连续触发");
+    s.runs.kind = kind;
+    clearPage();
+    render();
+    $('[data-input="runs~kind"]').focus({ preventScroll: true });
+    $(".runs-ledger").scrollIntoView({ block: "start" });
+  }
   function clearPage() {
     s.page = 0;
     s.filter = "";
@@ -281,6 +290,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.holdings = { key: "", filter: "all" };
     s.pathDay = null;
     s.balance = null;
+    s.runs = null;
     s.cohort = { mode: "all", horizon: 20, phase: 0, year: "", filter: "all" };
     s.events = null;
     s.eventExec = false;
@@ -391,7 +401,10 @@ export function launch(root, { worker, owner, offline = false }) {
       s.segments = await compute("segments", s.period);
     if (view === "review" && mode === "attribution") await group();
     if (previous !== mode) s.trace = s.experiment = null;
-    if (view !== "study" || mode !== "cohorts") s.balance = null;
+    if (view !== "study" || mode !== "cohorts") {
+      s.balance = null;
+      s.runs = null;
+    }
     s.paired = null;
     s.view = view;
     s.tab = mode;
@@ -843,6 +856,9 @@ export function launch(root, { worker, owner, offline = false }) {
           $('[data-input="' + input + '"]').focus({ preventScroll: true });
         }
         return;
+      case "runs":
+        if (changed && k === "kind") setRunFilter(v);
+        return;
       case "balance":
         if (
           changed &&
@@ -865,6 +881,7 @@ export function launch(root, { worker, owner, offline = false }) {
           if (k === "horizon" || k === "mode" || k === "phase") {
             s.pathDay = null;
             if (s.balance) s.balance.selected = "";
+            if (s.runs) s.runs.kind = "all";
             s.cohort.year = "";
             s.cohort.filter = "all";
           }
@@ -1346,8 +1363,27 @@ export function launch(root, { worker, owner, offline = false }) {
         updateJournal();
         if (s.tab === "attribution" && s.exitFilter) $(".exit-ledger")?.scrollIntoView({ block: "start" });
         return;
+      case "cohort-runs":
+        check(!s.blind && s.view === "study" && s.tab === "cohorts" && !s.balance, "请先打开触发与未触发");
+        s.runs = s.runs ? null : { kind: "all" };
+        clearPage();
+        render();
+        $('[data-act="cohort-runs"]').focus({ preventScroll: true });
+        if (s.runs) $(".runs-sheet").scrollIntoView({ block: "start" });
+        return;
+      case "runs-kind":
+        setRunFilter(arg);
+        return;
+      case "export-runs":
+        cleanOnly();
+        download(
+          s.result.code + "-" + s.cohort.horizon + "d-runs-" + arg + ".csv",
+          runCSV(s, arg === "days"),
+          "text/csv;charset=utf-8",
+        );
+        return;
       case "cohort-balance":
-        check(!s.blind && s.view === "study" && s.tab === "cohorts", "请先打开触发与未触发");
+        check(!s.blind && s.view === "study" && s.tab === "cohorts" && !s.runs, "请先打开触发与未触发");
         s.balance = s.balance ? null : { grain: "quarter", minimum: 1, weighting: "equal", selected: "" };
         clearPage();
         render();

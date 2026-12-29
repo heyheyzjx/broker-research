@@ -1114,7 +1114,7 @@ window.addEventListener("DOMContentLoaded", async () => {
         lab.textContent = "正在载入投研实验室…";
         let worker;
         try {
-            const {launch} = await import("/assets/signal-lab/ui/app.js?v=balance1");
+            const {launch} = await import("/assets/signal-lab/ui/app.js?v=runs1");
             if (!display() || !selected()) return;
             worker = new Worker("/assets/signal-lab/worker.js?v=sessions1", {type:"module"});
             instance = launch(lab, {worker, owner:"admin-" + owner});
