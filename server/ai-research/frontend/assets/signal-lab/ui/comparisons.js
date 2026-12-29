@@ -1,3 +1,4 @@
+import { traceView } from "./rule-trace.js";
 import { revisionsView } from "./vintages.js";
 import { timingView, timingResults } from "./timing.js?v=vintages1";
 import {
@@ -154,7 +155,16 @@ function results(s) {
             if (r.skipped) return [h(r.title), h(r.skipped), ...Array(8).fill("—")];
             const t = r.stats;
             return [
-              h(r.title),
+              h(r.title) +
+                (i && x.kind === "ablation"
+                  ? "<br>" +
+                    btn("trace-run", "停用前后", {
+                      arg: i,
+                      cls: "text",
+                      title: "逐日对读第 " + i + " 组",
+                      selected: s.trace?.data?.condition.slot === i,
+                    })
+                  : ""),
               paint(t.returnPct),
               paint(r.change, (r.change > 0 ? "+" : "") + num(r.change)),
               pct(t.drawdown, 2, false),
@@ -226,7 +236,7 @@ export function experiments(s) {
         : "") +
       flex(btn("experiment", "开始检验", { arg: c.kind, icon: "play", cls: "primary" }), "end");
   }
-  return panel(head) + results(s);
+  return panel(head) + results(s) + (tab === "ablation" && s.experiment?.kind === "ablation" ? traceView(s) : "");
 }
 function walkMatrix(s) {
   const w = s.walk;

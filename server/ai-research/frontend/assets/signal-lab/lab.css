@@ -2750,3 +2750,31 @@
 .siglab .touch-chart path.rise, .siglab .touch-chart path.fall { stroke: currentColor; stroke-dasharray: 5 4; stroke-width: 1.5; }
 .siglab .touch-chart figcaption { margin-top: 6px; }
 .siglab .touch-chart strong { display: block; color: var(--ink); font-size: 14px; }
+
+/* Daily evidence, aligned by account even when only one date fits. */
+.siglab .trace-ledger, .siglab .trace-summary { scroll-margin-top: 70px; }
+.siglab .trace-ledger select, .siglab .trace-filter .lab-field { max-width: 100%; }
+.siglab .trace-filter { flex-wrap: wrap; justify-content: space-between; align-items: flex-end; }
+.siglab .trace-grid { display: grid; gap: 12px; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.siglab .trace-date { border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; font-size: 13px; }
+.siglab .trace-date .lab-flex { justify-content: space-between; padding: 8px 10px; gap: 4px; flex-wrap: wrap; }
+.siglab .trace-date .lab-flex > span { color: var(--muted); font-size: 12px; }
+.siglab .trace-input { padding: 0 10px 8px; font-size: 12px; color: var(--muted); }
+.siglab .trace-date dl { display: grid; grid-template-columns: 23% 1fr 1fr; margin: 0; }
+.siglab .trace-date :is(dd,dt) { margin: 0; padding: 6px; text-align: right; border-top: 1px solid var(--line); }
+.siglab .trace-date dt { text-align: left; color: var(--muted); }
+.siglab .trace-date dl > :nth-child(-n+3) { background: var(--land); font-weight: 600; }
+.siglab .trace-date dl > :nth-child(3) { color: var(--indigo); }
+.siglab .trace-date small { display: block; color: var(--muted); font-size: 12px; }
+.siglab .trace-foot { border-top: 1px solid var(--line); background: var(--land); }
+@container lab (max-width: 1140px) {
+  .siglab .trace-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container lab (max-width: 745px) {
+  .siglab .trace-grid { grid-template-columns: minmax(0,1fr); }
+  .siglab .trace-filter .lab-field { flex: 1 1 220px; }
+}
+@container lab (max-width: 374px) {
+  .siglab .trace-date { font-size: 12px; }
+  .siglab .trace-date :is(dd,dt) { padding: 5px 3px; }
+}
