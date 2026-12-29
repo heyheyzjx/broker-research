@@ -158,3 +158,54 @@ test("近邻改动并段的边界、输入空白与长文粗标不会改变原�
     assert.equal(lines[0][fields.indexOf("标记范围")],"含整段标记");
     assert.equal(lines[0][fields.indexOf("基准片段")],"甲".repeat(1800));
 });
+
+test("等长对齐有歧义时，交换同号条文仍定位同一段并保留两侧每个字符", () => {
+    const {editionDifference} = require("../assets/contract-editions.js");
+    const alternate = {...other, published: ""};
+    for (const [a,b] of [[doc,other], [doc,{...other,published:doc.published}],
+        [{...doc,published:"",directory:{listed:"2022-03-01"}}, {...alternate,directory:{listed:"2021-06-12"}}],
+        [{...doc,published:""},alternate]]) {
+        for (const [x,y] of [["甲方通知乙方。乙方通知甲方。","乙方通知甲方。双方应当协商。"],
+            ["📎甲    乙。甲。","乙。甲  乙。"], ["甲".repeat(1600), "乙".repeat(1600)]]) {
+            const left=list([x])[0], right=list([y])[0];
+            const forward = editionDifference([a,b], {left,right,kind:"parallel"}, difference);
+            const backward = editionDifference([b,a], {left:right,right:left,kind:"parallel"}, difference);
+            assert.equal(forward.coarse, backward.coarse);
+            const flip = {same:"same",old:"new",new:"old"};
+            assert.deepEqual(forward.chunks, backward.chunks.map(p=>({...p,which:flip[p.which]})));
+            const fields = d => changeRuns(d).map(r => [r.from,r.to]);
+            assert.deepEqual(fields(forward), fields(backward).map(pair => pair.map(offsets => offsets.reverse())));
+            for (const [body,skip] of [[left.body,"new"],[right.body,"old"]])
+                assert.equal(forward.chunks.filter(p=>p.which!==skip).map(p=>p.text).join(""),body);
+        }
+    }
+});
+
+test("条内改动分列目录时间，不覆盖发布日，不复用同址旧件的栏目日期", () => {
+    const directory={listed:"2022-02-12",overview:"2022-02-15",checked:"2025-01-01",
+        index:"https://sample.example.org/index",front:"https://sample.example.org/home"};
+    const a={...doc,published:"",directory};
+    const left=list(["前。"])[0],right=list(["后。"])[0];
+    for (const b of [{...other,directory},{...other,published:"",retained:true,directory}]) {
+        const detail=changeTable([a,b],{left,right,kind:"parallel"},difference(left.body,right.body));
+        const get=field=>detail.lines[0][detail.fields.indexOf(field)];
+        assert.equal(get("基准发布"),"");
+        assert.equal(get("基准生效或适用"),"");
+        assert.equal(get("基准明细目录列示日期"),directory.listed);
+        assert.equal(get("基准栏目首页列示日期"),directory.overview);
+        assert.equal(get("基准明细目录"),directory.index);
+        assert.equal(get("对照发布"),b.published);
+        assert.equal(get("对照明细目录列示日期"),"");
+    }
+});
+
+test("连续的单侧增删夹有相同短串时，对侧片段非空也要标出起点", () => {
+    const a="定义。甲。", b="定义。乙甲丙。";
+    for (const [i,d] of [difference(a,b), difference(b,a)].entries()) {
+        const runs = changeRuns(d);
+        assert.equal(runs.length,1);
+        assert.equal(runs[0].to[i]-runs[0].from[i],1);
+        assert.equal(runs[0].marked[i],false);
+        assert.equal(runs[0].marked[1-i],true);
+    }
+});

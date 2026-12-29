@@ -154,7 +154,9 @@ th:first-child .cl-pos { color: var(--accent); }
     background: var(--panel); overflow-wrap: anywhere;
 }
 .ce-doc :is(.cl-actions,.cl-references) { gap: 6px 12px; }
-.ce-doc .cl-actions select { flex: 1; width: 0; }
+.ce-doc .cl-actions:has(> select) { min-width: 0; overflow: clip; overflow-clip-margin: 4px; }
+.ce-doc .cl-actions select { flex: 1; width: 0; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+.ce-doc .cl-actions select:focus-visible { outline-offset: -3px; }
 .ce-doc .cl-references { border-top: 1px solid var(--border); margin-top: 8px; padding-top: 6px; }
 .ce-doc .ce-title { font-size: 15px; line-height: 1.65; font-weight: 600; margin-top: 8px; }
 .ce-role { color: var(--accent); font-size: 14px; }

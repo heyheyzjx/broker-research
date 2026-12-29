@@ -121,6 +121,20 @@
         return {fields, lines};
     }
 
+    // Directory dates are separate from publication and effectiveness.
+    const listing = d => d.kind === "contract" && !d.retained && !d.published && !d.effective ? d.directory : null;
+
+    // Repeated characters may admit several equally good alignments. Use one
+    // deterministic orientation per pair; this ordering has no legal meaning.
+    function editionDifference(docs, row, difference) {
+        const {left, right} = row;
+        const key = d => (d.published || d.effective || listing(d)?.listed || "") + ":" + d.id;
+        if (row.kind !== "parallel" || key(docs[0]) < key(docs[1])) return difference(left.body,right.body);
+        const {chunks,coarse} = difference(right.body,left.body);
+        const opposite = {same:"same", old:"new", new:"old"};
+        return {coarse, chunks:chunks.map(p => ({which:opposite[p.which], text:p.text}))};
+    }
+
     // Navigation uses the existing raw diff, never the normalized matching key.
     function changeRuns({chunks}) {
         const runs = [], cursor = [0,0];
@@ -130,12 +144,15 @@
             if (part.which === "same") {
                 if (n >= 8 || /[。！？；\n]/u.test(part.text)) active = null;
             } else if (!active) {
-                active = {first:j, from:[...cursor]};
+                active = {first:j, from:[...cursor], marked:[false,false]};
                 runs.push(active);
             }
             if (part.which !== "new") cursor[0] += n;
             if (part.which !== "old") cursor[1] += n;
             if (part.which !== "same") {
+                // Adjacent insertions may contain a short equal gap. A non-empty
+                // span can therefore have no marked text on one side.
+                active.marked[part.which === "old" ? 0 : 1] = true;
                 active.to = [...cursor];
             }
         }
@@ -146,14 +163,18 @@
         const base = table(docs, [row], "", false);
         const texts = [row.left, row.right].map(c => Array.from(c.body));
         const detail = ["前置字符数", "片段字符数", "上文", "片段", "下文"];
+        const sources = docs.map(listing);
+        if (sources.some(Boolean)) detail.push("明细目录列示日期", "栏目首页列示日期", "目录核对日", "明细目录", "栏目首页");
         const fields = [...base.fields, "标记范围", "改动段",
             ...["基准","对照"].flatMap(prefix => detail.map(k => prefix + k))];
+        const dates = sources.map(p => sources.some(Boolean) ?
+            [p?.listed, p?.overview, p?.checked, p?.index, p?.front].map(v => v ?? "") : []);
         const lines = changeRuns(diff).map((run,k) => [
             ...base.lines[0], diff.coarse ? "含整段标记" : "文字对照", String(k+1),
             ...texts.flatMap((s,i) => {
                 const a = run.from[i], b = run.to[i];
                 return [String(a), String(b-a), s.slice(Math.max(0,a-16),a).join(""),
-                    s.slice(a,b).join(""), s.slice(b,b+16).join("")];
+                    s.slice(a,b).join(""), s.slice(b,b+16).join(""), ...dates[i]];
             })
         ]);
         return {fields, lines};
@@ -162,6 +183,7 @@
     function create(tools) {
         const {box, node, button, field, encodeTable, offer, initial, read, files, caption, dates,
             difference, message, rerender, compare, lookup, showHistory, types} = tools;
+        let position = null;
         let state = {ids: [], scope: "attention", query: "", key: ""};
         const reset = docs => { state = {ids: docs.map(r => r.id), scope: "attention", query: "", key: ""}; };
         const change = docs => { reset(docs); rerender(); };
@@ -170,6 +192,8 @@
             if (state.scope !== "attention") params.set("scope", state.scope);
             if (state.query) params.set("q", state.query);
             if (state.key) params.set("name", state.key);
+            const segment = position?.key === state.key ? position.segment : state.segment;
+            if (state.key && segment > 0) params.set("page", String(segment+1));
             history.replaceState(null, "", "?" + params);
         };
         const choose = (list, doc, prior) => {
@@ -183,7 +207,16 @@
             const firmsList = [...firms].map(([k, rows]) => [k, rows[0].broker + " · " + rows.length + " 份"]);
             const issuer = field(bar, "整版对照券商", firmsList, docs[0].legal);
             issuer.onchange = () => change(choose(firms.get(issuer.value)));
-            button(bar, "交换两版", "cl-action", () => change([docs[1], docs[0]]));
+            position = null;
+            button(bar, "交换两版", "cl-action", () => {
+                // Same-number text comparisons are symmetric, even after filtering.
+                reset([docs[1], docs[0]]);
+                if (position) {
+                    state.key = position.key;
+                    state.segment = position.segment;
+                }
+                rerender();
+            });
             button(bar, "查看版本演进", "cl-link", () => showHistory(docs[1]));
             const [a, b] = docs;
             const dated = a.published && b.published && a.published !== b.published;
@@ -237,10 +270,15 @@
                 const {fields, lines} = changeTable(docs, item, diff);
                 offer(encodeTable(fields, lines), "合同条内改动");
             });
-            function jump(k) {
+            function jump(k, update = true) {
                 if (!markers[k]) return;
                 for (const side of markers[current]) for (const mark of side) mark.classList.remove("ce-active");
                 current = k;
+                position = {key:item.key, segment:k};
+                if (update) {
+                    state.key = item.key;
+                    remember();
+                }
                 menu.value = String(k);
                 prev.disabled = k === 0;
                 next.disabled = k === runs.length-1;
@@ -252,7 +290,7 @@
                 }
             }
             menu.onchange = () => jump(Number(menu.value));
-            jump(0);
+            jump(markers[state.segment] ? state.segment : 0, false);
         }
 
         function reading(parent, docs, item) {
@@ -262,13 +300,13 @@
             if (left && right) button(line, "转到条款对比", "cl-link", () => compare(docs, left, right));
             if (kind === "unpaired") message(parent, "未找到可直接对应的位置，可能涉及改号、拆分或合并。不能据此判断新增或删除。");
             if (kind === "moved") node(parent, "p", "cl-note", "扣除条首编号与排版空白后，正文文字相同。请核对章节、条号和引用关系。");
-            const diff = left && right && left.body !== right.body ? difference(left.body, right.body) : null;
+            const diff = left && right && left.body !== right.body ? editionDifference(docs, item, difference) : null;
             if (diff) node(parent, "p", "cl-note", diff.coarse ? "长段采用整段标记，请核对两侧原文。" :
                 "划线为基准独有文字，下划线为对照独有文字。空格和换行也会被标记。");
             const runs = kind === "parallel" && diff ? changeRuns(diff) : [];
             const markers = runs.map(() => [[],[]]);
             const bar = runs.length && node(parent, "div", "cl-heading ce-runs");
-            if (bar) node(parent, "p", "cl-note", "竖线标出空侧位置。相隔不足 8 字且未跨句末、分号或换行的改动合并显示，段数仅用于定位。");
+            if (bar) node(parent, "p", "cl-note", "竖线标出本段在没有增删文字一侧的起点。相隔不足 8 字且未跨句末、分号或换行的改动合并显示，段数仅用于定位。");
             const panes = node(parent, "div", "ce-pair");
             [left,right].forEach((c,i) => {
                 const card = node(panes, "div", "ce-side");
@@ -290,7 +328,7 @@
                 for (const [j,part] of diff.chunks.entries()) {
                     if (runs[k+1]?.first === j) {
                         k++;
-                        if (runs[k].from[i] === runs[k].to[i]) {
+                        if (!runs[k].marked[i]) {
                             const pin = node(text, "span", "ce-anchor");
                             pin.setAttribute("aria-hidden","true");
                             markers[k][i].push(pin);
@@ -303,7 +341,10 @@
                     }
                 }
             });
+            if (state.segment != null && !markers[state.segment])
+                message(line, "链接指定的改动段不可用，请重新核对位置。");
             if (bar) navigate(bar, docs, item, diff, runs, markers);
+            delete state.segment;
         }
 
         function review(docs, rows) {
@@ -332,6 +373,7 @@
             const out = node(box, "div", "ce-area");
 
             function paint() {
+                position = null;
                 tabs.replaceChildren();
                 const subset = select(rows,"all",state.query);
                 for (const [scope,label] of Object.entries(labels)) {
@@ -349,6 +391,7 @@
                 save.disabled = !filtered.length;
                 const missing = state.key && !filtered.some(v => v.key === state.key);
                 if (missing || !filtered.length) {
+                    delete state.segment;
                     message(out, missing ? "指定位置不在当前结果中，请重新选择。" :
                         "当前筛选没有匹配项。请检查关键词或查看其他类型。");
                     if (subset.length) button(out, "查看全部匹配", "cl-action", () => {
@@ -414,6 +457,10 @@
                 state = {ids: initial.has("tag") ? initial.get("tag").split(".") : [],
                     scope: Object.hasOwn(labels, scope) ? scope : "attention",
                     query: (initial.get("q") || "").trim().slice(0,48), key: initial.get("name") || ""};
+                if (state.key && initial.has("page")) {
+                    const page = initial.get("page");
+                    state.segment = /^[1-9]\d{0,5}$/.test(page) ? Number(page)-1 : -1;
+                }
             }
             if (row && firms.get(row.legal)?.includes(row)) reset(choose(firms.get(row.legal), row, prior));
             if (!state.ids.length && !state.key) {
@@ -451,6 +498,6 @@
         return {open};
     }
 
-    if (typeof module !== "undefined" && module.exports) module.exports = {pairs, classify, select, groups, table, changeRuns, changeTable};
+    if (typeof module !== "undefined" && module.exports) module.exports = {pairs, classify, select, groups, table, changeRuns, changeTable, editionDifference};
     else site.ContractEditions = {create, groups};
 })(globalThis);

@@ -7,6 +7,7 @@ import json
 import os
 import shutil
 import threading
+import time
 import traceback
 import zipfile
 from contextlib import contextmanager
@@ -165,8 +166,17 @@ class Lab:
         return self.root.locator(f'[data-input="{key}"]:visible').first
 
     def download(self, act, arg=None):
-        with self.page.expect_download() as f:
-            self.click(act, arg)
+        # Chromium can drop the eleventh download in a one-second burst.
+        # Pace only the test clicks, without replaying a missing download.
+        delay = getattr(self, "_next_export", 0) - time.monotonic()
+        if delay > 0:
+            self.page.wait_for_timeout(delay * 1000)
+        try:
+            with self.page.expect_download() as f:
+                self.click(act, arg)
+        except Exception as exc:
+            raise AssertionError(f"Download failed for {act} / {arg} at {self.page.viewport_size}") from exc
+        self._next_export = time.monotonic() + 0.13
         assert not f.value.failure(), f.value.failure()
         return f.value.path().read_bytes()
 

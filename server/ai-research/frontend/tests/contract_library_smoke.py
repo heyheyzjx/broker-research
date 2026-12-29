@@ -210,11 +210,24 @@ def editions(page, texts, width):
     roles = page.locator(".ce-side .cl-prose")
     menu = page.get_by_label("选择核对位置")
     baseline, revised = format(7,"032x"), format(3,"032x")
+    texts[baseline]["clauses"][0]["body"] = "第1条 定义。甲。"
+    texts[revised]["clauses"][0]["body"] = "第1条 定义。乙甲丙。"
     page.goto(PAGE + "?view=contracts&category=history&mode=松屿证券")
     page.locator(".cl-event").filter(has_text="第 3 版").locator(".cl-to-editions").click()
     expect(page.get_by_label("基准合同版本")).to_have_value(baseline)
+    version = page.get_by_label("基准合同版本")
+    old_label = version.evaluate("e=>e.selectedOptions[0].text")
+    version.evaluate("e=>e.selectedOptions[0].text='示例合同版本说明'.repeat(18)")
+    version.focus()
+    assert version.evaluate("""e=>e.clientWidth>70 && e.getBoundingClientRect().right<=innerWidth+1
+        && document.documentElement.scrollWidth<=innerWidth+1""")
+    version.evaluate("(e,v)=>e.selectedOptions[0].text=v", old_label)
     expect(page.get_by_label("对照合同版本")).to_have_value(revised)
     expect(page.locator(".ce-filters")).to_contain_text("优先核对 3")
+    menu.select_option("a1.a1")
+    expect(roles.first.locator(".ce-anchor.ce-active")).to_have_count(1)
+    expect(roles.last.locator("ins.ce-active")).to_have_text(["乙", "丙"])
+    assert roles.first.text_content() == "第1条 定义。甲。"
     if width == 1440:
         page.get_by_text("浏览核对清单", exact=False).click()
         page.locator(".ce-list button").last.click()
@@ -250,7 +263,31 @@ def editions(page, texts, width):
     page.get_by_role("button", name="前一段", exact=True).click()
     expect(segments).to_have_value("0")
     segments.select_option("1")
+    params = parse_qs(urlsplit(page.url).query)
+    assert params["page"] == ["2"] and params["name"] == ["a2.a2"]
+    page.reload()
+    expect(segments).to_have_value("1")
     expect(page.get_by_role("button", name="后一段", exact=True)).to_be_disabled()
+    page.get_by_text("交换两版", exact=True).click()
+    expect(page.get_by_label("基准合同版本")).to_have_value(revised)
+    expect(menu).to_have_value("a2.a2")
+    expect(segments).to_have_value("1")
+    expect(roles.last.locator("ins.ce-active")).to_have_text("另行办理。")
+    expect(roles.first.locator(".ce-anchor.ce-active")).to_have_count(1)
+    reversed_rows = export(page, ".ce-runs button:has-text('导出本条改动')")
+    assert len(reversed_rows) == len(detail)
+    for old, new in zip(detail, reversed_rows):
+        for k, value in old.items():
+            if k.startswith(("基准", "对照")):
+                assert new[("基准" if k.startswith("对照") else "对照") + k[2:]] == value
+    page.get_by_text("交换两版", exact=True).click()
+    expect(page.get_by_label("基准合同版本")).to_have_value(baseline)
+    expect(segments).to_have_value("1")
+    assert parse_qs(urlsplit(page.url).query)["page"] == ["2"]
+    page.goto(page.url.replace("page=2", "page=900"))
+    expect(page.get_by_text("链接指定的改动段不可用", exact=False)).to_be_visible()
+    expect(segments).to_have_value("0")
+    assert "page" not in parse_qs(urlsplit(page.url).query)
     search = page.get_by_label("在两版合同中查找")
     search.fill("保证金")
     search.press("Enter")
