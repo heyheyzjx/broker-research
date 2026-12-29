@@ -2824,3 +2824,10 @@
   .siglab .pair-day > div > div + div { padding-left: 6px; }
   .siglab .pair-summary .lab-table :is(th, td) { padding: 8px 3px; font-size: 12px; }
 }
+
+.siglab .carry-sub { display: none; }
+@container lab (max-width: 600px) {
+  .siglab .carry-values .lab-table tr > :nth-child(3) { display: none; }
+  .siglab .carry-values .carry-sub { display: block; color: var(--muted); font-size: 12px; }
+  .siglab .carry-values .lab-table :is(th, td) { padding: 7px 6px; }
+}

@@ -302,6 +302,7 @@ export class Laboratory {
     const origin = current.days.at(-rows.length - 1);
     const later = current.trades.filter((t) => t.signal > record.cutoff);
     const carried = current.trades.filter((t) => t.signal <= record.cutoff && t.exit > record.cutoff);
+    const window = accountWindow(current, current.days.length - rows.length);
     return {
       result: current,
       stats: {
@@ -313,11 +314,11 @@ export class Laboratory {
         closing: rows.at(-1).equity,
         crossing: carried.length,
         entryQty: origin.qty,
-        pending: origin.order,
+        pending: window.enteringOrder,
         returnPct: round((rows.at(-1).equity / origin.equity - 1) * 100),
         benchmark: round((rows.at(-1).benchmark / origin.benchmark - 1) * 100),
         later: tradeSummary(later),
-        window: accountWindow(current, current.days.length - rows.length),
+        window,
       },
     };
   }

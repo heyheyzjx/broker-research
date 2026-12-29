@@ -17,10 +17,11 @@ import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js?v=paths1";
 import { draw, cursor, point } from "./chart.js";
 import { names, overview, dayPanel } from "./overview.js?v=rolling1";
 import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=paired1";
+import { carryCSV } from "./carry.js";
 import { pairedCSV } from "./paired.js";
 import { touchCSV } from "./first-touch.js";
 import { executionCSV } from "./disposition.js?v=decisions1";
-import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=trace1";
+import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=carry1";
 import { traceCSV } from "./rule-trace.js";
 import { revisionCSV } from "./vintages.js";
 import { timingCSV } from "./timing.js?v=vintages1";
@@ -1163,6 +1164,12 @@ export function launch(root, { worker, owner, offline = false }) {
         return;
       }
       case "page":
+        if (s.view === "backtest" && s.tab === "freeze" && s.extension && !currentModal) {
+          s.page = Number(arg);
+          render();
+          $(".carry-lots").scrollIntoView({ block: "start" });
+          return;
+        }
         if (scanActive() && s.paired && !currentModal) {
           s.page = Number(arg);
           render();
@@ -1600,6 +1607,22 @@ export function launch(root, { worker, owner, offline = false }) {
         cleanOnly();
         check(s.freezeDate >= s.result.from && s.freezeDate <= s.result.to, "冻结日应在当前研究区间内");
         download(s.result.code + "-" + s.freezeDate + "-freeze.json", await compute("freeze", { date: s.freezeDate }));
+        return;
+      case "carry-day": {
+        cleanOnly();
+        check(!s.blind && s.extension && s.view === "backtest" && s.tab === "freeze", "请先打开续验结果");
+        const index = s.result.days.findIndex((d) => d.date === arg);
+        check(index >= 0, "日期不在连续账户内");
+        const source = await compute("vintage", { date: arg });
+        return modal(
+          arg + " · 续验依据",
+          btn("jump", "进入完整复盘", { arg, cls: "text", after: "arrow" }) + dayExplanation({ ...s, index }, source),
+          "detail",
+        );
+      }
+      case "carry-csv":
+        cleanOnly();
+        download(s.result.code + "-" + s.result.to + "-carry.csv", carryCSV(s), "text/csv;charset=utf-8");
         return;
       case "open-freeze":
         cleanOnly();
