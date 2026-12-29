@@ -16,7 +16,7 @@
                 return false;
             if (!terms.length) return true;
             const text = human([r.broker, firms?.get(r.broker)?.legal, r.title, r.version, TYPES[r.kind], slot(r),
-                r.published, r.effective, ...r.topics, r.evidence].join(" "));
+                r.published, r.effective, r.directory?.listed, r.directory?.overview, ...r.topics, r.evidence].join(" "));
             return terms.every(term => text.includes(term));
         }).sort((a, b) => {
             const key = state.sort === "effective" ? "effective" : "published";
@@ -53,6 +53,8 @@
         const withNumbers = items.some(r => r.attachmentNumber ||
             r.related.some(key => records.get(key)?.attachmentNumber));
         if (withNumbers) fields.push("公告内附件序号", "关联原件定位");
+        const hasDates = items.some(r => r.directory);
+        if (hasDates) fields.push("明细目录列示日期", "栏目首页列示日期", "目录核对日", "明细目录", "栏目首页");
         const lines = items.map(r => {
             const firm = firms.get(r.broker);
             return [r.broker, firm.legal, firm.qualified, r.verified ? "已核原件" : "待核线索",
@@ -62,7 +64,9 @@
                 ...(withNumbers ? [r.attachmentNumber || "", r.related.map(id => {
                     const other = records.get(id);
                     return slot(other) || other?.title;
-                }).join(" | ")] : [])];
+                }).join(" | ")] : []),
+                ...(hasDates ? [r.directory?.listed, r.directory?.overview, r.directory?.checked,
+                    address(r.directory?.index), address(r.directory?.front)] : [])];
         });
         return encodeTable(fields, lines);
     }
@@ -279,6 +283,14 @@
             if (r.version) node(meta, "span", "mc-version", r.version);
             const h = node(item, "h3");
             external(h, r.title, r.url, "mc-title");
+            if (r.directory) {
+                const p = r.directory;
+                const proof = node(item, "div", "cl-date-proof");
+                node(proof, "strong", "", "目录列示 · 发布与生效日期待核");
+                const refs = node(proof, "div", "mc-links");
+                external(refs, "明细目录 " + p.listed, p.index, "mc-out");
+                external(refs, "栏目首页 " + p.overview, p.front, "mc-out");
+            }
             if (r.evidence) node(item, "blockquote", "mc-evidence", r.evidence);
             if (r.topics.length) node(item, "div", "mc-topics", r.topics.join("  ·  "));
             const refs = node(item, "div", "mc-links");

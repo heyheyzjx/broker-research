@@ -253,6 +253,9 @@ def library(con, current, *, amendments=False):
             row["readingKey"] = reading_key(current, row)
         if "outline" in row:
             row["outline"] = dict(marks=contract_outline.locators(row["outline"]))
+        # A new capture at the same URL does not authorize old directory links or dates.
+        if row["retained"]:
+            row.pop("directory", None)
         row.pop("reading")
         row.pop("digest")
         # Replaced files remain readable, but their superseded transcriptions are withdrawn.

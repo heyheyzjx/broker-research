@@ -7,11 +7,37 @@
     const TOPICS = ["展期", "维持担保比例", "追加担保", "强制平仓", "保证金", "利率", "还款", "通知", "变更", "争议"];
     const MAX_COLUMNS = 4;
     const order = new Intl.Collator("zh-CN", {numeric: true});
-    const dateOf = row => row.published || row.effective;
+    const listingEvidence = row => row.kind === "contract" && !row.retained && !row.published && !row.effective ?
+        row.directory : undefined;
+    const dateOf = row => row.published || row.effective || listingEvidence(row)?.listed || "";
     const ready = row => row?.state === "indexed" && row.count > 0;
     const id = value => /^[a-f0-9]{32}$/.test(value);
     const oneLine = str => str.replace(/\s+/g, " ").trim();
     const shorten = (s, n) => s.length > n ? s.slice(0, n) + "…" : s;
+
+    // An explicit, reciprocal announcement is separate evidence. Never borrow a sibling notice's dates.
+    function directNotice(doc, byId) {
+        if (!doc?.legal || doc.retained || doc.kind !== "contract" || !doc.source || !doc.id) return null;
+        const notices = (doc.related || []).map(key => byId.get(key)).filter(n =>
+            n && n.kind === "notice" && !n.retained && n.legal === doc.legal &&
+            doc.source === n.url && n.related?.includes(doc.id));
+        return notices.length === 1 ? notices[0] : null;
+    }
+
+    function dateReview(docs, byId, encodeTable) {
+        return encodeTable(["证券公司", "公示全称", "主合同", "版本", "本件发布日", "本件生效或适用日",
+            "本件原文依据", "明细目录列示日期", "栏目首页列示日期", "目录核对日", "明细目录", "栏目首页",
+            "直接关联公告", "公告发布日", "公告所列生效或适用日", "公告原文依据", "公告地址", "公告存档编号",
+            "主合同地址", "官网出处", "存档编号", "存档状态"],
+            docs.filter(r => r.kind === "contract").map(r => {
+                const n = directNotice(r, byId);
+                const p = listingEvidence(r);
+                return [r.broker, r.legal, r.title, r.version, r.published, r.effective, r.evidence,
+                    p?.listed, p?.overview, p?.checked, p?.index, p?.front, n?.title, n?.published,
+                    n?.effective, n?.evidence, n?.url, n?.id, r.url, r.source, r.id, r.retained ? "同址旧存档" : "当前存档"]
+                    .map(x => x ?? "");
+            }));
+    }
 
     function timeline(records, oldest = false) {
         const dir = oldest ? 1 : -1;
@@ -25,6 +51,7 @@
     function earlier(ordered, doc) {
         // A second publication on the same day does not imply precedence.
         return ordered.find(r => ready(r) && r.legal === doc.legal && r.kind === doc.kind &&
+            listingEvidence(r)?.index === listingEvidence(doc)?.index &&
             dateOf(r) && dateOf(doc) && dateOf(r) < dateOf(doc));
     }
 
@@ -243,8 +270,10 @@
         let editionGroups, revisions, amendments, search, revision, changes, conditions;
         const size = bytes => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.ceil(bytes / 1024) + " KB";
         const valid = token => !signal.aborted && token === serial && root.isConnected;
-        const dates = r => [r.published ? r.published + " 发布" : "发布日未注明", r.effective && r.effective + " 生效或适用"].filter(Boolean).join("  ·  ");
-        const caption = r => [r.version || r.published || r.effective || "未标版本", r.version && dateOf(r),
+        const dates = r => [r.published ? r.published + " 发布" : "发布日未注明", r.effective && r.effective + " 生效或适用",
+            listingEvidence(r) && "明细目录 " + listingEvidence(r).listed].filter(Boolean).join("  ·  ");
+        const caption = r => [r.version || r.published || r.effective || "未标版本",
+            listingEvidence(r) ? "目录 " + listingEvidence(r).listed : r.version && dateOf(r),
             r.retained && "旧存档", r.archived && r.retained && r.archived].filter(Boolean).join(" · ");
 
         function save() {
@@ -332,6 +361,32 @@
             renderHistory();
         }
 
+        function dateEvidence(body, row) {
+            const p = listingEvidence(row);
+            const notice = directNotice(row, byId);
+            if (!p && !notice) return;
+            const note = node(body, "div", "cl-date-proof");
+            if (p) {
+                node(note, "strong", "", "官网目录核对");
+                const refs = node(note, "div", "cl-references");
+                external(refs, "明细目录 " + p.listed, p.index, "cl-original");
+                external(refs, "栏目首页 " + p.overview, p.front, "cl-original");
+                node(note, "p", "cl-note", (p.listed !== p.overview ? "两处日期不一致。" : "") +
+                    "明细日期仅辅助排序，发布日和生效日待核。目录核对日 " + p.checked);
+            } else {
+                node(note, "strong", "", "对应公告");
+                const refs = node(note, "div", "cl-references");
+                button(refs, notice.title, "cl-link", () => {
+                    textsOnly = false;
+                    focus = notice.id;
+                    renderHistory();
+                });
+                node(note, "div", "cl-date", [notice.published ? notice.published + " 发布" : "公告发布日未注明",
+                    notice.effective ? "公告所列生效或适用日 " + notice.effective : "公告适用日待核"].join("  ·  "));
+                if (notice.evidence) node(note, "blockquote", "cl-proof", notice.evidence);
+            }
+        }
+
         function renderHistory() {
             box.replaceChildren();
             if (!firms.has(broker)) broker = firms.keys().next().value;
@@ -363,7 +418,17 @@
                 save();
                 return;
             }
-            node(intro, "p", "cl-note", "按发布日期排列，未注明时用生效或适用日，均未注明的放在最后。同日按版本标注排序。收录的最新版本未必适用于你的账户。");
+            const indexedDates = visible.some(listingEvidence);
+            const contracts = visible.filter(r => r.kind === "contract");
+            if (contracts.length) {
+                button(controls, "导出主合同日期", "cl-link",
+                    () => offer(dateReview(contracts, byId, encodeTable), "主合同日期核对"));
+            }
+            node(intro, "p", "cl-note", "按发布日期排列，未注明时用生效或适用日" +
+                (indexedDates ? "，两者均缺时参考标明的官网明细目录日期" : "") +
+                "，其余放在最后。同日按版本标注排序。收录的最新版本未必适用于你的账户。");
+            const linked = contracts.filter(d => directNotice(d, byId)).length;
+            if (linked) node(intro, "p", "cl-note", linked + " 份主合同可核对直接出处公告。公告日期单独列出，不补填到合同。");
             const line = node(box, "div", "cl-timeline");
             let last = null, selected;
             const jump = new Set();
@@ -382,7 +447,8 @@
                 }
                 const rail = node(card, "div", "cl-stamp");
                 node(rail, "time", "", dateOf(r) || "日期待核");
-                node(rail, "span", "", r.published ? "发布" : r.effective ? "生效或适用" : "未注明");
+                node(rail, "span", "", r.published ? "发布" : r.effective ? "生效或适用" :
+                    listingEvidence(r) ? "目录列示" : "未注明");
                 const body = node(card, "div", "cl-event-body");
                 const meta = node(body, "div", "mc-meta");
                 node(meta, "span", "mc-kind mc-" + r.kind, TYPES[r.kind]);
@@ -394,6 +460,7 @@
                 if (r.topics.length) node(body, "p", "mc-topics", r.topics.join("  ·  "));
                 if (r.state === "scan" || !ready(r) && ["contract", "supplement"].includes(r.kind))
                     node(body, "p", "cl-note", r.state === "scan" ? "扫描件，尚无可核对的条款文字。" : "未可靠识别条款边界，请查阅存档。");
+                if (r.kind === "contract") dateEvidence(body, r);
                 if (r.outline) {
                     const marks = r.outline.marks;
                     const notes = node(body, "div", "cl-proofreader");
@@ -414,8 +481,9 @@
                         button(links, "整版对照", "cl-action cl-to-editions", () =>
                             show("editions", {row: r, prior: prev, scroll: true}));
                     if (prev) {
-                        const b = button(links, "与较早版本对比", "cl-action", () => openChapter(r, prev));
-                        b.title = "第 1 列为已收录的较早版本 · " + caption(prev);
+                        const b = button(links, listingEvidence(r) ? "按目录对比前一份" : "与较早版本对比", "cl-action", () => openChapter(r, prev));
+                        b.title = (listingEvidence(r) ? "第 1 列目录日期较早，实际适用顺序待核 · " :
+                            "第 1 列为已收录的较早版本 · ") + caption(prev);
                     }
                 }
                 files(links, r);
@@ -968,6 +1036,6 @@
     }
 
     if (typeof module !== "undefined" && module.exports) {
-        module.exports = {timeline, earlier, ranges, excerpt, suggestions, pick, difference, coverage, byPage, readRanges};
+        module.exports = {timeline, earlier, directNotice, dateReview, ranges, excerpt, suggestions, pick, difference, coverage, byPage, readRanges};
     } else site.ContractLibrary = {setup};
 })(globalThis);
