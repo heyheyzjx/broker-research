@@ -593,6 +593,24 @@ def revisions(browser, width):
     assert len(rows) == 1 and rows[0]["修订后摘录"].startswith("'=") and rows[0]["修订前摘录"] == ""
     assert rows[0]["存档编号"] == details[1]["id"] and rows[0]["原件定位"] == "PDF 第 1 页 · 表 1 · 行 5"
     assert len(calls) == 3 and not errors, errors
+
+    library["documents"][1].update(fileType="xlsx", pages=0)
+    updated = details[1]["table"]
+    updated.update(beforeHeading="原合同条款", afterHeading="修改后合同条款", noteHeading="修订说明", noteColumn=4)
+    for i, r in enumerate(updated["rows"]):
+        r.update(action="", label="", page=0, note="调整口径" if i == 0 else "=范围澄清<img src=x>")
+    page.goto(PAGE + "?view=contracts&category=amendments&q=范围澄清")
+    expect(page.locator(".ca-explanation p")).to_have_text("=范围澄清<img src=x>")
+    expect(page.locator(".ca-explanation strong")).to_contain_text("第 4 列")
+    expect(page.locator(".ca-before")).to_contain_text("未单列变更类型")
+    expect(page.locator(".ca-item ins, .ca-item del, .ca-item img")).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    rows = export(page, ".ca-area button:has-text('导出匹配行')")
+    assert len(rows) == 1 and rows[0]["修订说明"] == "'=范围澄清<img src=x>"
+    assert rows[0]["说明列号"] == "4" and rows[0]["原表标注"] == rows[0]["修订前摘录"] == ""
+    page.reload()
+    expect(page.locator(".ca-result")).to_contain_text("1 行匹配")
+    assert not errors
     page.goto(PAGE + "?view=contracts&category=amendments&name=missing")
     expect(page.locator(".cl-pane")).to_contain_text("没有链接指定的修订位置")
     expect(page.locator(".ca-area")).to_have_count(0)

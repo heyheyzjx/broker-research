@@ -208,6 +208,9 @@ th:first-child .cl-pos { color: var(--accent); }
 .ca-area .ca-switch select { width: 0; min-width: 0; max-width: none; }
 .ca-area .ca-switch { padding-bottom: 14px; border-bottom: 1px solid var(--border); }
 .ca-item { padding: 6px 0 0; overflow-wrap: anywhere; }
+.ca-explanation { margin: 12px 0; padding: 12px 14px; border-inline-start: 3px solid var(--accent);
+    background: var(--panel); overflow-wrap: anywhere; }
+.ca-explanation p { font-size: 14px; line-height: 1.7; white-space: pre-wrap; margin: 6px 0 0; }
 .ca-owner strong { color: var(--accent); font-size: 14px; }
 .ca-title { margin: 6px 0; }
 .ca-location { color: var(--text-dim); font-weight: 500; }

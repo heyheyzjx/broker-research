@@ -10,6 +10,8 @@ FIELDS = {"format", "legal", "digest", "beforeHeading", "afterHeading", "beforeC
 ROW = {"page", "table", "row", "label", "action", "before", "after"}
 OLD = {"原文", "原稿", "原规定", "原条款", "原内容", "修订前", "修订前内容", "修改前", "《融资融券业务合同》修订前"}
 NEW = {"修订稿", "现规定", "变更后条款", "修订后", "修订后内容", "修改后", "《融资融券业务合同》修订后"}
+EXPLAINED = "margin-amendments/2"
+EXPLANATION = {"noteHeading", "noteColumn"}
 MAX_CELLS = 500_000
 
 
@@ -31,12 +33,20 @@ def integer(value, lower, upper):
 
 def validate(data, legal, digest, kind):
     """Return a size for the whole-catalog bound. Reject ambiguous or reversed headings."""
-    require(kind in {"comparison", "notice"} and isinstance(data, dict) and set(data) == FIELDS)
-    require(data["format"] == "margin-amendments/1" and data["legal"] == legal and data["digest"] == digest)
+    require(kind in {"comparison", "notice"} and isinstance(data, dict))
+    explained = data.get("format") == EXPLAINED
+    require(set(data) == (FIELDS | EXPLANATION if explained else FIELDS))
+    require((explained or data["format"] == "margin-amendments/1") and data["legal"] == legal and data["digest"] == digest)
     before = "".join(text(data["beforeHeading"], 80).split())
     after = "".join(text(data["afterHeading"], 80).split())
     years = all(re.fullmatch(r"20[0-9]{2}年版", heading) for heading in (before, after))
-    if years:
+    if explained:
+        # This sheet has no action column. Its explanation is a separate source,
+        # never a replacement for an empty old cell or evidence of an addition.
+        require(kind == "comparison" and (before, after) == ("原合同条款", "修改后合同条款"))
+        require(text(data["noteHeading"], 80) == "修订说明")
+        require(integer(data["noteColumn"], 1, 32) not in (data["beforeColumn"], data["afterColumn"]))
+    elif years:
         require(before < after)
     else:
         require(before in OLD and (after in NEW or (
@@ -47,8 +57,9 @@ def validate(data, legal, digest, kind):
     require(isinstance(rows, list) and 0 < len(rows) <= 300)
     last = (-1, 0, 0)
     total = 0
+    fields = ROW | {"note"} if explained else ROW
     for row in rows:
-        require(isinstance(row, dict) and set(row) == ROW)
+        require(isinstance(row, dict) and set(row) == fields)
         pos = (integer(row["page"], 0, 1000), integer(row["table"], 1, 100), integer(row["row"], 1, 5000))
         require(pos > last)
         last = pos
@@ -57,7 +68,10 @@ def validate(data, legal, digest, kind):
         old = text(row["before"], limit, True)
         new = text(row["after"], limit, True)
         # An empty cell alone is not evidence of a deletion or addition.
-        if action in {"新增", "增加"}:
+        if explained:
+            require(not action and new and old != new and pos[0] == 0 and pos[1] == 1)
+            total += len(text(row["note"], 2000))
+        elif action in {"新增", "增加"}:
             require(not old and new)
         elif action == "删除":
             require(old and not new)
@@ -68,6 +82,8 @@ def validate(data, legal, digest, kind):
 
 
 def check_file(data, media, pages):
+    if data["format"] == EXPLAINED:
+        require(media == "xlsx")
     if media == "pdf":
         require(all(1 <= r["page"] <= pages for r in data["rows"]))
     else:
@@ -75,4 +91,7 @@ def check_file(data, media, pages):
 
 
 def public_table(data):
-    return {k: data[k] for k in ("beforeHeading", "afterHeading", "beforeColumn", "afterColumn", "rows")}
+    table = {k: data[k] for k in ("beforeHeading", "afterHeading", "beforeColumn", "afterColumn", "rows")}
+    if data["format"] == EXPLAINED:
+        table.update(noteHeading=data["noteHeading"], noteColumn=data["noteColumn"])
+    return table

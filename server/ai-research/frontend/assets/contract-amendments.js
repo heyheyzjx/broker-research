@@ -31,16 +31,27 @@
                 ![t.beforeHeading,t.afterHeading].every(s => typeof s === "string" && s.trim()) ||
                 t.beforeColumn === t.afterColumn ||
                 ![t.beforeColumn,t.afterColumn].every(n => Number.isInteger(n) && n > 0)) throw Error();
+            const explained = Object.hasOwn(t, "noteHeading") || Object.hasOwn(t, "noteColumn");
+            if (explained && (doc.kind !== "comparison" || doc.fileType !== "xlsx" ||
+                t.beforeHeading.replace(/\s/g, "") !== "原合同条款" ||
+                t.afterHeading.replace(/\s/g, "") !== "修改后合同条款" || t.noteHeading !== "修订说明" ||
+                ![t.beforeColumn,t.afterColumn,t.noteColumn].every(n => Number.isInteger(n) && n >= 1 && n <= 32) ||
+                new Set([t.beforeColumn,t.afterColumn,t.noteColumn]).size !== 3)) throw Error();
             const seen = new Set();
             for (const r of t.rows) {
                 const key = [doc.id,r.page,r.table,r.row].join(".");
                 if (seen.has(key) || ![r.page,r.table,r.row].every(Number.isInteger) ||
                     !(doc.fileType === "pdf" ? r.page >= 1 && r.page <= doc.pages : r.page === 0) ||
                     r.table < 1 || r.row < 1 || ![r.before,r.after,r.label,r.action].every(s => typeof s === "string") ||
-                    !r.before.trim() !== ["新增","增加"].includes(r.action) || !r.after.trim() !== (r.action === "删除")) throw Error();
+                    explained !== Object.hasOwn(r, "note")) throw Error();
+                if (explained) {
+                    if (typeof r.note !== "string" || !r.note.trim() || r.note.length > 4000 ||
+                        r.table !== 1 || r.action || !r.after.trim() || r.before.trim() !== r.before ||
+                        r.before === r.after) throw Error();
+                } else if (!r.before.trim() !== ["新增","增加"].includes(r.action) || !r.after.trim() !== (r.action === "删除")) throw Error();
                 seen.add(key);
                 const index = [doc.legal, doc.broker, doc.title, doc.version, doc.published, doc.effective,
-                    r.label, r.action, r.before, r.after].map(s => compact(s || "")).join(" ");
+                    r.label, r.action, r.before, r.after, r.note].map(s => compact(s || "")).join(" ");
                 result.push({doc, t, r, key, index});
             }
         }
@@ -57,10 +68,13 @@
         const fields = ["公示全称","券商","原件标题","版本标注","发布日期","生效或适用日","材料核对日",
             "原件定位","原表标注","原表条款","修订前列号","原表列名（前）","修订前摘录",
             "修订后列号","原表列名（后）","修订后摘录","官网原件","出处","存档编号"];
+        const notes = rows.some(({r}) => r.note);
+        if (notes) fields.push("说明列号","原表列名（说明）","修订说明");
         return encodeTable(fields, rows.map(({doc,t,r}) => [
             doc.legal,doc.broker,doc.title,doc.version,doc.published,doc.effective,doc.checked,
             position(r),r.action,r.label,t.beforeColumn,t.beforeHeading,r.before,
-            t.afterColumn,t.afterHeading,r.after,doc.url,doc.source,doc.id]));
+            t.afterColumn,t.afterHeading,r.after,doc.url,doc.source,doc.id,
+            ...(notes ? [t.noteColumn ?? "",t.noteHeading ?? "",r.note ?? ""] : [])]));
     }
 
     function create(tools) {
@@ -98,11 +112,16 @@
             button(links, "版本演进", "cl-link", () => showHistory(doc));
             files(links, doc);
             if (r.action || r.label) node(parent, "p", "ca-label", [r.action,r.label].filter(Boolean).join(" · "));
+            if (r.note) {
+                const note = node(parent, "section", "ca-explanation");
+                node(note, "strong", "ce-role", t.noteHeading + " · 原表第 " + t.noteColumn + " 列");
+                node(note, "p", "", r.note);
+            }
             const pair = node(parent, "div", "ce-pair");
             const before = displayed(r.before, doc.fileType === "pdf");
             const after = displayed(r.after, doc.fileType === "pdf");
             const wrapped = before !== r.before || after !== r.after;
-            const diff = diffMode && difference(before, after);
+            const diff = diffMode && (!r.note || before) && difference(before, after);
             for (const side of ["before","after"]) {
                 const old = side === "before";
                 const name = old ? "修订前" : "修订后";
@@ -110,7 +129,8 @@
                 node(card, "strong", "ce-role", name);
                 node(card, "div", "cl-date", "原表第 " + t[side+"Column"] + " 列 · " + t[side+"Heading"]);
                 if (!r[side]) {
-                    node(card, "p", "cl-note", "原表此格留空，变更形式标为“" + r.action + "”。");
+                    node(card, "p", "cl-note", r.action ? "原表此格留空，变更形式标为“" + r.action + "”。" :
+                        "原表此格留空，未单列变更类型。请结合修订说明和原件核对。");
                     continue;
                 }
                 const text = node(card, "div", "cl-prose cl-inline");
@@ -138,6 +158,10 @@
             node(context, "h3", "", "官网修订表");
             node(context, "span", "cl-count", names.length + " 家券商 · " + docs.length + " 份原件 · " + rows.length + " 行");
             node(box, "p", "cl-note ca-intro", "仅列已核对的原表行。摘录保留列名与位置，原件的颜色和划线请下载核对。适用范围以完整合同和公告为准。");
+            if (rows.some(({doc,r}) => r.note && (!state.broker || state.broker === doc.broker) &&
+                (!state.docId || state.docId === doc.id))) {
+                node(box, "p", "cl-note", "可搜索同一行的修订说明。说明单独列出，条款检索和差异标记只使用条款文字。");
+            }
             const filters = node(box, "div", "ca-filters");
             const broker = field(filters, "修订表券商", [["","全部券商"], ...names.map(n => [n,n])], state.broker);
             const doc = field(filters, "修订表原件", [["","全部原件"], ...available.map(d =>

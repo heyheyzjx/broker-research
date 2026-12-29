@@ -95,6 +95,37 @@ class AmendmentCatalog(TestCase):
         with self.assertRaises(ValueError):
             amendments.check_file(data, "pdf", 2)
 
+    def test_separate_explanation_column_never_infers_a_change_type(self):
+        data = revised(fixture())
+        data.update(format="margin-amendments/2", beforeHeading="原合同条款", afterHeading="修改后合同条款",
+                    noteColumn=4, noteHeading="修订说明", rows=[
+                        dict(page=0, table=1, row=8, label="", action="", before="甲", after="乙", note="口径调整"),
+                        dict(page=0, table=1, row=9, label="", action="", before="", after="丙", note="明确适用范围")])
+        self.assertEqual(amendments.validate(data, FULL, "b"*64, "comparison"), len("甲乙口径调整丙明确适用范围"))
+        amendments.check_file(data, "xlsx", 0)
+        for media in ("docx", "pdf", "xls"):
+            with self.assertRaises(ValueError):
+                amendments.check_file(data, media, 0)
+        exposed = amendments.public_table(data)
+        self.assertEqual(exposed["noteColumn"], 4)
+        self.assertEqual(exposed["rows"][1]["action"], "")
+        self.assertEqual(exposed["rows"][1]["before"], "")
+        self.assertNotIn("digest", exposed)
+        self.assertNotIn("noteHeading", amendments.public_table(revised(fixture())))
+        for override in (dict(noteColumn=3), dict(noteColumn=2), dict(noteColumn=True),
+                         dict(noteHeading="新增"), dict(format="margin-amendments/1"),
+                         dict(beforeHeading="修改后合同条款"), dict(afterHeading="原文")):
+            with self.subTest(override=override), self.assertRaises(ValueError):
+                amendments.validate({**data, **override}, FULL, "b"*64, "comparison")
+        with self.assertRaises(ValueError):
+            amendments.validate(data, FULL, "b"*64, "notice")
+        for override in (dict(action="新增"), dict(after=""), dict(before="丙"), dict(page=1), dict(table=2),
+                         dict(note=""), dict(note=None), dict(note="过长"*1001), dict(note="行\t号")):
+            case = deepcopy(data)
+            case["rows"][1].update(override)
+            with self.subTest(field=list(override)), self.assertRaises(ValueError):
+                amendments.validate(case, FULL, "b"*64, "comparison")
+
 
 class AmendmentDatabase(TestCase):
     def setUp(self):
