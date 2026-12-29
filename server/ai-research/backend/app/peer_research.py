@@ -147,11 +147,11 @@ class _OriginalText(HTMLParser):
             self.matches.update(q for q in self.quotes if q in data)
 
 
-def verified_quotes(item, body):
+def verified_quotes(item, body, candidates=changes):
     html = body.get("zh") if body.get("zhKind") == "original" else body.get("original")
     if not isinstance(html, str) or not html:
         return []
-    parser = _OriginalText({e.quote for e in changes(item)})
+    parser = _OriginalText({e.quote for e in candidates(item)})
     parser.feed(html)
     parser.close()
     return sorted(parser.matches)
@@ -281,11 +281,11 @@ class PublicPool(list):
     def classifications(self):
         return {}
 
-    def window(self, start, today, to_date):
+    def window(self, start, today, to_date, *, include_collected=False):
         result = PublicPool()
         result.classifications = self.classifications
         for item in self:
-            day = item.day if isinstance(item, DatedItem) else to_date(item["publishedAt"])
+            day = _report_day(item, to_date, include_collected)
             if day and start <= day <= today:
                 result.append(item)
         return result
@@ -294,16 +294,26 @@ class PublicPool(list):
 class DatedItem(dict):
     """保留筛选日期与来源，不改写公开池条目。"""
 
-    __slots__ = ("day", "disclosed")
+    __slots__ = ("day", "disclosed", "collected")
 
-    def __init__(self, item, day, disclosed=True):
+    def __init__(self, item, day, disclosed=True, collected=None):
         super().__init__(item)
         self.day = day
         self.disclosed = disclosed
+        self.collected = collected
+
+
+def _report_day(item, to_date, include_collected):
+    # 仅对读为未披露材料优先采用明确收录日。原快照、其他菜单和索引仍沿用时间线。
+    if isinstance(item, DatedItem):
+        return item.collected if include_collected and not item.disclosed and item.collected else item.day
+    if include_collected and not item.get("publishedAt"):
+        return to_date(item.get("discoveredAt")) or to_date(item.get("timelineAt"))
+    return to_date(item.get("publishedAt"))
 
 
 def research_rows(pool, aliases, to_date, today, *, days, signals, selected=False, q="",
-                  technology="", step="", cases=False):
+                  technology="", step="", cases=False, preserve_reports=False):
     """反馈按请求重读。索引只存不含反馈、个人信息或原文链接的分类结果。"""
     start = today - timedelta(days=days - 1) if days else None
     keywords = _org_keywords(aliases)
@@ -311,7 +321,7 @@ def research_rows(pool, aliases, to_date, today, *, days, signals, selected=Fals
     rows, seen = [], set()
     index = pool.classifications if isinstance(pool, PublicPool) else {}
     for item in pool:
-        day = item.day if isinstance(item, DatedItem) else to_date(item["publishedAt"])
+        day = _report_day(item, to_date, preserve_reports)
         if not day or day > today or (start and day < start) or not item.get("id") or item["id"] in seen:
             continue
         signal = signal_for(item, signals or {})
@@ -330,7 +340,7 @@ def research_rows(pool, aliases, to_date, today, *, days, signals, selected=Fals
                                           *map(str, row["tags"]), *row["orgs"]]))
             entry = (aliases, row, search, _report_key(row))
             # 只在首轮访问时建索引，控制单个 worker 的长期占用。
-            if isinstance(item, DatedItem) and len(index) < 4096 and len(search) <= 2048:
+            if isinstance(item, DatedItem) and day == item.day and len(index) < 4096 and len(search) <= 2048:
                 index[id(item)] = entry
         _, row, search, key = entry
         if any(term not in search for term in terms):
@@ -347,7 +357,15 @@ def research_rows(pool, aliases, to_date, today, *, days, signals, selected=Fals
             continue
         if cases and not row["action"]:
             continue
-        rows.append((key, row))
+        if preserve_reports:
+            # 对读在划分两期后才合并同文，保留每份材料各自的日期与入口。
+            collected = getattr(item, "collected", None) or to_date(item.get("discoveredAt"))
+            rows.append(dict(row, day=day.isoformat(), disclosed=getattr(item, "disclosed", bool(item.get("publishedAt"))),
+                             collected=collected.isoformat() if collected and collected <= today else ""))
+        else:
+            rows.append((key, row))
+    if preserve_reports:
+        return rows
     return _distinct_reports(rows)
 
 

@@ -96,13 +96,18 @@
 .pc-blank p {margin-bottom:16px}
 .pc-picker {width:min(440px,94vw);max-height:86dvh;padding:22px;border:1px solid var(--border);border-radius:14px;color:var(--text);margin:auto;box-shadow:0 18px 56px #14204824}
 .pc-picker::backdrop {background:#12244863}
-.pc-options,.pc-evidence .pc-entries {max-height:52dvh;overflow:auto;margin:16px 0}
+.pc-picker[open] {display:flex;flex-direction:column}
+.pc-picker[open]>:not(.pc-options,.pc-detail-scroll) {flex-shrink:0}
+.pc-options,.pc-detail-scroll {max-height:52dvh;overflow:auto;overscroll-behavior:contain;margin:16px 0}
 .pc-options label {display:flex;gap:6px;align-items:center;padding:12px 8px;border-radius:8px}
 .pc-options label:hover {background:var(--bg)}
 .pc-options span {font-size:12px;margin-left:auto;color:var(--text-dim)}
 .pc-bottom span {margin-right:auto;color:var(--text-dim)}
 .pc-evidence {width:min(660px,94vw)}
-.pc-evidence .pc-entries {margin-bottom:0;max-height:60dvh}
+.pc-detail-scroll {margin-bottom:0;max-height:60dvh}
+.pc-detail-period {background:var(--bg);padding:8px 12px;border-radius:6px}
+.pc-detail-scroll .pc-entries+.pc-detail-period {margin-top:20px}
+.pc-metadata {font-size:12px;color:var(--text-faint);margin:6px 0}
 .pc-evidence .pc-entries .pc-entry {padding-right:12px}
 .pc-evidence .pc-heading button {flex-shrink:0}
 @media(max-width:1250px){
@@ -157,3 +162,70 @@
 .pc-columns button {padding:5px 8px;flex-shrink:0;font-size:12px}
 .pc-repeats {color:var(--text-dim);font-size:12px;margin-bottom:8px}
 .pc-repeats summary {cursor:pointer;color:var(--accent)}
+.pc-repeats p {margin:5px 0}
+
+/* 同一组机构在七个业务环节之间切换。对照结果和可回查材料分列。 */
+.pc-review {overflow-wrap:anywhere}
+.pc-review .pc-heading {align-items:flex-start}
+.pc-review>.pc-heading p {max-width:35em}
+.pc-review .pc-heading .pc-controls {align-self:center}
+.pc-review-count {scroll-margin-top:72px;font-variant-numeric:tabular-nums}
+.pc-levels,.pc-review-pages,.pc-brief footer {display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pc-levels {margin-top:12px}
+.pc-levels button,.pc-review-pages button,.pc-brief footer button {font-size:12px;padding:6px 10px;border-radius:7px}
+.pc-levels button {font-variant-numeric:tabular-nums}
+.pc-review-pages {justify-content:center;gap:16px;margin-top:18px;color:var(--text-dim)}
+.pc-level {display:inline-block;font-size:12px;padding:3px 8px;border-radius:6px;line-height:1.55;font-weight:550;color:var(--text-dim);background:var(--bg-soft)}
+.pc-level:is(.pc-level-version,.pc-level-verified) {background:var(--pc-tint);color:var(--pc-green)}
+.pc-level:is(.pc-level-current,.pc-level-changed) {background:var(--accent-soft);color:var(--accent)}
+.pc-level:is(.pc-level-lead,.pc-level-undated,.pc-level-prior,.pc-level-partial) {background:#fff4dd;color:#885213}
+.pc-level:is(.pc-level-conflict,.pc-level-failed) {background:var(--seal-soft);color:var(--seal)}
+.pc-audit {border-block:1px solid var(--border)}
+.pc-audit-row {display:grid;grid-template-columns:1fr 1.35fr 2.4fr auto;gap:16px;align-items:center;padding:15px 4px}
+.pc-audit-row+.pc-audit-row {border-top:1px solid var(--border)}
+.pc-audit-row strong {font-weight:550}
+.pc-audit-row small,.pc-bands small {display:block;color:var(--text-dim);font-size:12px;font-variant-numeric:tabular-nums}
+.pc-audit-row .pc-audit-date {display:flex;flex-wrap:wrap;gap:1px 9px}
+#practice-room .pc-audit-row h3,.pc-audit-row p {margin-top:3px}
+.pc-audit-row p,.pc-bands p {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pc-audit-status {min-width:76px;text-align:center}
+.pc-audit-status button {display:block;margin:3px auto 0}
+.pc-brief {padding-block:18px;border-top:1px solid var(--border)}
+#practice-room .pc-brief h3 {font-size:15px;margin-top:0}
+.pc-brief h3 span {font-size:13px;font-weight:500;margin-left:12px;color:var(--accent)}
+.pc-brief .pc-level {flex-shrink:0}
+.pc-bands {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--bg);border-radius:9px;margin:12px 0}
+.pc-bands>div {padding:12px 16px}
+.pc-bands>div+div {border-left:1px solid var(--border)}
+.pc-bands>div>div+div {margin-top:8px;border-top:1px dashed var(--border-hi);padding-top:8px}
+.pc-bands strong,.pc-brief footer strong {color:var(--text);margin-right:8px}
+.pc-bands>div:first-child strong {color:var(--accent)}
+.pc-bands p {margin:6px 0;font-size:14px}
+.pc-brief footer {justify-content:space-between;color:var(--text-dim);gap:10px}
+.pc-brief footer p {flex:1 1 20em}
+.pc-brief footer button {color:var(--accent)}
+@media(max-width:1250px){
+    .pc-audit-row {grid-template-columns:1fr 1.2fr 2fr auto;gap:10px}
+}
+@media(max-width:740px){
+    .pc-audit-row {grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}
+    .pc-audit-row>div:nth-child(2) :is(strong,small) {display:inline;margin-right:6px}
+    .pc-audit-row>div:nth-child(3) {grid-column:1/-1}
+    .pc-audit-status {grid-column:2;grid-row:1/3}
+    .pc-bands {grid-template-columns:minmax(0,1fr)}
+    .pc-bands>div+div {border:0;border-top:1px solid var(--border)}
+    .pc-brief h3 span {display:block;margin:3px 0 0}
+    .pc-bands>div {padding:11px 12px}
+    .pc-brief footer button {width:100%;padding:8px}
+}
+@media(max-width:480px){
+    .pc-switch {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+    .pc-switch button:last-child:nth-child(odd) {grid-column:1/-1}
+    .pc-levels button {padding-inline:7px}
+    .pc-review-count {justify-content:space-between}
+    .pc-review-count label {margin-left:0}
+}
+@media(max-height:480px){
+    .pc-picker {max-height:94dvh;padding:12px}
+    .pc-options,.pc-detail-scroll {margin-top:8px}
+}

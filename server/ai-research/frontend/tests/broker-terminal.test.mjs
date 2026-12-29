@@ -385,6 +385,123 @@ test("来源故障优先于缺失，只有明确的 APP 目录才判断覆盖", 
     assert.equal(practice.absence(data, "news", "乙证券"), "未发现披露");
 });
 
+const checkedOrg = "示例机构";
+const directory = {
+    ...snapshot, scenes:[sampleScene],
+    products:[
+        {broker:checkedOrg, app_key:"a", app_name:"示例甲", stores:{app_store:"801", xiaomi:"invalid.one"}},
+        {broker:checkedOrg, app_key:"b", app_name:"示例乙", stores:{app_store:"802"}}
+    ],
+    conflicts:[weekPair.start,weekPair.end,weekPair.priorEnd].map(day=>({app_key:"b", provenance:"app_store", day}))
+};
+const appRecord = {...releases[1], broker:checkedOrg, app_key:"a", app_name:"示例甲", version:"2.0", scene:"extension",
+    day:weekPair.start, collected:weekPair.end, mentions:["批量展期"], stage:"版本说明", provenance:"app_store", source:"苹果"};
+const newsRecord = {kind:"news", broker:checkedOrg, scene:"order", title:"信用交易", source:"示例渠道",
+    id:"public-a", provenance:"summary", day:weekPair.start, disclosed:true, stage:"进展待核实",
+    quote:"信用交易新增批量下单", mentions:["批量委托"]};
+
+test("核查按七个环节、产品与商店独立列缺口，冲突不归入业务，仅收录日另外列示", () => {
+    const records = practice.prepare({...directory, records:[
+        appRecord, {...appRecord,version:"2.1",disclosed:false}, {...appRecord,version:"2.2",day:weekPair.priorEnd},
+        newsRecord, {...newsRecord,scene:"position",id:"p",verified:true,quote:"新增持仓明细"},
+        {...newsRecord,scene:"debt",id:"d",verified:true,quote:"新增负债查询"},
+        {...newsRecord,scene:"entry",id:"e"}, {...appRecord,reference:"其他业务"},
+        {...newsRecord,scene:"service"}, {...appRecord,app_key:"b",quote:"未来资料",day:"2026-12-27"}
+    ]});
+    const rows = practice.auditRows(directory, records, [checkedOrg],"",weekPair.start);
+    assert.deepEqual([...new Set(rows.map(r=>r.step?.name).filter(Boolean))],
+        ["开户与授信","担保品划转","信用委托","持仓与负债","合约展期","还款还券","风险与提醒"]);
+    assert.equal(rows.length, 7 * 4 + 2);
+    assert.equal(rows.filter(r=>r.level==="empty").length, 25);
+    assert.equal(rows.find(r=>r.level==="conflict").items.length, 0);
+    assert.equal(rows.find(r=>r.level==="conflict").storeId, "802");
+    assert.equal(rows.find(r=>r.level==="conflict").dates.size, 2);
+    assert.equal(rows.find(r=>r.level==="conflict").lastDay, weekPair.end);
+    assert.equal(rows.find(r=>r.level==="version").first.storeId, "801");
+    assert.equal(rows.find(r=>r.level==="verified").items.length, 2);
+    assert.equal(rows.find(r=>r.level==="lead").items.length, 2);
+    assert.equal(rows.find(r=>r.level==="undated").first.version, "2.1");
+    const csv = practice.reviewCSV(rows, null, weekPair.start, weekPair.end);
+    assert.equal(csv.split("\r\n").length, 1 + practice.reviewCount(rows));
+    assert.match(csv,/产品冲突/);
+    assert.match(csv,/"2026-12-26","2","仅目录标识/);
+    assert.match(csv,/"2026-12-20","2026-12-26","版本说明"/);
+    assert.match(csv,/store=app_store&version=2.0/);
+    assert.doesNotMatch(csv,/未来资料|其他业务|"2.2"/);
+    const store = practice.auditRows(directory, records, [checkedOrg],"xiaomi");
+    assert.equal(store.length, 7);
+    assert.ok(store.every(r=>r.level==="empty" && r.storeId==="invalid.one"));
+    assert.equal(practice.filter(records,"801", "app").length, 4);
+    const scoped = practice.auditRows(directory, [appRecord,{...appRecord, version:"3.0", clue:true, stage:"预告待核实"}], [checkedOrg],"app");
+    assert.equal(scoped.find(r=>r.level==="lead").first.version,"3.0");
+    assert.equal(scoped.find(r=>r.level==="version").items.length,1);
+    const ambiguous = practice.auditRows(directory,[{...appRecord,version:"体验版"}],[checkedOrg],"app");
+    assert.match(practice.reviewCSV(ambiguous,null,"",weekPair.end),/入口待核实/);
+});
+
+test("新闻同文转载按期合并，仍保留来源；同题、范围或阶段不同不能合并", () => {
+    const article = {...newsRecord,report:1};
+    const republication = {...article,id:"copy",source:"转载渠道"};
+    const prior = {...article,id:"prior",day:weekPair.priorEnd};
+    assert.equal(practice.editions([article,republication]).length,1);
+    assert.equal(practice.periodCell([prior,republication],weekPair).state,"same");
+    assert.equal(practice.meetingRows([article,republication,prior],[checkedOrg],weekPair).length,0);
+    for (const change of [{report:2},{stage:"试点或灰度"},{audience:"部分营业部"},{quote:"信用交易新增批量撤单"}]) {
+        const other = {...republication,...change};
+        assert.equal(practice.editions([article,other]).length,2);
+        assert.equal(practice.periodCell([prior,other],weekPair).state,"changed");
+    }
+    assert.equal(practice.editions([newsRecord,{...newsRecord,id:"similar"}]).length,2);
+    const all = practice.meetingRows([article,republication,prior],[checkedOrg],weekPair,false);
+    const csv = practice.reviewCSV(all,weekPair,"",weekPair.end);
+    assert.equal(csv.split("\r\n").length,4);
+    for (const id of ["public-a","copy","prior"]) assert.ok(csv.includes("selected="+id));
+});
+
+test("周会按业务动作列示阶段变化、范围和问题，筛选后逐条导出原始记录", () => {
+    const prior = {...newsRecord,id:"before",day:weekPair.priorEnd,stage:"预告待核实"};
+    const now = {...newsRecord,id:"after",stage:"试点或灰度",audience:"仅限部分客户",quote:" =1+2"};
+    const appPrior = {...appRecord, day:weekPair.priorStart};
+    const twin = {...appRecord, provenance:"xiaomi",source:"小米"};
+    const inputs = [appRecord,appPrior,twin,prior,now,{...now,day:weekPair.priorEnd,disclosed:false,quote:"日期未知"},
+        {...now,broker:"未选机构"}, {...now,reference:"借鉴"}, {...now,scene:"market",quote:"非七类业务"}];
+    const delta = practice.meetingRows(inputs,[checkedOrg],weekPair);
+    assert.equal(delta.length,1);
+    assert.equal(delta[0].label,"预告 → 试点或灰度");
+    assert.match(delta[0].question,/试点/);
+    assert.equal(delta[0].items.length,2);
+    const csv = practice.reviewCSV(delta,weekPair,"",weekPair.end);
+    assert.equal(csv.split("\r\n").length,3);
+    assert.match(csv,/"' =1\+2"/);
+    assert.match(csv,/仅限部分客户/);
+    assert.doesNotMatch(csv,/未选机构|日期未知|借鉴|非七类业务|小米/);
+    const all = practice.meetingRows(inputs,[checkedOrg],weekPair,false);
+    assert.equal(all.length,2);
+    assert.equal(practice.reviewCount(all),5);
+    assert.equal(all[1].label,"两期同文");
+    assert.equal(all[1].parts.now,1);
+    const unrelated = practice.meetingRows([prior,{...now,source:"其他渠道"}],[checkedOrg],weekPair);
+    assert.equal(unrelated[0].label,"材料有别");
+});
+
+test("来源故障暂缓周会判断；只读账号不显示产品目录、店内材料或冲突", () => {
+    const partial = {...directory,sources:{news:"unavailable",app:"ok"}};
+    const span = practice.periods(partial,7);
+    const records = practice.prepare({...partial,records:[appRecord,newsRecord]});
+    assert.equal(records.length,1);
+    const meeting = practice.meetingRows(records,[checkedOrg],span);
+    assert.equal(meeting[0].label,"暂缓比较");
+    assert.doesNotMatch(practice.reviewCSV(meeting,span,"",span.end),/仅本期有|仅上期有/);
+    const sources = practice.auditRows(partial,records,[checkedOrg]);
+    assert.equal(sources.filter(r=>r.level==="failed").length,7);
+    const restricted = {...directory,sources:{news:"ok",app:"restricted"}};
+    const allowed = practice.prepare({...restricted,records:[appRecord,newsRecord]});
+    assert.deepEqual(allowed.map(r=>r.kind),["news"]);
+    const rows = practice.auditRows(restricted,allowed,[checkedOrg]);
+    assert.equal(rows.length,7);
+    assert.doesNotMatch(practice.reviewCSV(rows,null,"",weekPair.end),/苹果|小米|801|示例甲|产品冲突|broker-terminal/);
+});
+
 test("超过单次上限的演进按来源分别拼接，合并原文不丢导出行", async () => {
     const fields=[["items","version_total"],["store_hints","store_total"],["wechat","wechat_total"]];
     const totals=[1003, 1, 500];

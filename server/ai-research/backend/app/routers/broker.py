@@ -166,7 +166,8 @@ def _aihot_with_original_url(mapped, item_id, *, verify=None):
     mapped["url"] = links.get("original") or None
     if verify is not None:
         from app.peer_research import verified_quotes
-        mapped["verified"] = verified_quotes(verify, detail.get("body") or {})
+        from app.practices import practice_changes
+        mapped["verified"] = verified_quotes(verify, detail.get("body") or {}, practice_changes)
     return mapped
 
 
@@ -1058,7 +1059,8 @@ def _load_pool():
             "selected": bool(r.get("selected")),
             "source": ((r.get("source") or {}).get("name")) or "",
             "publishedAt": published,
-        }), _aihot_cn_date(published), disclosed=bool(r.get("publishedAt"))))
+        }), _aihot_cn_date(published), disclosed=bool(r.get("publishedAt")),
+            collected=_aihot_cn_date(r.get("discoveredAt"))))
     _POOL_CACHE["items"] = recs
     _POOL_CACHE["ts"] = time.monotonic()
     return recs
@@ -1272,11 +1274,13 @@ def practices(request: Request, response: Response, days: int = Query(365, ge=0,
     rows = []
     response.headers["Cache-Control"] = "private, no-store"
     sources = {"news": "disabled", "app": "restricted"}
+    audit = {}
     if _aihot_enabled():
         try:
             pool = _pool_all()
             if start:
-                pool = (pool if isinstance(pool, PublicPool) else PublicPool(pool)).window(start, today, _aihot_cn_date)
+                pool = (pool if isinstance(pool, PublicPool) else PublicPool(pool)).window(
+                    start, today, _aihot_cn_date, include_collected=True)
             signals = broker_feedback.research_signals(pool)
             rows = list(news_evidence(pool, _TOPIC_META, _aihot_cn_date, today, days, signals))
             sources["news"] = "ok"
@@ -1285,14 +1289,14 @@ def practices(request: Request, response: Response, days: int = Query(365, ge=0,
     if user["is_admin"] or any(m["code"] == "broker-terminal" for m in visible_menus(user)):
         try:
             with deps.SessionLocal() as db:
-                apps = list(app_evidence(db, today, start))
+                apps = list(app_evidence(db, today, start, audit=audit))
             rows.extend(apps)
             sources["app"] = "ok"
-        except SQLAlchemyError:
+        except (SQLAlchemyError, ValueError):
             sources["app"] = "unavailable"
     if "ok" not in sources.values():
         raise HTTPException(status_code=503, detail="当前没有可读取的公开材料，请稍后重试")
-    return comparison(rows, today, start, sources)
+    return comparison(rows, today, start, sources, audit=audit)
 
 
 @router.get("/broker/research/{item_id}")
