@@ -266,6 +266,7 @@ export function relativeView(s) {
     "超额拆解",
     flex(
       btn("test-tab", "返回总览", { arg: "overview", cls: "text" }) +
+        btn("test-tab", "开盘前后", { arg: "sessions", after: "arrow" }) +
         btn("export-relative", "导出拆解", { arg: "summary", icon: "down", disabled: !a.n }),
       "wrap",
     ),

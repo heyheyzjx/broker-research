@@ -6,9 +6,10 @@ import { csv, fileNames } from "../engine/csv.js";
 
 import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=decisions1";
 import { h, num, compact, icon, flex, heading, note, table, jump, input, label, toggle, tag, btn } from "./elements.js";
-import { appHeader, innerTabs, helpPane } from "./header.js?v=rolling1";
+import { appHeader, innerTabs, helpPane } from "./header.js?v=sessions1";
 import { holdingCSV, holdingLocation } from "./holdings.js";
-import { relativeView, relativeCSV } from "./relative.js";
+import { relativeView, relativeCSV } from "./relative.js?v=sessions1";
+import { sessionView, sessionCSV } from "./sessions.js";
 import { rollingView, rollingCSV, rollingSpec } from "./rolling.js";
 import { levelView, levelCSV } from "./levels.js?v=decisions1";
 import { cohortView, cohortCSV } from "./cohorts.js?v=decisions1";
@@ -183,6 +184,7 @@ export function launch(root, { worker, owner, offline = false }) {
     if (s.tab === "segments") return segmentView(s);
     if (s.tab === "freeze") return frozen(s);
     if (s.tab === "relative") return relativeView(s);
+    if (s.tab === "sessions") return sessionView(s);
     if (s.tab === "overview") return overview(s);
     return experiments(s);
   }
@@ -292,6 +294,8 @@ export function launch(root, { worker, owner, offline = false }) {
     s.calibration = null;
     const metric = selectMetric(result);
     s.rolling = { span: 20, offset: -1, quality: "daily", year: "", outcome: "all", sort: "last" };
+    s.sessionReport = null;
+    s.sessions = { account: "account", scope: "all", sort: "last", year: "all" };
     s.relative = { group: "directions", key: "", sort: "last" };
     s.levels = { metric, lookback: 60, horizon: 20, signal: "any", phase: 0, year: "", filter: "all" };
     s.chartMetric = metric;
@@ -376,6 +380,8 @@ export function launch(root, { worker, owner, offline = false }) {
     if (view !== "review") check(!s.blind, "请先结束盲复盘");
     const mode = tab || { study: "editor", backtest: "overview", review: "trades", library: "plans" }[view];
     if (mode === "outcomes" || mode === "holdings") check(!s.blind, "请先结束盲复盘");
+    if (view === "backtest" && mode === "sessions" && !s.sessionReport)
+      s.sessionReport = await compute("sessions");
     if (view === "study" && mode === "events") s.events = await compute("events", s.eventConfig);
     if (view === "study" && mode === "scan") s.scanned = await compute("scan");
     if (view === "review" && mode === "forecast") await predict();
@@ -458,6 +464,7 @@ export function launch(root, { worker, owner, offline = false }) {
     const val = await compute("blind", { date });
     s.blind = true;
     s.trace = null;
+    s.sessionReport = null;
     s.timing.data = s.vintages.data = s.capital.data = null;
     s.result = val;
     s.index = val.days.length - 1;
@@ -801,6 +808,14 @@ export function launch(root, { worker, owner, offline = false }) {
           else if (k === "offset") s.rolling.offset = v === "any" ? -1 : Number(v.slice(1));
           else if (k === "year") s.rolling.year = v === "all" ? "" : v.slice(1);
           else s.rolling[k] = v;
+          clearPage();
+          render();
+          $('[data-input="' + input + '"]').focus({ preventScroll: true });
+        }
+        return;
+      case "sessions":
+        if (changed && !s.blind && s.view === "backtest" && s.tab === "sessions" && own(s.sessions, k)) {
+          s.sessions[k] = v;
           clearPage();
           render();
           $('[data-input="' + input + '"]').focus({ preventScroll: true });
@@ -1283,6 +1298,12 @@ export function launch(root, { worker, owner, offline = false }) {
           $(".cohort-ledger").scrollIntoView({ block: "start" });
           return;
         }
+        if (s.view === "backtest" && s.tab === "sessions" && !currentModal) {
+          s.page = Number(arg);
+          render();
+          $(".session-ledger").scrollIntoView({ block: "start" });
+          return;
+        }
         if (s.view === "backtest" && s.tab === "relative" && !currentModal) {
           s.page = Number(arg);
           render();
@@ -1368,6 +1389,9 @@ export function launch(root, { worker, owner, offline = false }) {
         $('[data-input="relative~key"]').focus({ preventScroll: true });
         $(".rel-ledger").scrollIntoView({ block: "start" });
         return;
+      case "session-csv":
+        cleanOnly();
+        return download(s.result.code + "-sessions-" + arg + ".csv", sessionCSV(s, arg), "text/csv;charset=utf-8");
       case "export-relative":
         cleanOnly();
         check(!s.blind && s.view === "backtest" && s.tab === "relative", "请先打开超额拆解");

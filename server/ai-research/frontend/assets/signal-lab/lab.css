@@ -2651,6 +2651,22 @@
 .siglab .rel-factor:first-child { background: var(--land); color: var(--muted); font-size: 13px; }
 .siglab .rel-factor > :first-child { text-align: left; }
 .siglab .rel-ledger { scroll-margin-top: 70px; }
+.siglab .session-ledger { scroll-margin-top: 70px; }
+.siglab .session-controls { display: grid; grid-template-columns: 1fr 1.6fr 1fr 1.3fr; }
+.siglab .session-controls select { width: 100%; }
+@container lab (max-width: 780px) {
+  .siglab .session-controls { grid-template-columns: minmax(118px,1fr) minmax(0,1.6fr); }
+}
+@container lab (max-width: 347px) {
+  .siglab .session-controls { grid-template-columns: minmax(0,1fr); }
+}
+.siglab .session-totals .lab-table { width: 100%; min-width: 0; }
+.siglab .session-totals .lab-table td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.siglab .session-totals .lab-table th { min-width: 64px; white-space: normal; }
+@media (max-width: 600px) {
+  .siglab .session-totals .lab-table :is(th, td) { font-size: 12px; padding: 7px 4px; }
+  .siglab .session-totals .lab-table th:first-child { width: 22%; }
+}
 .siglab .rel-groups .lab-button, .siglab .rel-daily .lab-button { padding-inline: 0; }
 @container lab (max-width: 640px) {
   .siglab .lab-flex.rel-open { justify-content: space-between; margin: 0; }

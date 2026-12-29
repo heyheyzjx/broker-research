@@ -72,7 +72,7 @@ export function innerTabs(s) {
   if (s.view === "library" || s.view === "review") return "";
   return s.view === "study"
     ? tabs(researchModes, s.tab, "tab", "sub-nav study-nav")
-    : tabs(scenarios, s.tab === "relative" ? "overview" : s.tab === "rolling" ? "segments" : s.tab, "tab", "sub-nav");
+    : tabs(scenarios, ["relative", "sessions"].includes(s.tab) ? "overview" : s.tab === "rolling" ? "segments" : s.tab, "tab", "sub-nav");
 }
 export function helpPane() {
   return (
