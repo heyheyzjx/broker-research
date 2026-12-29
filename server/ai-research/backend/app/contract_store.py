@@ -9,7 +9,7 @@ import re
 
 import sqlalchemy as sa
 
-from app import contract_amendments
+from app import contract_amendments, contract_outline
 from app import margin_contracts as catalog
 
 SCHEMA = "margin_archive"
@@ -161,7 +161,7 @@ def authorized(con, current, requested=None):
     q = (sa.select(editions.c.id, editions.c.legal, editions.c.digest, editions.c.kind,
                    editions.c.created, citations.c.batch, citations.c.provenance,
                    files.c.size, files.c.media, readings.c.pages, readings.c.state, readings.c.count,
-                   readings.c.id.label("reading"))
+                   readings.c.text_hash, readings.c.id.label("reading"))
          .select_from(citations.join(editions, editions.c.id == citations.c.edition)
                       .join(readings, sa.and_(readings.c.id == citations.c.reading,
                                               readings.c.edition == editions.c.id))
@@ -189,6 +189,10 @@ def authorized(con, current, requested=None):
         # Preserve the old bytes without serving a file whose explicit approval has lapsed.
         if retained and (r["id"] in current.records or "attachmentNumber" in entry):
             continue
+        if "outline" in entry:
+            contract_outline.validate(entry["outline"], legal, r["digest"], r["kind"])
+            contract_outline.check_reading(entry["outline"], r["media"], r["state"], r["pages"],
+                                           r["count"], r["text_hash"])
         instant = r["created"]
         if instant.tzinfo is None:
             instant = instant.replace(tzinfo=timezone.utc)
@@ -207,12 +211,21 @@ def search_key(current, records):
     return fingerprint([current.batch, sorted((r["id"], r["reading"], r["count"]) for r in records)])
 
 
+def reading_key(current, row):
+    # The same file can be re-transcribed without changing its edition id or clause count.
+    return fingerprint([current.batch, row["id"], row["reading"]])
+
+
 def library(con, current, *, amendments=False):
     result = authorized(con, current)
     revision = search_key(current, result)
     tables = []
     ids = {r["catalogId"]: r["id"] for r in result if not r["retained"]}
     for row in result:
+        if row["state"] == "indexed":
+            row["readingKey"] = reading_key(current, row)
+        if "outline" in row:
+            row["outline"] = dict(marks=contract_outline.locators(row["outline"]))
         row.pop("reading")
         row.pop("digest")
         # Replaced files remain readable, but their superseded transcriptions are withdrawn.
@@ -244,4 +257,9 @@ def read(con, current, uid, file=False):
     data = [dict(ordinal=r["ordinal"], label=r["label"], chapter=r["chapter"], section=r["section"], body=r["body"],
                  firstPage=r["first_page"], lastPage=r["last_page"]) for r in provisions]
     check(len(data) == row["count"] and all(i == c["ordinal"] for i, c in enumerate(data, 1)))
-    return dict(id=uid, state=row["state"], count=row["count"], pages=row["pages"], clauses=data)
+    result = dict(id=uid, state=row["state"], count=row["count"], pages=row["pages"], clauses=data)
+    if row["state"] == "indexed":
+        result["readingKey"] = reading_key(current, row)
+    if "outline" in row:
+        result["outline"] = dict(marks=row["outline"]["marks"])
+    return result

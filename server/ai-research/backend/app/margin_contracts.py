@@ -11,14 +11,14 @@ from urllib.parse import parse_qsl, quote, unquote, urlsplit, urlunsplit
 
 from sqlalchemy.exc import SQLAlchemyError
 
-from app import contract_amendments, contract_attachments, wechat_pool
+from app import contract_amendments, contract_attachments, contract_outline, wechat_pool
 
 log = logging.getLogger(__name__)
 CN = timezone(timedelta(hours=8))
 INDEX = Path(__file__).parent / "data" / "margin-contracts.json"
 KINDS = ("contract", "notice", "supplement", "comparison")
 FIELDS = {"broker", "title", "url", "source", "kind", "checked", "published", "effective",
-          "version", "evidence", "digest", "topics", "related", "amendments", "attachment"}
+          "version", "evidence", "digest", "topics", "related", "amendments", "attachment", "outline"}
 HOST = re.compile(r"(?=.{4,253}$)(?:(?!-)[a-z0-9-]{1,63}(?<!-)\.)+[a-z]{2,24}")
 NAME = re.compile(r"(?:融资融券|两融|信用交易)(?:业务|交易|服务|客户|投资者|业务客户|业务交易|委托)?(?:补充)?(?:合同|协议)")
 AMEND = re.compile(r"修订|修[正改]|发布|调整部分条款|调整|变更|更新|启用|[新换]版|废止|补充|公示|签署|重签|重新签订|替换")
@@ -231,6 +231,9 @@ def listing(doc, *, include_amendments=False):
         exposed = dict(broker=broker, title=title, kind=kind, url=url, source=source, checked=checked,
                        published=published, effective=effective, version=short(record.get("version", ""), 60, True),
                        evidence=evidence, topics=topics, related=related, verified=True, collected="")
+        if "outline" in record:
+            contract_outline.validate(record["outline"], sources[broker]["legal"], digest, kind)
+            exposed["outline"] = record["outline"]
         if "amendments" in record:
             table = record["amendments"]
             characters += contract_amendments.validate(table, sources[broker]["legal"], digest, kind)
@@ -252,7 +255,7 @@ def listing(doc, *, include_amendments=False):
                 raise ValueError("编号附件不能复用为独立链接")
             other = records[digests[key]]
             if any(other.get(k) != exposed.get(k) for k in
-                   ("kind", "effective", "version", "published", "topics", "evidence", "amendments")):
+                   ("kind", "effective", "version", "published", "topics", "evidence", "amendments", "outline")):
                 raise ValueError("同一材料存在矛盾信息")
             other["related"] = other["related"] + [v for v in related if v not in other["related"]]
             urls[url] = digests[key]
@@ -273,6 +276,7 @@ def listing(doc, *, include_amendments=False):
         row["related"] = linked
         if not include_amendments:
             row.pop("amendments", None)
+            row.pop("outline", None)
     contract_attachments.associate(pending, records, urls, digests)
     return tuple(sources.values()), owners, tuple(records.values()), frozenset(urls), registry
 

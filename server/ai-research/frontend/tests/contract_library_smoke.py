@@ -207,6 +207,57 @@ def editions(page, texts, width):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
 
 
+def outline_check(browser, width):
+    page = browser.new_page(viewport={"width": width, "height": 810}, accept_downloads=True)
+    page.set_default_timeout(6000)
+    data, library, texts = fixture()
+    uid = format(3, "032x")
+    doc = next(d for d in library["documents"] if d["id"] == uid)
+    quote = "双方约定的保证金比例"
+    mark = dict(ordinal=3, page=4)
+    doc.update(outline=dict(marks=[mark]), readingKey="a"*64)
+    texts[uid].update(pages=doc["pages"], readingKey=doc["readingKey"], outline=dict(marks=[dict(mark, quote=quote)]))
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(API, lambda r: r.fulfill(json=data))
+    page.route(INDEX, lambda r: r.fulfill(json=library))
+    page.route(INDEX+"/*", lambda r: r.fulfill(json=texts[r.request.url.split("/")[-1]]))
+    page.goto(PAGE+"?view=contracts&category=history&tag="+uid+"&mode=松屿证券")
+    page.locator(".cl-proofreader").get_by_role("button", name="第 4 页 · 第 3 条").click()
+    expect(page.locator(".cl-part")).to_have_value("a3")
+    expect(page.locator(".cl-reading .cl-proofreader")).to_contain_text(quote)
+    expect(page.locator(".cl-prose")).not_to_contain_text("疑字")
+    rows = export(page, ".cl-compare-tools button:has-text('导出对比')")
+    assert len(rows) == 1 and quote in rows[0]["原件疑字（整段）"] and "疑字" not in rows[0]["存档文字"]
+    assert rows[0]["转写方式"] == "按 PDF 字形转写"
+    page.get_by_text("按 PDF 页码查条款").click()
+    control = page.get_by_label("第 1 列 PDF 页码")
+    expect(control.locator("option")).to_have_count(5)
+    expect(control).to_have_value("3")
+    links = page.locator(".cl-page-links button")
+    expect(links).to_have_count(2)
+    control.select_option("4")
+    expect(links.first).to_contain_text("续 · 第3条")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    links.last.click()
+    expect(page.locator(".cl-part")).to_have_value("a4")
+    expect(page.locator(".cl-reading .cl-proofreader")).to_have_count(0)
+    expect(page.locator(".cl-prose")).to_contain_text("<img")
+    expect(page.locator(".cl-prose img")).to_have_count(0)
+    page.reload()
+    expect(page.locator(".cl-part")).to_have_value("a4")
+    texts[uid]["readingKey"] = "b"*64
+    page.reload()
+    expect(page.locator(".cl-position")).to_contain_text("目录与正文版本不一致")
+    expect(page.get_by_role("button", name="导出对比 CSV")).to_be_disabled()
+    expect(page.locator(".cl-prose")).to_have_count(0)
+    texts[uid]["readingKey"] = "a"*64
+    page.get_by_role("button", name="刷新页面").click()
+    expect(page.locator(".cl-part")).to_have_value("a4")
+    assert not errors, errors
+    page.close()
+
+
 def edition_guards(browser):
     page = browser.new_page()
     data, library, texts = fixture()
@@ -678,6 +729,7 @@ if __name__ == "__main__":
         for width in (1440, 390, 320):
             check(browser, width)
             revisions(browser, width)
+            outline_check(browser, width)
             changes(browser, width)
             calendar_dates(browser, width)
             searches(browser, width)

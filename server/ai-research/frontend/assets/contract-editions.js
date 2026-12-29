@@ -107,12 +107,16 @@
     }
 
     function table(docs, rows, query) {
+        const transcribed = docs.some(d => d.outline);
+        const notes = (doc, c) => doc.outline && c ? ["按 PDF 字形转写", ...(c.checks || [])
+            .map(m => "原件疑字 · 第 " + m.page + " 页「" + m.quote + "」")].join(" · ") : "";
         const columns = ["合同", "版本", "发布", "生效或适用", "存档编号", "入库", "原件", "章", "节", "条号", "页码"];
         const fields = ["公示全称", "关键词", "核对类型", ...["基准", "对照"].flatMap(prefix => columns.map(k => prefix + k)),
-            "基准节选", "对照节选"];
+            "基准节选", "对照节选", ...(transcribed ? ["基准转写提示", "对照转写提示"] : [])];
         const side = (doc, c) => [doc.title, doc.version, doc.published, doc.effective, doc.id, doc.archived,
             doc.url, c?.chapter || "", c?.section || "", c?.label || "", pages(c)];
-        const lines = rows.map(r => [docs[0].legal, query, labels[r.kind], ...side(docs[0], r.left), ...side(docs[1], r.right), ...previews(r)]);
+        const lines = rows.map(r => [docs[0].legal, query, labels[r.kind], ...side(docs[0], r.left), ...side(docs[1], r.right), ...previews(r),
+            ...(transcribed ? [notes(docs[0], r.left), notes(docs[1], r.right)] : [])]);
         return {fields, lines};
     }
 
@@ -159,6 +163,7 @@
                 menu.onchange = () => change(docs.map((d,j) => i === j ? lookup(menu.value) : d));
                 node(card, "div", "ce-title", r.title);
                 node(card, "div", "cl-note", dates(r) + " · " + r.count + " 条");
+                if (r.outline) node(card, "div", "cl-note", "按 PDF 字形转写，使用前请核对存档原件。");
                 files(node(card, "div", "cl-actions"), r);
                 const related = r.related.map(lookup).filter(d => d && d.legal === r.legal &&
                     ["comparison","notice"].includes(d.kind));
@@ -190,6 +195,8 @@
                 if (!c) return message(card, "这侧没有选定条文。");
                 node(card, "strong", "ce-heading", title(c));
                 if (pages(c)) node(card, "div", "cl-pages", "PDF 第 " + pages(c) + " 页");
+                for (const mark of c.checks || [])
+                    node(card, "div", "cl-proofreader", "原件疑字 · 第 " + mark.page + " 页「" + mark.quote + "」按原样收录。");
                 const text = node(card, "div", "cl-prose cl-inline");
                 text.tabIndex = 0;
                 text.setAttribute("aria-label", which + "合同 " + c.label);
@@ -330,9 +337,14 @@
                 const rows = pairs(...versions.map(v => v.parts.map(p => p.items[0])));
                 hint.remove();
                 review(docs, rows);
-            }).catch(() => {
+            }).catch(error => {
                 if (!valid()) return;
                 hint.remove();
+                if (error?.staleReading) {
+                    message(box, "目录与正文版本不一致，请刷新后核对。");
+                    button(box, "刷新页面", "cl-action", () => location.reload());
+                    return;
+                }
                 message(box,"暂时无法同时核对两份完整条款，请重试或下载原件。");
                 button(box,"重新核对","cl-action",rerender);
             });

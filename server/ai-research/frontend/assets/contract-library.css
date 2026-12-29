@@ -397,3 +397,21 @@ th:first-child .cl-pos { color: var(--accent); }
     .cs-distribution { padding: 0 9px; }
     .cs-summary .cl-count { font-size: 12px; margin-left: 6px; }
 }
+
+/* Page references and transcription checks are separate from the issuer's words. */
+.cl-guide { margin: 6px 0 0; min-width: 0; font-size: 13px; color: var(--text); }
+.cl-guide summary { cursor: pointer; color: var(--accent); line-height: 1.75; width: fit-content; }
+.cl-guide[open] { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.cl-guide .mc-select { width: 100%; margin-top: 6px; }
+.cl-page-links { display: grid; gap: 4px; max-height: 204px; overflow-y: auto; margin-top: 6px; }
+.cl-guide .cl-link {
+    padding: 5px 8px; text-align: left; line-height: 1.6; border-radius: 6px;
+    overflow-wrap: anywhere; white-space: normal; color: var(--text);
+}
+.cl-guide .cl-link:hover,.cl-guide .cl-link[aria-current] { background: var(--accent-mid); color: var(--accent); }
+.cl-proofreader {
+    margin: 7px 0; padding: 5px 10px; background: var(--bg); border-left: 2px solid var(--accent);
+    color: var(--text-dim); font-size: 12px; line-height: 1.75; overflow-wrap: anywhere;
+}
+.cl-proofreader strong { color: var(--text); }
+.cl-proofreader .cl-link { padding: 2px 5px; margin-left: 4px; white-space: normal; }

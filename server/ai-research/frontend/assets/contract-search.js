@@ -136,15 +136,23 @@
         return batches.flat();
     }
 
+    function outlineHint(doc, hit) {
+        if (!doc.outline || !hit.ordinal) return "";
+        const pages = doc.outline.marks.filter(m => m.ordinal === hit.ordinal).map(m => m.page);
+        return "按 PDF 字形转写" + (pages.length ? " · 原件疑字请核对第 " + pages.join("、") + " 页" : "");
+    }
+
     function csv(list, query, encodeTable, words=null) {
+        const transcribed = list.some(({doc, hit}) => outlineHint(doc, hit));
         const heading=words?["业务专题","检索词（任一）","正文首个匹配词","修订前首个匹配词","修订后首个匹配词"]:["关键词"];
         const fields=hit => words?[query,words.join("、"), ...[hit.snippet, hit.before, hit.after]
             .map(part=>visiblePhrase(part, words))]:[query];
         return encodeTable([...heading,"公示全称","券商","材料类型","原件标题","原件版本","发布日期","生效或适用日",
-            "旧存档","原件定位","原表标注","正文检索片段","修订前匹配片段","修订后匹配片段","官网原件","出处","存档编号","位置编号"],
+            "旧存档","原件定位","原表标注","正文检索片段","修订前匹配片段","修订后匹配片段","官网原件","出处","存档编号","位置编号",
+            ...(transcribed ? ["转写提示"] : [])],
         list.map(({doc,hit,group,key}) => [...fields(hit),doc.legal,doc.broker,groups[group],doc.title,doc.version,
             doc.published,doc.effective,doc.retained ? "是":"否",position(hit),hit.action||"",
-            hit.snippet||"",hit.before||"",hit.after||"",doc.url,doc.source,doc.id,key]));
+            hit.snippet||"",hit.before||"",hit.after||"",doc.url,doc.source,doc.id,key,...(transcribed ? [outlineHint(doc, hit)] : [])]));
     }
 
     function create(tools) {
@@ -315,6 +323,8 @@
                     node(info,"span","cl-count",position(hit));
                     node(item,"div","cl-note cs-caption",[doc.title,doc.version,doc.published && doc.published+" 发布",
                         doc.effective && doc.effective+" 生效或适用",doc.retained && "旧存档"].filter(Boolean).join(" · "));
+                    const hint = outlineHint(doc, hit);
+                    if (hint) node(item, "div", "cl-proofreader", hint);
                     const sample = (label,value) => {
                         if (!value) return;
                         const line=node(item,"p","cs-text");
