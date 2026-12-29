@@ -957,7 +957,22 @@ class Lab:
         frozen = self.download("freeze")
         self.upload("open-freeze", frozen)
         self.root.get_by_text("续验结果", exact=True).wait_for()
+        self.root.get_by_text("续验盈亏从哪里来", exact=True).wait_for()
         self.ready()
+        continued = self.rows("carry-csv")
+        assert continued and continued[0]["日期"] > json.loads(frozen)["cutoff"]
+        assert continued[-1]["日期"] == continued[-1]["续验截止日"]
+        assert all(r["冻结编号"] == json.loads(frozen)["id"] for r in continued)
+        cents = lambda n: round(float(n) * 100)
+        assert sum(cents(r["当日盈亏(元)"]) for r in continued) == (
+            cents(continued[-1]["收盘权益(元)"]) - cents(continued[0]["冻结收盘权益(元)"]))
+        dates = self.root.locator(".carry-lots [data-act=carry-day]")
+        if dates.count():
+            day = dates.first.inner_text()
+            dates.first.click()
+            self.root.locator("dialog[open]").get_by_text(day + " · 续验依据", exact=True).wait_for()
+            self.click("close")
+            assert dates.first.inner_text() == day
         self.click("window-open", "extension")
         assert "连续账户" in self.root.locator("dialog").inner_text()
         self.click("close")

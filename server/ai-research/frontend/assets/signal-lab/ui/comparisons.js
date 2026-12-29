@@ -1,3 +1,4 @@
+import { carryView } from "./carry.js";
 import { traceView } from "./rule-trace.js";
 import { revisionsView } from "./vintages.js";
 import { timingView, timingResults } from "./timing.js?v=vintages1";
@@ -482,6 +483,7 @@ export function frozen(s) {
               ["续验平仓", p.later.n + " 笔", "另有跨期 " + p.crossing + " 笔"],
               ["续验胜率", pct(p.later.winRate, 1, false), "剔除冻结前信号"],
             ]) +
+            carryView(s) +
             accountTable([["承接冻结账户", p.window]], "续验账户表现") +
             sampleSummary(p.window.sample, p.window) +
             note(
