@@ -7,6 +7,7 @@ import "./contract-amendments.cases.mjs";
 import "./contract-search.cases.mjs";
 import "./contract-changes.cases.mjs";
 import "./contract-objections.cases.mjs";
+import "./contract-conditions.cases.mjs";
 import "./practice-contracts.cases.mjs";
 
 const require = createRequire(import.meta.url);

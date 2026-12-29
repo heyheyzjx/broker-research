@@ -871,7 +871,7 @@ def margin_contracts(response: Response):
         raise HTTPException(503, detail="两融合同目录暂不可用，请稍后重试") from exc
 
 
-def _contract_read(response, uid=None, download=False, *, amendments=False, search=None, subject=None):
+def _contract_read(response, uid=None, download=False, *, amendments=False, search=None, subject=None, conditions=False):
     from urllib.parse import quote
 
     from sqlalchemy.exc import SQLAlchemyError
@@ -884,10 +884,14 @@ def _contract_read(response, uid=None, download=False, *, amendments=False, sear
     if uid is not None and not contract_store.ID.fullmatch(uid):
         raise HTTPException(404, "未找到可查看的合同存档", headers=headers)
     try:
+        if conditions and (uid is not None or amendments or subject is not None or search is not None):
+            raise HTTPException(422, "条件对读应单独查询", headers=headers)
         scope = contract_store.active()
         if uid is None and not scope.records and search is None and subject is None:
             return {"checked": scope.day, "documents": []}
         with engine.connect() as con:
+            if conditions:
+                return contract_store.condition_report(con, scope)
             if search is not None or subject is not None:
                 if amendments or uid is not None:
                     raise contract_search.NarrowQuery()
@@ -916,8 +920,9 @@ def _contract_read(response, uid=None, download=False, *, amendments=False, sear
 
 
 @router.get("/broker/margin-contracts/library")
-def contract_library(response: Response, amendments: bool = False, search: str | None = None, subject: str | None = None):
-    return _contract_read(response, amendments=amendments, search=search, subject=subject)
+def contract_library(response: Response, amendments: bool = False, search: str | None = None,
+                     subject: str | None = None, conditions: bool = False):
+    return _contract_read(response, amendments=amendments, search=search, subject=subject, conditions=conditions)
 
 
 @router.get("/broker/margin-contracts/library/{uid}")

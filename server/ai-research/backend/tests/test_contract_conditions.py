@@ -1,0 +1,214 @@
+"""Synthetic, optional and edition-bound condition excerpts."""
+from copy import deepcopy
+from hashlib import sha256
+from io import BytesIO
+import json
+from unittest import TestCase
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+import sqlalchemy as sa
+
+from app import contract_archive as archive, contract_conditions as conditions, contract_store as store
+from app import margin_contracts
+from app.main import app
+from test_contract_library import pack, RAW, BASE
+from test_margin_contracts import FULL
+
+
+TERM = "乙方同意的，每次展期期限不得超过180天（自然日），且不得超过合同期限。"
+TAKE = "当甲方信用账户维持担保比例超过250％时，可申请提取担保物，但提取后维持担保比例不得低于提取线。"
+PAGES = ["第一条 总则。\n第二条 指定方式申请。" + TERM[:15], TERM[15:] + "\n第三条 释义。" + TAKE + "\n第四条 责任。"]
+ENDPOINT = BASE + "?conditions=true"
+
+
+def data(modify=None, raw=RAW, pages=PAGES):
+    def add(doc):
+        row = doc["records"][1]
+        row["conditions"] = dict(
+            format="contract-conditions/1", legal=FULL, digest=sha256(raw).hexdigest(),
+            text=sha256(json.dumps(pages, ensure_ascii=False).encode()).hexdigest(),
+            items=[dict(topic="renewal", ordinal=2, quote=TERM, firstPage=1, lastPage=2),
+                   dict(topic="withdrawal", ordinal=3, quote=TAKE, firstPage=2, lastPage=2)])
+        if modify:
+            modify(row["conditions"], doc)
+    return pack(original=raw, pages=pages, modify=add)
+
+
+class Conditions(TestCase):
+    def setUp(self):
+        self.engine = sa.create_engine("sqlite://", connect_args={"check_same_thread": False},
+                                       poolclass=sa.pool.StaticPool).execution_options(
+            schema_translate_map={store.SCHEMA: None})
+        self.addCleanup(self.engine.dispose)
+        with self.engine.begin() as con:
+            archive.install(con)
+
+    def load(self, value):
+        scope, bundle = value
+        with self.engine.begin() as con:
+            return archive.ingest(con, scope, BytesIO(bundle))
+
+    def test_wording_preserves_unit_and_before_after_scope(self):
+        for text, unit in [
+            ("每次展期期限不超过八个月。", "months"),
+            ("每次展期时间不超过180天。", "days"),
+            ("每次展期期限不得超过证券交易所规定的最长期限。", "rule"),
+            ("每次展期期限不得超过证券交易所规定的期限（当前为6个月）。", "months"),
+            (TERM, "calendar"),
+        ]:
+            proof = conditions.markers(dict(topic="renewal", quote="最近90天内无违约的，" + text))
+            self.assertEqual([(p["role"], p["unit"]) for p in proof], [("term", unit)])
+            self.assertNotIn("90天", proof[0]["text"])
+        take = conditions.markers(dict(topic="withdrawal", quote=TAKE))
+        self.assertEqual(take, [
+            dict(role="before", unit="percent", text="维持担保比例超过250％"),
+            dict(role="after", unit="line", text="提取后维持担保比例不得低于提取线")])
+        for text in ["合约期限六个月，到期可以申请展期。", "展期申请日前180天内无强制平仓记录。",
+                     "初始合约期限为半年，每次展期期限不超过180天（交易日）。"]:
+            with self.assertRaises(ValueError):
+                conditions.markers(dict(topic="renewal", quote=text))
+
+    def test_no_application_rule_from_post_transfer_or_prohibition(self):
+        for text in [
+            "提取后维持担保比例高于300%，可以继续融资。",
+            "提取后维持担保比例高于300%，可申请再次提取。",
+            "当维持担保比例超过300％，不得提取资金。",
+            "当不满足维持担保比例超过300％，不允许申请提取资金。",
+            "提取后另有约定的，不适用维持担保比例不得低于300%的要求。",
+        ]:
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                conditions.markers(dict(topic="withdrawal", quote=text))
+        for broken in ("3 .00", "3. 00", "3\n. 00", "30 0"):
+            self.assertNotIn("3.00", conditions.condensed(broken))
+            self.assertNotIn("300", conditions.condensed(broken))
+        self.assertEqual(conditions.condensed("维持 担保比 例300.01％"), "维持担保比例300.01％")
+
+    def test_catalog_rejects_wrong_proof_and_conflicting_same_edition(self):
+        for change in [
+            lambda p: p.update(legal="未核实"),
+            lambda p: p.update(digest="b" * 64),
+            lambda p: p.update(text="x"),
+            lambda p: p.update(extra=1),
+            lambda p: p["items"][0].update(ordinal=True),
+            lambda p: p["items"][1].update(firstPage=False),
+            lambda p: p["items"][1].update(firstPage=3),
+            lambda p: p["items"][1].update(topic="renewal"),
+            lambda p: p["items"][0].update(quote="<b>" + TERM),
+            lambda p: p["items"][0].update(quote=TERM[:-1]),
+        ]:
+            with self.assertRaises(ValueError):
+                data(lambda p, _: change(p))
+
+        def duplicate(_, doc):
+            row = deepcopy(doc["records"][1])
+            row["url"] += "/mirror"
+            row.pop("conditions")
+            doc["records"].append(row)
+        with self.assertRaises(ValueError):
+            data(duplicate)
+
+    def test_misordered_quotes_truncation_wrong_pages_and_text_fail_atomically(self):
+        for change in [
+            lambda p: p.update(text="a" * 64),
+            lambda p: p["items"][0].update(quote=TERM.split("，", 1)[1]),
+            lambda p: p["items"][0].update(quote=TERM.replace("180", "179")),
+            lambda p: p["items"][0].update(lastPage=1),
+            lambda p: p["items"][0].update(firstPage=2),
+            lambda p: p["items"][1].update(ordinal=2),
+            lambda p: p["items"][1].update(ordinal=999),
+        ]:
+            with self.assertRaises(ValueError):
+                self.load(data(lambda p, _: change(p)))
+        # Do not approve a number spliced across a page or between columns.
+        split = TERM.index("180") + 1
+        with self.assertRaises(ValueError):
+            self.load(data(pages=[PAGES[0] + TERM[15:split], PAGES[1][split-15:]]))
+        for altered in [TAKE + TAKE, TAKE.replace("250", "2 50")]:
+            with self.assertRaises(ValueError):
+                self.load(data(pages=[PAGES[0], PAGES[1].replace(TAKE, altered)]))
+        with self.engine.begin() as con:
+            for table in (store.files, store.editions, store.batches, store.articles):
+                self.assertEqual(con.scalar(sa.select(sa.func.count()).select_from(table)), 0)
+
+    def test_report_is_lazy_batch_read_only_and_pinned_to_current_pages(self):
+        value = data()
+        scope = value[0]
+        self.load(value)
+        self.assertTrue(self.load(value)["repeat"])
+        statements = []
+        sa.event.listen(self.engine, "before_cursor_execute", lambda a, b, q, *_: statements.append(q))
+        with self.engine.begin() as con:
+            directory = store.library(con, scope)
+            row, = (r for r in directory["documents"] if r["kind"] == "contract")
+            self.assertEqual(row["conditionCount"], 2)
+            self.assertNotIn("conditions", row)
+            self.assertNotIn(TERM, str(directory))
+            statements.clear()
+            result = store.condition_report(con, scope)
+            self.assertEqual(result["searchKey"], directory["searchKey"])
+            doc, = result["documents"]
+            self.assertEqual(set(doc), {"items", "readingKey", "id"})
+            self.assertEqual(doc["readingKey"], row["readingKey"])
+            self.assertEqual([r["quote"] for r in doc["items"]], [TERM, TAKE])
+            self.assertEqual([r["label"] for r in doc["items"]], ["第二条", "第三条"])
+            self.assertNotIn(sha256(RAW).hexdigest(), str(result))
+            self.assertEqual(len(statements), 3)
+            self.assertTrue(all(q.startswith("SELECT") and ".content" not in q for q in statements))
+            update = store.articles.update().where(store.articles.c.ordinal == 2)
+            con.execute(update.values(label="第三条"))
+            with self.assertRaises(ValueError):
+                store.condition_report(con, scope)
+            con.execute(update.values(label="第二条", body="第三条 总则。" + TERM))
+            with self.assertRaises(ValueError):
+                store.condition_report(con, scope)
+            con.execute(update.values(body="第二条 新版。"))
+            with self.assertRaises(ValueError):
+                store.condition_report(con, scope)
+
+    def test_reads_reject_type_drift_even_when_dict_equality_hides_it(self):
+        value = data()
+        scope = value[0]
+        self.load(value)
+        uid, = [key for key, row in scope.records.items() if "conditions" in row]
+        with self.engine.begin() as con:
+            for altered in (True, 1.0):
+                entry = deepcopy(scope.records[uid])
+                entry["conditions"]["items"][0]["firstPage"] = altered
+                self.assertEqual(entry, scope.records[uid])
+                con.execute(store.citations.update().where(store.citations.c.edition == uid).values(provenance=entry))
+                for read in (store.condition_report, store.library):
+                    with self.assertRaises(ValueError):
+                        read(con, scope)
+
+    def test_same_original_without_opt_in_new_bytes_and_previous_catalog(self):
+        old = data()
+        self.load(old)
+        same = pack(pages=PAGES)
+        self.load(same)
+        new = pack(original=RAW + b" replacement", pages=PAGES)
+        self.load(new)
+        with self.engine.begin() as con:
+            self.assertEqual(len(store.condition_report(con, old[0])["documents"]), 1)
+            for s, _ in [same, new]:
+                self.assertEqual(store.condition_report(con, s)["documents"], [])
+                self.assertTrue(all("conditionCount" not in d for d in store.library(con, s)["documents"]))
+
+    def test_endpoint_uses_existing_permission_and_separates_search_and_amendments(self):
+        seen = []
+        scope, content = data(lambda _, doc: seen.append(deepcopy(doc)))
+        self.load((scope, content))
+        self.assertNotIn("conditions", str(margin_contracts.listing(seen[0])[2]))
+        user = {"id": 7, "username": "read", "menus": [], "is_admin": False}
+        client = TestClient(app)
+        with patch("app.main.current_user", return_value=user), patch("app.deps.engine", self.engine), \
+                patch.object(store, "active", return_value=scope) as active:
+            self.assertEqual(client.get(ENDPOINT).status_code, 403)
+            active.assert_not_called()
+            user["menus"] = [dict(code="broker-margin", path="/broker-margin.html")]
+            response = client.get(ENDPOINT)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn("no-store", response.headers["cache-control"])
+            self.assertEqual(len(response.json()["documents"]), 1)
+            for extra in ("amendments=true", "search=合同", "subject=展期续期"):
+                self.assertEqual(client.get(ENDPOINT + "&" + extra).status_code, 422)

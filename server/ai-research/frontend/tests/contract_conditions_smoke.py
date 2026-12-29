@@ -1,0 +1,116 @@
+"""Approved synthetic text only. No remote access."""
+from copy import deepcopy
+from shutil import which
+from urllib.parse import parse_qs, urlsplit
+
+from playwright.sync_api import expect, sync_playwright
+
+from contract_library_smoke import API, INDEX, PAGE, export, fixture
+
+
+def sample():
+    data, library, texts = fixture()
+    key = "c" * 64
+    library.update(searchKey=key)
+    report = dict(checked=library["checked"], searchKey=key, documents=[])
+    for i, d in enumerate(library["documents"][:11]):
+        uid = d["id"]
+        d.update(readingKey=uid * 2, kind="contract", state="indexed", count=4, conditionCount=2,
+                 title="=测试<img src=x>" if i == 0 else "合同" + str(i), published=f"2025-01-{12-i:02}")
+        detail = texts[uid] = deepcopy(texts[format(3, "032x")])
+        detail.update(id=uid, readingKey=d["readingKey"], pages=6)
+        duration = "每次展期不超过180天（自然日）" if i == 0 else "每次展期不超过6个月"
+        before, after = "维持担保比例超过250％", "提取后维持担保比例不得低于提取线"
+        terms = [dict(topic="renewal", ordinal=2, quote="按本合同约定，" + duration + "。", label="第2条",
+                      firstPage=2, lastPage=3,
+                      marks=[dict(text=duration, role="term", unit="months" if i else "calendar")]),
+                 dict(topic="withdrawal", ordinal=3, quote=before + "，可申请提取担保物。" + after + "。",
+                      label="第3条", firstPage=3, lastPage=3,
+                      marks=[dict(text=before, role="before", unit="percent"),
+                             dict(text=after, role="after", unit="line")])]
+        for j, t in enumerate(terms, 1):
+            detail["clauses"][j]["body"] = t["label"] + " 申请。" + t["quote"]
+        report["documents"].append(dict(id=uid, readingKey=d["readingKey"], items=terms))
+    return data, library, report, texts
+
+
+def check(browser, width):
+    page = browser.new_page(viewport={"width": width, "height": 810}, accept_downloads=True)
+    page.set_default_timeout(6500)
+    data, library, report, texts = sample()
+    calls, errors = [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(API, lambda r: r.fulfill(json=data))
+    page.route(INDEX, lambda r: r.fulfill(json=library))
+    page.route(INDEX + "/*", lambda r: r.fulfill(json=texts[r.request.url.rsplit("/", 1)[1]]))
+
+    def lookup(r):
+        calls.append(r.request.url)
+        r.fulfill(json=report)
+
+    page.route(INDEX + "?conditions=true", lookup)
+    btn = lambda name: page.get_by_role("button", name=name, exact=True)
+    page.goto(PAGE + "?view=contracts&category=compare")
+    expect(btn("关键条件对读")).to_be_visible()
+    assert not calls
+    btn("关键条件对读").click()
+    view, tray = page.locator(".cc-view"), page.locator(".cc-picked")
+    expect(view).to_contain_text("11 份 / 2 家")
+    assert len(calls) == 1 and page.locator(".cc-view img").count() == 0
+    page.get_by_label("条文口径").select_option("calendar")
+    expect(view.locator(".cc-quote")).to_have_count(1)
+    exported = export(page, ".cc-view .cl-file-count button")
+    assert len(exported) == 1 and exported[0]["原件"] == "'=测试<img src=x>"
+    btn("加入对读").first.click()
+    btn("清空筛选").click()
+    btn("下一页").click()
+    btn("加入对读").first.click()
+    btn("并排对读").click()
+    expect(tray.locator("mark")).to_have_count(2)
+    expected = parse_qs(urlsplit(page.url).query)["tag"][0].split(".")
+    assert len(expected) == 2
+    btn("提取担保物 · 11 份").click()
+    expect(tray).to_contain_text("已选 0")
+    query = page.get_by_label("筛选条件原文")
+    query.fill("250%")
+    query.press("Enter")
+    for _ in range(4):
+        view.locator(".co-item button[aria-pressed=false]").first.click()
+    expect(btn("加入对读").first).to_be_disabled()
+    btn("并排对读").click()
+    expect(tray.locator("thead th")).to_have_count(5)
+    expect(tray.locator("mark.cc-before")).to_have_count(4)
+    expect(tray.locator("mark.cc-after")).to_have_count(4)
+    if width <= 390:
+        tray.locator(".co-jumps button").last.click()
+        expect(tray.locator("thead th").last).to_be_in_viewport()
+        assert tray.locator("thead th").last.bounding_box()["y"] > 50
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    btn("合约展期 · 11 份").click()
+    expect(tray).to_contain_text("已选 2")
+    page.reload()
+    selected = export(page, "button:text-is('导出已选')")
+    assert ["d-" + uid for uid in expected] == [r["存档编号"] for r in selected]
+    btn("对比整条").click()
+    expect(page.locator(".cl-reading .cl-reading-head")).to_have_count(2)
+    assert page.locator(".cl-part").evaluate_all("els=>els.map(e=>e.value)") == ["a2", "a2"]
+    btn("返回关键条件对读").click()
+    expect(tray.locator("thead th")).to_have_count(3)
+    link = page.url
+    page.goto(link.replace("c" * 64, "b" * 64))
+    expect(page.locator(".cl-pane")).to_contain_text("存档批次已变")
+    expect(tray).to_contain_text("已选 0")
+    report["searchKey"] = "b" * 64
+    page.goto(link)
+    expect(page.locator(".cl-pane")).to_contain_text("无法核对条件")
+    expect(view).to_have_count(0)
+    assert not errors, errors
+    page.close()
+
+
+if __name__ == "__main__":
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=which("chromium"), args=["--no-sandbox"])
+        for width in (1440, 390, 320):
+            check(browser, width)
+        browser.close()

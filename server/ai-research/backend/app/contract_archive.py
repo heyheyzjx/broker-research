@@ -7,7 +7,7 @@ import sys
 
 import sqlalchemy as sa
 
-from app import contract_amendments, contract_attachments, contract_objections, contract_outline
+from app import contract_amendments, contract_attachments, contract_conditions, contract_objections, contract_outline
 from app import contract_store as db
 from app.contract_store import check
 from app.contract_text import extract
@@ -158,6 +158,8 @@ def ingest(con, current, stream):
         text = stream.read(spec["textSize"])
         parts = clauses(spec, text)
         for uid, row in owners[digest]:
+            if "conditions" in row:
+                contract_conditions.check_pages(row["conditions"], spec, parts, json.loads(text.decode("utf8")))
             if "outline" in row:
                 proof = row["outline"]
                 contract_outline.check_reading(proof, spec["media"], spec["state"], spec["pages"],

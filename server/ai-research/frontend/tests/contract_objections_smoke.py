@@ -93,6 +93,7 @@ def check(browser, width):
         assert scroller.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
     elif width <= 390:
         tray.locator(".co-jumps button").last.click()
+        expect(scroller.locator("thead th").last).to_be_in_viewport()
         page.wait_for_function("() => {const e = document.querySelector('.co-scroll'); "
                                "return e.scrollWidth - e.scrollLeft - e.clientWidth <= 2}")
     btn("收起对读").click()

@@ -9,7 +9,7 @@ import re
 
 import sqlalchemy as sa
 
-from app import contract_amendments, contract_objections, contract_outline
+from app import contract_amendments, contract_conditions, contract_objections, contract_outline
 from app import margin_contracts as catalog
 
 SCHEMA = "margin_archive"
@@ -185,6 +185,11 @@ def authorized(con, current, requested=None):
         retained = r["batch"] != current.batch
         if not retained:
             check(entry == current.records.get(r["id"]))
+            if "conditions" in entry:
+                # Python equality alone would equate a corrupted True or 1.0 with page 1.
+                approved = current.records[r["id"]]["conditions"]
+                check(fingerprint(entry["conditions"]) == fingerprint(approved))
+                check(approved["text"] == r["text_hash"] and r["state"] == "indexed")
         # The same slot can point to an unrelated file after a notice changes.
         # Preserve the old bytes without serving a file whose explicit approval has lapsed.
         if retained and (r["id"] in current.records or "attachmentNumber" in entry):
@@ -216,6 +221,28 @@ def reading_key(current, row):
     return fingerprint([current.batch, row["id"], row["reading"]])
 
 
+def condition_report(con, current):
+    """Opt in to extracts. Recheck the numbered clauses in bounded batches, never read files here."""
+    records = authorized(con, current)
+    targets = [row for row in records if not row["retained"] and "conditions" in current.records[row["id"]]]
+    docs = []
+    for i in range(0, len(targets), 100):
+        batch = targets[i:i + 100]
+        keys = {(row["reading"], item["ordinal"]) for row in batch for item in row["conditions"]["items"]}
+        q = sa.select(articles).where(sa.tuple_(articles.c.reading, articles.c.ordinal).in_(keys))
+        texts = {(r["reading"], r["ordinal"]): r for r in con.execute(q).mappings()}
+        check(texts.keys() == keys)
+        for row in batch:
+            items = []
+            for item in row["conditions"]["items"]:
+                clause = texts[row["reading"], item["ordinal"]]
+                contract_conditions.match_clause(item, clause["body"], clause["first_page"], clause["last_page"],
+                                                  clause["label"])
+                items.append(dict(item, label=clause["label"], marks=contract_conditions.markers(item)))
+            docs.append(dict(id=row["id"], readingKey=reading_key(current, row), items=items))
+    return dict(checked=current.day, searchKey=search_key(current, records), documents=docs)
+
+
 def library(con, current, *, amendments=False):
     result = authorized(con, current)
     revision = search_key(current, result)
@@ -229,6 +256,9 @@ def library(con, current, *, amendments=False):
         row.pop("reading")
         row.pop("digest")
         # Replaced files remain readable, but their superseded transcriptions are withdrawn.
+        row.pop("conditions", None)
+        if not row["retained"] and "conditions" in current.records[row["id"]]:
+            row["conditionCount"] = len(current.records[row["id"]]["conditions"]["items"])
         row.pop("objection", None)
         if not row["retained"] and "objection" in current.records[row["id"]]:
             row["objection"] = contract_objections.public_excerpt(

@@ -37,7 +37,7 @@
 .co-table th:first-child { box-sizing: border-box; width: var(--co-label); position: sticky; left: 0; z-index: 1; }
 .co-table th[scope=col] { position: sticky; top: 0; z-index: 2; scroll-snap-align: none start; }
 .co-table th[scope=col]:first-child { z-index: 3; scroll-snap-align: none; }
-.co-jumps { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.co-jumps { scroll-margin-top: 74px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .co-jumps button { min-height: 32px; min-width: 34px; padding: 2px; }
 @container (min-width: 943px) { .co-jumps { display: none; } }
 @container (max-width: 538px) {
