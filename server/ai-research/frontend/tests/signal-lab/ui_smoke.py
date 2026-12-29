@@ -245,6 +245,7 @@ class Lab:
         assert not self.root.locator(".lab-trajectory,[data-act=export-path]").count()
         assert self.btn("view", "backtest").is_disabled()
         assert not self.btn("risk-export").count()
+        assert not self.root.locator(".lab-stability,[data-act=export-stability]").count()
         plot.press("ArrowLeft")
         assert self.field("jump-date").input_value() < here
         self.click("note")
@@ -350,6 +351,9 @@ class Lab:
         self.capture("walk")
         skipped = self.rows("export-walk-csv")
         assert len(skipped) == 5 and all(r["跳过原因"] and not r["样本外净收益%"] for r in skipped)
+        quiet = self.rows("export-stability")
+        assert len(quiet) == 4 and all(not row["超额(百分点)"] and row["计入段数"] == "0" for row in quiet)
+        assert "所有窗口均跳过" in self.root.locator(".wc-verdict").inner_text()
         self.click("window-open", "train~0~0")
         self.click("close")
         for key, value in [("min", "1"), ("lower", "0"), ("drawdown", "100")]:
@@ -361,6 +365,26 @@ class Lab:
             "el => { el.closest('.lab-panel').scrollIntoView(); window.scrollBy(0, -70); }"
         )
         self.capture("held-out")
+        block = self.root.locator(".lab-stability")
+        block.evaluate("el=>{el.scrollIntoView(); window.scrollBy(0,-70)}")
+        self.capture("stability")
+        values = [w["outcome"]["excess"] for w in walk["windows"] if not w["skipped"]]
+        rows = self.rows("export-stability")
+        assert len(rows) == len(walk["windows"]) == block.locator(".wc-intervals li").count()
+        for row, w in zip(rows, walk["windows"]):
+            assert row["计入段数"] == str(len(values))
+            assert int(row["初始训练日数"]) == walk["train"]
+            assert int(row["本段训练日数"]) == w["scores"][0]["stats"]["sessionCount"]
+            assert row["检验起始"] == w["testFrom"] and row["检验截止"] == w["testUntil"]
+            if not w["skipped"]:
+                ex = w["outcome"]["excess"]
+                rest = (sum(values) - ex) / (len(values) - 1)
+                assert float(row["超额(百分点)"]) == ex
+                assert abs(float(row["剔除本段后均值(百分点)"]) - rest) < 1e-8
+        block.locator("summary").click()
+        assert block.locator("table").count() == 2
+        self.ready()
+        block.locator("summary").click()
         self.click("window-open", "test~0")
         self.field("window-filter").select_option("signal")
         self.click("page", "1")

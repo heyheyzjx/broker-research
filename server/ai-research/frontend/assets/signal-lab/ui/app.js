@@ -14,7 +14,8 @@ import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js?v=paths1";
 import { draw, cursor, point } from "./chart.js";
 import { names, overview, dayPanel } from "./overview.js?v=paths1";
 import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=paths1";
-import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=paths1";
+import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=stability1";
+import { stabilityCSV } from "./stability.js";
 import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=paths1";
 import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=paths1";
 
@@ -1129,6 +1130,10 @@ export function launch(root, { worker, owner, offline = false }) {
           segmentsCSV(s),
           "text/csv;charset=utf-8",
         );
+        return;
+      case "export-stability":
+        cleanOnly();
+        download(s.result.code + "-stability.csv", stabilityCSV(s), "text/csv;charset=utf-8");
         return;
       case "export-walk-csv":
         cleanOnly();
