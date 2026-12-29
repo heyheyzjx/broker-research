@@ -32,7 +32,7 @@ import { check } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
 import { holdingsView } from "./holdings.js";
 import { noteOutcomes } from "../engine/analytics.js?v=groups1";
-import { layerDetails, graphPanel, reviewModes } from "./overview.js?v=paths1";
+import { layerDetails, graphPanel, reviewModes } from "./overview.js?v=levels1";
 import { observationLabels as outcomeLabels } from "./evidence.js?v=paths1";
 import { reasons } from "../engine/matching.js";
 import { orderStatus, actions, decisions, sides } from "../engine/archive.js?v=paths1";

@@ -32,7 +32,7 @@ import { layers, layerKeys, ops, modes, orderFields } from "../engine/policy.js"
 import { reasons } from "../engine/matching.js";
 import { templateNames } from "../engine/templates.js";
 import { orderStatus, decisions } from "../engine/archive.js?v=paths1";
-import { flowPanel, names } from "./overview.js?v=paths1";
+import { flowPanel, names } from "./overview.js?v=levels1";
 import { eventModes, executionPane } from "./disposition.js";
 import { sampleSummary, observationLabels } from "./evidence.js?v=paths1";
 

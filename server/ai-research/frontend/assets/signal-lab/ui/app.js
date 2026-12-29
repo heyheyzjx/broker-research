@@ -6,19 +6,20 @@ import { csv, fileNames } from "../engine/csv.js";
 
 import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=paths1";
 import { h, num, compact, icon, flex, heading, note, table, jump, input, label, toggle, tag, btn } from "./elements.js";
-import { appHeader, innerTabs, helpPane } from "./header.js?v=paths1";
+import { appHeader, innerTabs, helpPane } from "./header.js?v=levels1";
 import { holdingCSV, holdingLocation } from "./holdings.js";
+import { levelView, levelCSV } from "./levels.js";
 import { cohortView, cohortCSV } from "./cohorts.js?v=trace1";
 import { trajectoryCSV, updateTrajectory } from "./trajectory.js";
 import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js?v=paths1";
 import { draw, cursor, point } from "./chart.js";
-import { names, overview, dayPanel } from "./overview.js?v=paths1";
-import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=execution1";
+import { names, overview, dayPanel } from "./overview.js?v=levels1";
+import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=levels1";
 import { executionCSV } from "./disposition.js";
 import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=stability1";
 import { stabilityCSV } from "./stability.js";
 import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=paths1";
-import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=paths1";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=levels1";
 
 export function launch(root, { worker, owner, offline = false }) {
   const book = localBook(owner);
@@ -157,6 +158,7 @@ export function launch(root, { worker, owner, offline = false }) {
     if (plot.clientWidth > 0) draw(plot, s);
   }
   function frame() {
+    if (s.view === "study" && s.tab === "levels") return levelView(s);
     if (s.view === "study" && s.tab === "cohorts") return cohortView(s);
     if (s.view === "study") return s.tab === "events" ? events(s) : s.tab === "scan" ? scan(s) : design(s);
     if (s.view === "review") return journal(s);
@@ -259,6 +261,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.groups = null;
     s.calibration = null;
     const metric = selectMetric(result);
+    s.levels = { metric, lookback: 60, horizon: 20, signal: "any", phase: 0, year: "", filter: "all" };
     s.chartMetric = metric;
     s.eventConfig = { mode: "all", metric, separate: true, focus: 20 };
     const bounds = /强弱|强度|RSI/i.test(metric) ? "30,50,70" : /回撤/.test(metric) ? "-8,-4,-2" : "-3,0,3";
@@ -645,6 +648,16 @@ export function launch(root, { worker, owner, offline = false }) {
       case "path-day":
         if (!s.blind && s.view === "study" && s.tab === "cohorts") s.pathDay = updateTrajectory(node);
         return;
+      case "level":
+        if (changed && !s.blind && s.view === "study" && s.tab === "levels" && own(s.levels, k)) {
+          if (k === "horizon") s.levels.phase = 0;
+          if (k !== "filter" && k !== "year") Object.assign(s.levels, { year: "", filter: "all" });
+          s.levels[k] = ["lookback", "horizon", "phase"].includes(k) ? Number(v) : v;
+          clearPage();
+          render();
+          $('[data-input="' + input + '"]').focus({ preventScroll: true });
+        }
+        return;
       case "cohort":
         if (changed && !s.blind && own(s.cohort, k)) {
           if (k === "horizon") s.cohort.phase = 0;
@@ -1026,6 +1039,12 @@ export function launch(root, { worker, owner, offline = false }) {
           $(".exec-list").scrollIntoView({ block: "start" });
           return;
         }
+        if (s.view === "study" && s.tab === "levels" && !s.blind && !currentModal) {
+          s.page = Number(arg);
+          render();
+          $(".level-ledger").scrollIntoView({ block: "start" });
+          return;
+        }
         if (s.view === "study" && s.tab === "cohorts" && !currentModal) {
           s.page = Number(arg);
           render();
@@ -1064,6 +1083,24 @@ export function launch(root, { worker, owner, offline = false }) {
         download(
           s.result.code + "-" + s.cohort.horizon + "d-path-" + arg + ".csv",
           trajectoryCSV(s, arg === "sample"),
+          "text/csv;charset=utf-8",
+        );
+        return;
+      case "level-open":
+      case "level-year":
+        check(!s.blind && s.view === "study" && s.tab === "levels", "请先打开指标分层");
+        Object.assign(s.levels, act === "level-open" ? { year: "", filter: "tier" + arg } : { year: arg, filter: "all" });
+        clearPage();
+        render();
+        $(act === "level-open" ? '[data-input="level~filter"]' : '[data-input="level~year"]').focus({ preventScroll: true });
+        $(".level-ledger").scrollIntoView({ block: "start" });
+        return;
+      case "export-levels":
+        cleanOnly();
+        check(!s.blind && s.view === "study" && s.tab === "levels", "请先打开指标分层");
+        download(
+          s.result.code + "-" + s.levels.horizon + "d-levels-" + arg + ".csv",
+          levelCSV(s, arg === "detail"),
           "text/csv;charset=utf-8",
         );
         return;
