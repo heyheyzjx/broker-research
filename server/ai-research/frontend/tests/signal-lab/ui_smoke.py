@@ -182,8 +182,44 @@ class Lab:
         file.write_bytes(content)
         chooser.value.set_files(file)
 
+    def holdings(self):
+        self.click("trade")
+        target = self.btn("position-path").get_attribute("data-arg")
+        self.click("position-path")
+        self.root.locator(".review-sheet").evaluate("e=>e.scrollIntoView({block:'start'})")
+        self.capture("holdings")
+        rows = self.rows("export-holdings", "summary")
+        series = self.rows("export-holdings", "days")
+        trade = next(r for r in rows if r["持仓序号"] == target)
+        assert series and all(r["持仓序号"] == target for r in series)
+        assert series[0]["日期"] == trade["买入成交日"]
+        assert series[-1]["日期"] == trade["卖出成交日"]
+        assert series[-1]["累计净盈亏(元)"] == trade["累计净盈亏(元)"]
+        self.click("path-session", trade["卖出成交日"])
+        assert self.field("jump-date").input_value() == trade["卖出成交日"]
+        assert self.root.locator(".hp-days tbody .is-marked").inner_text().startswith(trade["卖出成交日"])
+        self.click("path-session", trade["买入成交日"])
+        if len(series) > 12:
+            self.click("page", "1")
+            assert self.root.locator(".hp-days tbody tr").first.inner_text().startswith(series[12]["日期"])
+        self.field("holdings~filter").select_option("gain" if float(trade["累计净盈亏(元)"]) > 0 else
+            "loss" if float(trade["累计净盈亏(元)"]) < 0 else "flat")
+        self.ready()
+        matches = self.rows("export-holdings", "summary")
+        assert trade in matches
+        self.field("holdings~filter").select_option("all")
+        self.field("holdings~key").select_option("p"+trade["买入单"])
+        self.ready()
+        assert self.root.locator(".hp-days tbody tr").first.inner_text().startswith(trade["买入成交日"])
+        self.root.locator(".hp-days tbody tr").first.locator('[data-act="jump"]').click()
+        self.ready()
+        assert self.field("jump-date").input_value() == trade["买入成交日"]
+        assert self.root.locator(".hp-days tbody tr").first.evaluate('e=>e.classList.contains("is-marked")')
+        self.click("tab", "trades")
+
     def journal(self):
         self.click("view", "review")
+        self.holdings()
         self.click("trade")
         self.click("jump")
         self.click("explain")
@@ -204,6 +240,8 @@ class Lab:
         assert self.field("jump-date").get_attribute("max") == here
         self.capture("blind")
         assert not self.btn("tab", "outcomes").count()
+        assert not self.btn("tab", "holdings").count()
+        assert not self.btn("export-holdings").count()
         assert self.btn("view", "backtest").is_disabled()
         assert not self.btn("risk-export").count()
         plot.press("ArrowLeft")

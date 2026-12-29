@@ -6,6 +6,9 @@ import { reasons } from "./matching.js";
 export const actions = { watch: "观察", buy: "模拟买入", hold: "持有", sell: "模拟卖出", avoid: "回避" };
 export const decisions = { buy: "委托买入", sell: "委托卖出", hold: "持仓", wait: "等待" };
 export const sides = { buy: "买入", sell: "卖出" };
+// Keep the engine's stable status code in saved reports. Its explanation depends on the side.
+export const orderStatus = (o) =>
+  o.status === "small" && o.side === "sell" ? "卖出金额未超过佣金" : reasons[o.status];
 export function reviewNote(raw) {
   fields(raw, ["date", "action", "confidence", "thesis", "review", "mode", "saved"], "观察笔记");
   const date = dateOf(raw.date, "观察日期");
@@ -169,7 +172,7 @@ export function ledgerFiles(result, notes = []) {
         o.budget,
         o.limit,
         o.open,
-        reasons[o.status],
+        orderStatus(o),
         o.price,
         o.gross,
         o.fee,

@@ -20,7 +20,7 @@ import {
   empty,
 } from "./elements.js";
 import { reasons } from "../engine/matching.js";
-import { decisions, sides } from "../engine/archive.js?v=windows1";
+import { orderStatus, decisions, sides } from "../engine/archive.js?v=paths1";
 import { layers, layerKeys, ops, ruleLabel, rightValue } from "../engine/policy.js";
 import { chartShell } from "./chart.js";
 
@@ -182,7 +182,7 @@ export function dayPanel(s) {
     ladder(s, d) +
     flex(
       "<span>" +
-        (exec ? h(sides[exec.side] + " · " + reasons[exec.status]) : d.qty ? "持仓 " + num(d.qty, 0) + " 份" : "空仓") +
+        (exec ? h(sides[exec.side] + " · " + orderStatus(exec)) : d.qty ? "持仓 " + num(d.qty, 0) + " 份" : "空仓") +
         '</span><strong class="numeric">' +
         money(d.equity) +
         "</strong>",

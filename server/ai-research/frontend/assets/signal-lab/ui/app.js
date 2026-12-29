@@ -1,20 +1,21 @@
 import { check, clone, ident, own, number } from "../engine/common.js";
 import { template } from "../engine/templates.js";
 import { layers, orderFields } from "../engine/policy.js";
-import { reviewNote, readRecipe, recipe } from "../engine/archive.js?v=windows1";
+import { reviewNote, readRecipe, recipe } from "../engine/archive.js?v=paths1";
 import { csv, fileNames } from "../engine/csv.js";
 
-import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=windows1";
+import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=paths1";
 import { h, num, compact, icon, flex, heading, note, table, jump, input, label, toggle, tag, btn } from "./elements.js";
-import { appHeader, innerTabs, helpPane } from "./header.js?v=groups1";
-import { cohortView, cohortCSV } from "./cohorts.js";
-import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js";
+import { appHeader, innerTabs, helpPane } from "./header.js?v=paths1";
+import { holdingCSV, holdingLocation } from "./holdings.js";
+import { cohortView, cohortCSV } from "./cohorts.js?v=paths1";
+import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js?v=paths1";
 import { draw, cursor, point } from "./chart.js";
-import { names, overview, dayPanel } from "./overview.js?v=groups1";
-import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=groups1";
-import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=groups1";
-import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=groups1";
-import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=groups1";
+import { names, overview, dayPanel } from "./overview.js?v=paths1";
+import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=paths1";
+import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=paths1";
+import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=paths1";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=paths1";
 
 export function launch(root, { worker, owner, offline = false }) {
   const book = localBook(owner);
@@ -239,6 +240,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.zoomStart = null;
     s.mode = "equity";
     s.experiment = null;
+    s.holdings = { key: "", filter: "all" };
     s.cohort = { mode: "all", horizon: 20, phase: 0, year: "", filter: "all" };
     s.events = null;
     s.risk = { sort: "depth", state: "all", selected: null, page: 0 };
@@ -321,7 +323,7 @@ export function launch(root, { worker, owner, offline = false }) {
     const previous = s.tab;
     if (view !== "review") check(!s.blind, "请先结束盲复盘");
     const mode = tab || { study: "editor", backtest: "overview", review: "trades", library: "plans" }[view];
-    if (mode === "outcomes") check(!s.blind, "请先结束盲复盘");
+    if (mode === "outcomes" || mode === "holdings") check(!s.blind, "请先结束盲复盘");
     if (view === "study" && mode === "events") s.events = await compute("events", s.eventConfig);
     if (view === "study" && mode === "scan") s.scanned = await compute("scan");
     if (view === "review" && mode === "forecast") await predict();
@@ -365,7 +367,7 @@ export function launch(root, { worker, owner, offline = false }) {
     const pick = $('[data-input="jump-date"]');
     if (pick) pick.value = s.result.days[s.index].date;
     const journalPane = $("[data-journal]");
-    if (journalPane && ["sessions", "orders", "trades", "dividends", "outcomes"].includes(s.tab)) {
+    if (journalPane && ["sessions", "orders", "trades", "dividends", "outcomes", "holdings"].includes(s.tab)) {
       const date = s.result.days[s.index].date;
       for (const row of journalPane.querySelectorAll("tbody tr")) {
         row.classList.toggle(
@@ -619,6 +621,15 @@ export function launch(root, { worker, owner, offline = false }) {
         if (changed && !s.blind && (k === "state" || k === "sort")) {
           Object.assign(s.risk, { [k]: v, selected: null, page: 0 });
           render();
+          $('[data-input="' + input + '"]').focus({ preventScroll: true });
+        }
+        return;
+      case "holdings":
+        if (changed && !s.blind && (k === "filter" || k === "key")) {
+          if (k === "filter") s.holdings.key = "";
+          s.holdings[k] = v;
+          s.page = 0;
+          updateJournal();
           $('[data-input="' + input + '"]').focus({ preventScroll: true });
         }
         return;
@@ -1016,6 +1027,10 @@ export function launch(root, { worker, owner, offline = false }) {
         $('[data-input="cohort~year"]').focus({ preventScroll: true });
         $(".cohort-ledger").scrollIntoView({ block: "start" });
         return;
+      case "export-holdings":
+        cleanOnly();
+        download(s.result.code + "-holdings-" + arg + ".csv", holdingCSV(s, arg === "days"), "text/csv;charset=utf-8");
+        return;
       case "export-cohorts":
         cleanOnly();
         download(
@@ -1129,6 +1144,28 @@ export function launch(root, { worker, owner, offline = false }) {
       case "open-freeze":
         cleanOnly();
         return chooseFile("freeze");
+      case "path-session": {
+        check(s.view === "review" && s.tab === "holdings", "请先打开持仓路径");
+        s.page = holdingLocation(s, arg);
+        go(
+          s.result.days.findIndex((r) => r.date === arg),
+          { fresh: true },
+        );
+        updateJournal();
+        const cell = $('.hp-days .is-marked [data-act="jump"]');
+        cell.focus({ preventScroll: true });
+        cell.scrollIntoView({ block: "center", inline: "nearest" });
+        return;
+      }
+      case "position-path": {
+        const t = s.result.trades.find((trade) => trade.id === Number(arg));
+        check(t && !s.blind && !s.evidence, "请在完整回测中查看持仓");
+        close();
+        s.holdings = { filter: "all", key: "p" + t.buyOrder };
+        await openTab("review", "holdings");
+        $(".review-sheet").scrollIntoView({ block: "start" });
+        return;
+      }
       case "trade":
         return modal("交易拆解", tradeCard(s, arg), "trade");
       case "note":

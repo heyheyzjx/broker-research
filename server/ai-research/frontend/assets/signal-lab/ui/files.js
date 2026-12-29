@@ -1,6 +1,6 @@
 import { check, text } from "../engine/common.js";
 import { columns, fileNames } from "../engine/csv.js";
-import { actions, readRecipe, reviewNote } from "../engine/archive.js?v=windows1";
+import { actions, readRecipe, reviewNote } from "../engine/archive.js?v=paths1";
 import {
   h,
   btn,

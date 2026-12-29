@@ -24,15 +24,14 @@ import {
   pager,
   slice,
 } from "./elements.js";
-import { sampleSummary, accountTable, points } from "./evidence.js?v=groups1";
+import { sampleSummary, accountTable, points } from "./evidence.js?v=paths1";
 import { check, idFor } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
-import { reasons } from "../engine/matching.js";
-import { sides } from "../engine/archive.js?v=windows1";
+import { orderStatus, sides } from "../engine/archive.js?v=paths1";
 import { orderFields } from "../engine/policy.js";
 import { templateNames } from "../engine/templates.js";
 
-const changeText = (o) => (o ? o.signal + " " + sides[o.side] + " · " + reasons[o.status] : "无对应委托");
+const changeText = (o) => (o ? o.signal + " " + sides[o.side] + " · " + orderStatus(o) : "无对应委托");
 const axisNames = (s) =>
   Object.fromEntries([
     ...Object.keys(s.result.request.policy.parameters).map((k) => ["param." + k, "参数 · " + k]),
