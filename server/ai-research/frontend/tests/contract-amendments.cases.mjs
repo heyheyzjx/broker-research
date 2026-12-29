@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 
 const require = createRequire(import.meta.url);
-const {join,select,csv,position,displayed} = require("../assets/contract-amendments.js");
+const {join,select,csv,position,displayed,chosenRows,token} = require("../assets/contract-amendments.js");
 
 function sample() {
     const docs = ["晴湾","南溪"].map((name,i) => ({
@@ -102,4 +102,33 @@ test("原表说明独立参与检索、混合导出保留空白，缺列和错�
         mutate(table);
         assert.throws(() => join(docs,data));
     }
+});
+
+test("对读可跨原件和筛选，按加入顺序逐行绑定存档编号、位置与修订摘录版本", () => {
+    const {docs,data} = sample();
+    const rows = join(docs,data);
+    const picked = [rows[3],rows[0],rows[2],rows[1]].map(token);
+    const result = chosenRows(rows,picked);
+    assert.deepEqual(result.map(x=>x.r.row),[6,4,4,6]);
+    assert.deepEqual(chosenRows(rows.slice().reverse(),picked), result);
+    assert.deepEqual(chosenRows(rows,[]),[]);
+    assert.deepEqual(chosenRows(rows,picked.slice(0,1)),[rows[3]]);
+    const exportRows = csv(result,(_fields, values)=>values);
+    assert.deepEqual(exportRows.map(r=>r[1]),result.map(x=>x.doc.broker));
+    assert.deepEqual(exportRows.map(r=>r[12]),result.map(x=>x.r.before));
+    assert.deepEqual(exportRows.map(r=>r[15]),result.map(x=>x.r.after));
+});
+
+test("已选修订行更新、缺失、重复或超限时整组停止，不替换为相近项", () => {
+    const {docs,data} = sample();
+    const rows = join(docs,data);
+    const pins = rows.map(token);
+    assert.equal(chosenRows(rows.slice(1),pins), null);
+    assert.equal(chosenRows(rows,[pins[1],pins[1]]), null);
+    assert.equal(chosenRows(rows,[...pins,"extra"]), null);
+    assert.equal(chosenRows(rows,["",pins[0]]), null);
+    assert.equal(chosenRows(rows,[rows[0].key]), null);
+    assert.equal(chosenRows(rows,[pins[0].replace(".1.1.4~",".1.1.7~")]), null);
+    docs[0].amendmentKey="a".repeat(64);
+    assert.equal(chosenRows(rows,pins), null);
 });
