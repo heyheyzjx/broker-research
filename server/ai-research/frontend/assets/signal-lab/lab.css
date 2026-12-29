@@ -2662,3 +2662,46 @@
   }
   .siglab .rel-factor:first-child { font-size: 12px; }
 }
+
+/* Close-to-close rolling comparisons. Color is backed by tabular counts. */
+.siglab .roll-config {
+  align-items: flex-end;
+  margin-bottom: 18px;
+  scroll-margin-top: 70px;
+}
+.siglab .roll-config .lab-field,
+.siglab .roll-filter select { min-width: 0; max-width: 100%; }
+.siglab .roll-config .lab-field { flex: 1 1 142px; }
+.siglab .roll-config .lab-field:nth-child(2) { flex: 1.4 1 218px; }
+.siglab .roll-span {
+  margin: 16px 0 8px;
+  border-block: 1px solid var(--line);
+  padding-block: 6px;
+  gap: 4px 20px;
+}
+.siglab .roll-span .lab-button {
+  max-width: 100%;
+  white-space: normal;
+  padding-inline: 0;
+}
+.siglab .roll-bar {
+  display: flex;
+  width: clamp(86px,15cqi,210px);
+  height: 10px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--line);
+}
+.siglab .roll-bar .ahead { background: var(--rise); }
+.siglab .roll-bar .even { background: #989fb6; }
+.siglab .roll-bar .behind { background: var(--fall); }
+.siglab .roll-bar .skip { background: repeating-linear-gradient(-45deg, var(--rule) 0 3px, white 3px 5px); }
+.siglab .roll-ledger { scroll-margin-top: 70px; }
+.siglab .roll-filter { margin-bottom: 12px; }
+.siglab .roll-stats .lab-stat strong { overflow-wrap: anywhere; }
+@container lab (max-width: 550px) {
+  .siglab .roll-config .lab-field:first-child, .siglab .roll-config .lab-field:nth-child(3) { flex: 1 1 114px; }
+  .siglab .roll-config .lab-field:nth-child(2) { order: 1; flex-basis: 100%; }
+  .siglab .roll-config > .lab-button { order: 2; }
+  .siglab .roll-filter select { flex: 1 1 93px; }
+}

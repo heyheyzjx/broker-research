@@ -401,6 +401,55 @@ class Lab:
         assert "2 / " in dialog.inner_text()
         self.click("close")
 
+    def rolling(self):
+        self.click("test-tab", "rolling")
+        self.capture("rolling")
+        assert self.field("rolling~span").input_value() == "20"
+        rows = self.rows("rolling-csv", "detail")
+        groups = self.rows("rolling-csv", "groups")
+        parallel = [x for x in groups if x["分组"] == "组内不重叠"]
+        total = groups[0]
+        assert len(rows) == int(total["完整窗口"]) > 40
+        assert int(total["覆盖日变动"]) + int(total["重复计入日变动"]) == int(total["纳入"]) * 20
+        assert len(parallel) == 20 and all(x["重复计入日变动"] == "0" for x in parallel)
+        assert sum(int(x["跑赢"]) for x in parallel) == int(total["跑赢"])
+        self.click("page", "1")
+        assert rows == self.rows("rolling-csv", "detail")
+        self.field("rolling~sort").select_option("low")
+        self.ready()
+        worst = self.rows("rolling-csv", "detail")[0]
+        assert float(worst["超额(百分点)"]) == min(float(x["超额(百分点)"]) for x in rows if x["纳入"] == "是")
+        self.root.locator('.roll-ledger [data-act="window-open"]').first.click()
+        self.ready()
+        dialog = self.root.locator("dialog[open]")
+        assert "连续账户" in dialog.inner_text() and worst["基点收盘日"] in dialog.inner_text()
+        dialog.locator("summary").first.click()
+        a = json.loads(self.download("window-report"))["analysis"]["summary"]
+        assert [a["from"], a["until"], a["sessions"]] == [worst["首个计入日"], worst["末日"], 20]
+        assert abs(a["excess"] - float(worst["超额(百分点)"])) < 0.000001
+        self.click("close")
+        self.click("rolling-year")
+        year = self.field("rolling~year").input_value()[1:]
+        filtered = self.rows("rolling-csv", "detail")
+        assert len(year) == 4 and filtered and all(r["末日"].startswith(year) for r in filtered)
+        self.field("rolling~offset").select_option("o4")
+        self.ready()
+        assert self.field("rolling~year").input_value() == "all"
+        shifted = self.rows("rolling-csv", "detail")
+        assert len(shifted) > 1 and all(r["起点错开(日)"] == "4" for r in shifted)
+        self.click("rolling-group", "-1")
+        self.field("rolling~span").select_option("60")
+        self.field("rolling~quality").select_option("active")
+        self.click("rolling-group")
+        assert self.field("rolling~offset").input_value() != "any"
+        self.click("test-tab", "segments")
+        self.click("test-tab", "rolling")
+        assert self.field("rolling~span").input_value() == "60"
+        self.field("rolling~span").select_option("5")
+        self.ready()
+        assert self.field("rolling~offset").input_value() == "any"
+        self.click("tab", "overview")
+
     def relative(self):
         self.click("test-tab", "relative")
         self.capture("relative")
@@ -617,6 +666,7 @@ class Lab:
         self.ready()
         self.capture("overview")
         self.relative()
+        self.rolling()
         self.drawdowns()
         self.click("view", "study")
         self.capture("study")
