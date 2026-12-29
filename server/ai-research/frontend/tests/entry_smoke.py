@@ -41,7 +41,8 @@ def serve(route):
     if path == "/api/broker/apps/follows":
         return route.fulfill(json=[])
     if path == "/api/broker/practices":
-        return route.fulfill(json={"records": [], "scenes": [], "brokers": [],
+        return route.fulfill(json={"records": [], "scenes": [{"key":"order","name":"信用委托","question":"","checks":[]}],
+                                   "asOf":"2026-12-29","brokers": ["示例甲","示例乙"],
                                    "sources": {"news": "ok", "app": "ok"}})
     if path == brief:
         return route.fulfill(json={"date":"2026-12-01","source_dates":{},"industry":{}})
@@ -172,7 +173,7 @@ with sync_playwright() as pw:
 
         # 页面载入后才过期，恢复当前地址而非接口参数。登录页检测到有效会话后也能返回。
         identity = reader
-        filters = {"workspace": "practices", "scene": "order", "days": "90", "source": "news",
+        filters = {"workspace": "practices", "scope": "periods", "scene": "order", "days": "90", "source": "news",
                    "q": "两融 A+B & 费率#1", "brokers": "示例甲,示例乙"}
         query = urlencode(filters)
         page.goto(origin + "/broker-research.html")
@@ -187,6 +188,7 @@ with sync_playwright() as pw:
         page.wait_for_url("**/broker-research.html*")
         expect(page.get_by_label("检索所有业务场景")).to_have_value(filters["q"])
         assert page.get_by_label("时间范围").input_value() == "90"
+        expect(page.locator(".pc-periods")).to_contain_text("2026-12-29")
         assert page.is_visible("#practice-room")
         assert parse_qs(urlsplit(page.url).query) == parse_qs(query)
         # 兼容完整的旧式 from，但只能回到当前账号获准的本站页面。

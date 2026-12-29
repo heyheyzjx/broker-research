@@ -36,8 +36,24 @@
 .pc-heading p,.pc-picker>p,.pc-blank p {color:var(--text-dim);margin-top:5px}
 .pc-controls {flex-shrink:0}
 .pc-controls button {padding:7px 12px}
-.pc-switch {display:flex;gap:8px;margin-top:16px}
+.pc-switch {display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
 .pc-switch button {font-size:12px;padding:6px 10px}
+.pc-periods {display:flex;gap:5px 26px;flex-wrap:wrap;margin-top:15px;padding-block:11px;border-block:1px solid var(--border)}
+.pc-periods p {font-size:12px;color:var(--text-dim);font-variant-numeric:tabular-nums}
+.pc-periods strong {color:var(--text);margin-right:10px}
+.pc-periods p:first-child strong {color:var(--accent)}
+.pc-undated {margin-top:8px;text-align:left}
+.pc-paired {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;margin-top:12px}
+.pc-paired h3:first-child {background:var(--bg);padding:8px 12px;border-radius:6px}
+#practice-room .pc-paired section:first-child>h3 {color:var(--accent);background:var(--accent-soft)}
+#pc-compared-evidence h2 {scroll-margin-block:22px}
+#practice-room .pc-pair {text-align:left;line-height:1.6;border-radius:6px;padding:5px 9px;font-size:12px;display:block;width:100%;background:var(--bg);border-color:transparent}
+#practice-room .pc-pair:is(:hover,:focus-visible) {border-color:var(--accent-mid)}
+.pc-pair strong {font-weight:600;display:block}
+.pc-pair span {font-size:11px;font-variant-numeric:tabular-nums;color:var(--text-dim)}
+.pc-pair-current strong,.pc-pair-changed strong {color:var(--accent)}
+.pc-pair-prior strong,.pc-pair-partial strong {color:#875114}
+.pc-pair-same strong {color:var(--text-dim)}
 .pc-pick {flex-wrap:wrap;margin:20px 0 10px}
 .pc-pick :is(span,label),.pc-heading label {color:var(--text-dim);font-size:12px}
 .pc-pick label {margin-left:auto}
@@ -70,6 +86,7 @@
 .pc-entry header strong {color:var(--text);font-size:14px}
 .pc-entry footer {font-size:12px}
 .pc-stage {color:var(--text-dim);font-size:12px}
+.pc-match {padding:1px 6px;border-radius:5px;background:var(--bg-soft)}
 .pc-entry blockquote {margin:9px 0 7px;font-size:14px;line-height:1.75}
 .pc-more {margin-top:16px;width:100%}
 .pc-idea {color:var(--text);font-size:13px;padding:9px 15px;border-left:3px solid var(--accent);background:var(--bg)}
@@ -105,6 +122,10 @@
     .pc-quick {display:flex;align-items:center;gap:10px;padding:2px 4px 2px 10px;font-size:13px}
     .pc-quick select {flex:1;min-width:0;height:36px;padding:0 9px;background:var(--bg-soft);color:var(--accent);font-weight:600}
 }
+@media(max-width:960px) {
+    /* 窄屏的固定导航高 54px，给原句标题和返回焦点留出空隙。 */
+    #pc-compared-evidence h2,.pc-entry[tabindex],.pc-pair {scroll-margin-block-start:70px}
+}
 @media(max-width:670px){
     #workspaces {margin:-5px 0 14px;gap:24px}
     #workspaces a {font-size:14px}
@@ -116,6 +137,10 @@
     #practice-room h2 {font-size:17px}
     .pc-controls {width:100%;gap:8px}
     .pc-controls button {flex:1}
+    .pc-switch {gap:6px}
+    .pc-switch button {padding:8px 6px}
+    .pc-paired {grid-template-columns:minmax(0,1fr);row-gap:15px}
+    #practice-room .pc-pair {padding:6px}
     .pc-pick {margin-top:14px;font-size:12px;gap:6px}
     .pc-pick span {display:none}
     .pc-scroll table {min-width:calc(78px + var(--columns) * 131px)}

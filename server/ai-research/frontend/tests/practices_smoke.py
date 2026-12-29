@@ -18,6 +18,7 @@ sys.path.insert(0, str(root.parent / "backend"))
 from app.main import app
 from app.models import AppVersion, BrokerFeedback
 from app.app_identity import registry
+from app.peer_research import DatedItem
 
 
 def run():
@@ -48,12 +49,17 @@ def run():
                 package=pair["package"] if mi else None, external_version_id="5.2", published_at=now.replace(tzinfo=None),
                 url="https://app.mi.com/details?id="+pair["package"] if mi else "https://example.invalid/5.2",
                 raw_payload={"_store_original":proof} if mi else {}))
+        db.add(AppVersion(app_key="app-cc", store="app_store", platform="ios", version="4.9", notes=note,
+            broker=org["broker"], app_name=org["app_name"], store_app_id=pair["track"], external_version_id="4.9",
+            published_at=(now - timedelta(days=35)).replace(tzinfo=None), url="https://example.invalid/4.9"))
         db.commit()
     user = dict(id=1, username="reader", display_name="成员", is_admin=False,
                 menus=[dict(code="broker-" + k, path=f"/broker-{k}.html") for k in ("feed", "terminal")])
     pool = [dict(id="one", source="公开示例", title="国金证券试点两融批量撤单",
                  summary="信用交易新增批量撤单功能 <img onerror=alert(1)>", tags=[],
                  businessLine="margin", publishedAt=now.isoformat())]
+    collected = DatedItem(dict(pool[0], id="two", title="国金证券试点两融批量下单",
+                               summary="信用交易新增批量委托功能和校验提示"), now.date(), disclosed=False)
     client = TestClient(app)
     reads = Counter()
 
@@ -159,6 +165,92 @@ def run():
             page.reload()
             page.wait_for_selector(".pc-entry")
             assert page.get_by_label("披露来源").input_value() == "xiaomi"
+            reads_before = reads["/api/broker/practices"]
+            page.get_by_text("两期对读", exact=True).click()
+            assert "仅本期有" in page.locator(".pc-pair").first.inner_text()
+            assert page.locator(".pc-paired .pc-entry").count() == 1
+            page.get_by_label("披露来源").select_option("app")
+            assert "两期同文" in page.locator(".pc-pair").first.inner_text()
+            assert "本期 1 · 上期 1" in page.locator(".pc-pair").first.inner_text()
+            assert page.locator(".pc-paired .pc-entry").count() == 2
+            assert "1 条同文记录" in page.locator(".pc-paired .pc-repeats").inner_text()
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+            page.get_by_label("只看两期差异").check()
+            assert not page.locator(".pc-pair").count()
+            assert "暂未发现披露差异" in page.locator(".pc-scroll").inner_text()
+            assert not page.locator(".pc-paired").is_visible()
+            assert page.get_by_text("导出两期", exact=True).is_disabled()
+            page.get_by_label("只看两期差异").uncheck()
+            if width == 390:
+                # 短视口或长证据清单允许页面滚动至标题，固定导航不能遮住焦点。
+                page.set_viewport_size({"width":width, "height":430})
+            page.locator(".pc-pair").first.click()
+            assert page.get_by_text("返回对读表").is_visible()
+            if width == 390:
+                heading = page.locator("#pc-compared-evidence h2").bounding_box()
+                bar = page.locator(".sidebar").bounding_box()
+                assert bar["y"] + bar["height"] <= heading["y"] < 430 - heading["height"]
+            assert page.locator('.pc-paired section').last.locator('a[href*="version=4.9"]').count() == 1
+            page.get_by_text("返回对读表").click()
+            assert page.locator(".pc-pair").first.evaluate("el=>el===document.activeElement")
+            if width == 390:
+                row = page.locator(".pc-pair").first.bounding_box()
+                assert bar["height"] <= row["y"] <= 430 - row["height"]
+                page.set_viewport_size({"width":width, "height":844})
+            page.get_by_text("查看全部已选").click()
+            with page.expect_download() as download:
+                page.get_by_text("导出两期", exact=True).click()
+            lines = download.value.path().read_text().splitlines()
+            assert len(lines) == 4 and all("两期同文" in line for line in lines[1:])
+            assert "上期" in lines[-1] and "4.9" in lines[-1] and "小米" in "".join(lines[1:3])
+            page.get_by_label("检索所有业务场景").fill("4.9")
+            assert "仅上期有" in page.locator(".pc-pair").first.inner_text()
+            assert reads["/api/broker/practices"] == reads_before
+            page.get_by_label("只看两期差异").check()
+            assert "view=changes" in page.url
+            assert "scope=periods" in page.url and "scene=position" in page.url
+            page.reload()
+            page.wait_for_selector(".pc-paired")
+            assert page.get_by_label("只看两期差异").is_checked()
+            page.get_by_label("只看两期差异").uncheck()
+            assert "view=changes" not in page.url
+            assert page.get_by_label("检索所有业务场景").input_value() == "4.9"
+            assert page.get_by_label("时间范围").input_value() == "30"
+            assert "仅上期有" in page.locator(".pc-pair").first.inner_text()
+            page.get_by_label("检索所有业务场景").fill("")
+            page.get_by_label("时间范围").select_option("7")
+            assert "仅本期有" in page.locator(".pc-pair").first.inner_text()
+            assert "4.9" not in page.locator(".pc-paired").inner_text()
+            page.get_by_label("时间范围").select_option("0")
+            assert not page.locator(".pc-paired").count() and "scope=periods" not in page.url
+            page.get_by_text("两期对读", exact=True).click()
+            assert page.get_by_label("时间范围").input_value() == "30"
+            assert "两期同文" in page.locator(".pc-pair").first.inner_text()
+            # 聚合来源故障时允许看原句，单选完整来源后再比较。
+            with patch("app.routers.broker._pool_all", side_effect=ValueError("fixture upstream")):
+                page.goto("http://localhost/broker-research.html?workspace=practices&scene=position&scope=periods")
+                page.wait_for_selector(".pc-paired")
+                assert "暂缓比较" in page.locator(".pc-pair").first.inner_text()
+                assert page.get_by_label("只看两期差异").is_disabled()
+                page.get_by_label("披露来源").select_option("app")
+                assert "两期同文" in page.locator(".pc-pair").first.inner_text()
+            # 无交易终端权限时，从链接指定 APP 也不能看到版本、借鉴或导出的商店信息。
+            with patch.dict(user, menus=user["menus"][:1]), patch("app.routers.broker._pool_all", return_value=[*pool, collected]):
+                page.goto("http://localhost/broker-research.html?workspace=practices&scene=order&scope=periods&source=app")
+                page.wait_for_selector(".pc-paired")
+                assert "当前账号仅显示公开动态" in page.locator(".pc-state").inner_text()
+                assert not page.locator('#practice-room a[href*="broker-terminal"]').count()
+                assert "校验提示" not in page.locator(".pc-paired").inner_text()
+                page.locator(".pc-undated").click()
+                undated = page.locator("dialog.pc-evidence").inner_text()
+                assert "收录日" in undated and "批量下单" in undated
+                page.keyboard.press("Escape")
+                with page.expect_download() as download:
+                    page.get_by_text("导出两期", exact=True).click()
+                csv = download.value.path().read_text()
+                assert "试点或灰度" in csv and "Apple" not in csv and "小米" not in csv
+                assert "校验提示" not in csv and "批量下单" not in csv and "收录日" not in csv
+                assert "source=app" not in page.url
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
             assert not errors, errors
             print("做法对读通过", width)

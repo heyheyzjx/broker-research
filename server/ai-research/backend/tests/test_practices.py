@@ -15,7 +15,7 @@ from app.aihot_client import AIHOTUpstreamError
 from app.broker_relevance import review_item
 from app.main import app
 from app.models import AppVersion
-from app.practices import app_evidence, comparison, news_evidence
+from app.practices import app_evidence, comparison, news_evidence, release_evidence
 from app.routers import broker
 
 
@@ -40,6 +40,37 @@ def news(rows, signals=None):
 
 
 class NewsTests(TestCase):
+    def test_batch_orders_align_across_periods_without_promoting_other_operations(self):
+        meta = dict(kind="app", version="4.9", broker="国金证券", app_key="sample", stage="版本说明")
+
+        def operations(rows):
+            return [item for row in rows if row["scene"] == "order" and not row["reference"]
+                    for item in row["mentions"]]
+
+        for phrase, expected in [
+            ("两融新增批量下单功能", ["批量委托"]),
+            ("信用交易新增批量委托功能", ["批量委托"]),
+            ("两融交易新增批量下单入口", ["批量委托"]),
+            ("信用交易批量下单功能优化", ["批量委托"]),
+            ("两融新增批量撤单功能", ["批量撤单"]),
+            ("信用交易新增批量买入功能", ["批量买卖"]),
+            ("普通交易新增批量下单功能", []),
+            ("两融优化，普通账户新增批量委托", []),
+            ("两融新增普通账户批量下单功能", []),
+            ("两融新增批量委托记录查询", []),
+            ("信用交易新增批量委托撤销功能", []),
+            ("两融尚未上线批量下单", []),
+            ("信用账户不支持批量委托", []),
+            ("两融批量下单操作指南", []),
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertEqual(operations(news([article(1, "国金证券" + phrase)])), expected)
+                self.assertEqual(operations(release_evidence(phrase, meta)), expected)
+
+        planned = "两融将上线批量委托功能"
+        self.assertEqual(news([article(1, "国金证券" + planned)])[0]["stage"], "预告待核实")
+        self.assertFalse(operations(release_evidence(planned, meta)))
+
     def test_separates_same_article_scenarios_and_refuses_ambiguous_organization(self):
         rows = [
             article(1, "甬兴证券新增两融合约批量展期", summary="两融新增批量撤单功能。两融新增批量撤单功能。"),

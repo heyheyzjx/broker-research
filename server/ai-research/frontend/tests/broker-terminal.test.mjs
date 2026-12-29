@@ -258,6 +258,112 @@ test("对读检索跨字段匹配全角英文，日期包含首尾两天", () =>
     assert.equal(practice.within(releases, "2026-12-26", 0).length, releases.length);
 });
 
+const snapshot = {asOf:"2026-12-26", since:null, sources:{news:"ok",app:"ok"}};
+const weekPair = practice.periods(snapshot, 7);
+test("两期使用相邻等长自然日，包含边界、跨年和闰日，不读取未来日期", () => {
+    assert.deepEqual(weekPair, {priorStart:"2026-12-13", priorEnd:"2026-12-19",
+        start:"2026-12-20", end:"2026-12-26", warning:""});
+    for (const days of [7, 30, 90, 365]) {
+        for (const asOf of ["2024-03-03","2026-01-01","2026-12-31"]) {
+            const span = practice.periods({...snapshot, asOf}, days);
+            const day = n => new Date(Date.parse(asOf) - n * 86400000).toISOString().slice(0,10);
+            const rows = [day(-1), day(0), day(days-1), day(days), day(2*days-1), day(2*days)]
+                .map(value => ({...releases[0],day:value}));
+            const result = practice.splitPeriods(rows,span);
+            assert.deepEqual(result.current,rows.slice(1,3));
+            assert.deepEqual(result.prior,rows.slice(3,5));
+            assert.equal(result.undated.length,0);
+        }
+    }
+    for (const n of [0, 1, -30, 7.1, 366, NaN]) assert.throws(() => practice.periods(snapshot,n), RangeError);
+});
+
+test("对照按机构、场景和提及项分开，保留单边与无细分项的材料，借鉴和仅收录日不计入", () => {
+    const collected = {...releases[3], day:weekPair.end, disclosed:false};
+    const borrow = {...releases.at(-1), day:weekPair.priorStart, disclosed:true};
+    const parts = practice.splitPeriods([...releases, collected, borrow], weekPair);
+    assert.deepEqual(parts.undated,[collected]);
+    const groups = practice.group([...parts.current,...parts.prior]);
+    assert.deepEqual([...groups.keys()],["甲证券","乙证券"]);
+    const rows = practice.periodMatrix(sampleScene, groups, ["甲证券","乙证券","丙证券"],weekPair);
+    assert.deepEqual(rows.map(r=>r.states), [["current","prior",""],["","prior",""],["","",""],["","",""]]);
+    assert.deepEqual(rows.map(r=>r.different), [true,true,false,false]);
+    assert.equal(rows[1].cells[1].before,1);
+    assert.equal(rows[1].cells[1].now,0);
+    assert.equal(practice.periodCell([collected,borrow],weekPair).state,"");
+});
+
+test("同一产品双店同文按期计一次，但不同产品、预告转试点、规则和条件变化不能当作同文", () => {
+    const old = {...releases[1], provenance:"app_store"};
+    const now = {...old, day:weekPair.start, version:"4.0"};
+    const mi = {...now,provenance:"xiaomi"};
+    const same = practice.periodCell([mi,now,old],weekPair);
+    assert.deepEqual([same.state,same.now,same.before,same.current.length],["same",1,1,2]);
+    for (const patch of [{broker:"其他证券"},{app_key:"another"}, {quote:"新增单笔展期"}, {condition:"仅专业投资者"},
+                         {effective:"1月1日起"}, {rule:true}, {action:"暂停"}]) {
+        assert.equal(practice.periodCell([{...mi,...patch},old],weekPair).state,"changed");
+    }
+    const plan = {...releases[3],day:weekPair.priorEnd,disclosed:true,stage:"预告待核实"};
+    const trial = {...plan,id:"7",day:weekPair.start,stage:"试点或灰度"};
+    assert.equal(practice.periodCell([plan,trial], weekPair).state, "changed");
+    assert.equal(practice.periodCell([plan,{...trial,stage:plan.stage}], weekPair).state, "same");
+    const periodRows = practice.periodMatrix(sampleScene, practice.group([old,now,mi]),["乙证券"],weekPair);
+    assert.equal(periodRows.filter(r=>r.different).length,0);
+});
+
+test("来源故障或可读窗口不满两期时不判差异，单选可读来源仍可核对", () => {
+    const partial = {...snapshot, sources:{news:"unavailable",app:"ok"}};
+    for (const data of [partial, {...snapshot,since:"2026-12-14"}]) {
+        const span = practice.periods(data,7);
+        assert.ok(span.warning);
+        const [row] = practice.periodMatrix(sampleScene,practice.group(releases),["乙证券"],span);
+        assert.equal(row.different,false);
+        assert.equal(row.cells[0].state,"partial");
+        assert.equal(row.cells[0].before,1);
+        assert.match(practice.csv(sampleScene,releases,span),/暂缓比较/);
+    }
+    for (const store of ["app","xiaomi","app_store"]) assert.equal(practice.periods(partial,7,store).warning,"");
+    const restricted = {...snapshot, sources:{news:"ok",app:"restricted"}};
+    assert.equal(practice.periods(restricted,7,"news").warning,"");
+    assert.ok(practice.periods(restricted,7,"app").warning);
+    assert.equal(practice.periods({...snapshot,since:weekPair.priorStart},7).warning,"");
+});
+
+test("差异模式排除两期同文，规则变化和单边证据仍可追溯", () => {
+    const old = releases[1];
+    const now = {...old, day:weekPair.start, version:"3.0"};
+    const extra = {...now,quote:"支持两融单笔展期"};
+    const prior = {...old,quote:"仅限符合要求的账户"};
+    const rows = [old,now,extra,prior];
+    const matches = practice.periodMatches(rows,weekPair);
+    assert.deepEqual(rows.map(r=>matches.get(r)),["same","same","current","prior"]);
+    const delta = practice.csv(sampleScene,rows,weekPair,true);
+    assert.equal(delta.split("\r\n").length,3);
+    assert.ok(delta.includes("支持两融单笔展期") && delta.includes("仅限符合要求的账户"));
+    assert.ok(!delta.includes(old.quote));
+    assert.match(delta,/"材料有别","仅本期有"/);
+    assert.match(delta,/"材料有别","仅上期有"/);
+    const single = practice.csv(sampleScene, [old,now,extra],weekPair,true);
+    assert.equal(single.split("\r\n").length,2);
+    assert.match(single,/"仅本期有","仅本期有"/);
+});
+
+test("两期导出按场景和日期逐条保留来源与版本，继续防公式和危险链接", () => {
+    const prior = {...releases[1],provenance:"app_store",source:"Apple",url:"javascript:bad",title:"=F(1)"};
+    const current = {...prior,day:weekPair.end, version:"3.1", url:"https://example.org/version"};
+    const raw = [prior, current, {...current,provenance:"xiaomi",source:"小米"},
+        {...current,scene:"order",quote:"其他场景"}, {...current,reference:"跨业务"}, {...current,disclosed:false},
+        {...current,day:"2025-01-01"}];
+    const csv = practice.csv(sampleScene,raw,weekPair);
+    const lines = csv.split("\r\n");
+    assert.equal(lines.length,4);
+    assert.match(lines[1],/"上期","2026-12-20","2026-12-26","2026-12-13","2026-12-19","两期同文"/);
+    assert.match(lines[2],/"3.1".*"本期"/);
+    assert.match(lines[3],/小米.*https:\/\/example.org\/version/);
+    assert.ok(csv.includes('"\'=F(1)"'));
+    assert.doesNotMatch(csv,/javascript:bad|其他场景|跨业务|2025-01-01/);
+});
+
 test("对读区分线索、核验和商店版本说明，规则条件随证据导出", () => {
     const rule = {kind:"news", provenance:"summary", rule:true, action:"调整", effective:"12月21日",
         condition:"风险测评为积极型或激进型", quote:"两融展期条件调整", mentions:["规则与适用条件"]};
