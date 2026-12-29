@@ -80,10 +80,7 @@ def main():
             开发预览 · 机构、资讯、行情和运行状态均为模拟数据，未连接生产环境</div>"""
         css = '#logout-link,#admin-tabs,.live-dot,.sec-more[href="/industry.html"]{display:none!important}'
         if page == "signals":
-            css += ".content>.section:not(#combo-section),.head-meta,#signals-host{display:none!important}"
-            start = html.rindex("    loadCurrent();")
-            end = html.index("});", start)
-            html = html[:start] + "    loadBtOptions();\n" + html[end:]
+            css += "#legacy-signals>.section:not(#combo-section),#legacy-signals .head-meta,#signals-host{display:none!important}"
             html = html.replace("每指标一卡 · 日/周/月切换 · 多指标组合回测", "组合回测预览 · 模拟沪深300走势")
         html = html.replace('onclick="location.href=\'/industry.html\'"', 'style="cursor:default"')
         html = html.replace('</head>', f'<style>{css}</style></head>')
@@ -92,7 +89,7 @@ def main():
 
     @app.get("/api/auth/me")
     def me():
-        return {"user": {"username": "demo", "is_admin": True}, "menus": [{"path": p} for p in PAGES]}
+        return {"user": {"id": 1, "username": "demo", "is_admin": True}, "menus": [{"path": p} for p in PAGES]}
 
     @app.get("/api/broker/research")
     def research(days: int = Query(7, ge=1, le=90), page: int = Query(1, ge=1),

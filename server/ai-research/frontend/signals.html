@@ -111,10 +111,31 @@
         .gauge-divider { display: none; }
     }
 </style>
+<link rel="stylesheet" href="/assets/signal-lab/lab.css?v=lab1">
+<style>
+    #signals-retry[hidden], #signals-mode[hidden], #legacy-signals[hidden], #investment-lab[hidden] {display:none}
+    .research-entry {display:flex; width:fit-content; max-width:100%; gap:4px; padding:4px; margin:18px 0 3px;
+        border:1px solid var(--border); border-radius:13px; background:var(--panel)}
+    .research-entry a {font-size:14px; padding:7px 18px; border-radius:9px; color:var(--text-dim); font-weight:600}
+    .research-entry [aria-current=page] {background:var(--accent-soft); color:var(--accent)}
+    .research-entry a:hover {color:var(--accent)}
+    .signals-checking #investment-lab dialog,.signals-checking #drawer,.signals-checking #backdrop {visibility:hidden}
+    #investment-lab {padding-top:16px}
+    @media(max-width:640px) {
+        .research-entry {margin-top:12px; width:100%}
+        .research-entry a {flex:1; text-align:center; padding-inline:0}
+    }
+</style>
 </head>
 <body>
 
 <main class="content">
+    <nav id="signals-mode" class="research-entry" aria-label="投研视图" hidden>
+        <a href="#signals">指标总览</a>
+        <a href="#research">投研实验室</a>
+    </nav>
+    <button id="signals-retry" class="btn-primary" type="button" hidden>登录状态验证失败，点击重试</button>
+    <div id="legacy-signals" hidden>
 
     <header class="page-head">
         <div>
@@ -242,6 +263,8 @@
             每交易日 16:40 自动更新。
         </div>
     </section>
+    </div>
+    <section id="investment-lab" aria-label="投研实验室" hidden></section>
 </main>
 
 <!-- 指标详情抽屉 -->
@@ -1024,16 +1047,121 @@ async function loadTrendHistory() {
 }
 window.addEventListener("resize", () => trendChart && trendChart.resize());
 
-/* ── 顶层初始化：等 defer 脚本（App/Charts）就绪后执行 ── */
-window.addEventListener("DOMContentLoaded", () => {
-    App.startClock("clock-time", "clock-date");
-    loadCurrent();
-    loadValuation();
-    loadBtOptions().then(loadSignals);   /* 先取 options（industryTargets 供 need_code 卡片用），再渲染卡片 */
-    loadTrendCurrent();
-    loadTrendObjects();
-    setInterval(loadCurrent, 60000);
-    setInterval(loadValuation, 60000);
+/* 先核实投研权限。只在切到投研实验室时加载计算引擎，不上传研究文件。 */
+window.addEventListener("DOMContentLoaded", async () => {
+    const entry = $("signals-mode"), classic = $("legacy-signals"), lab = $("investment-lab");
+    const me = await App.ready;
+    if (me?.user?.is_admin !== true || !Number.isSafeInteger(me.user.id) || me.user.id <= 0) return;
+    const owner = me.user.id;
+    let stopped = false, masked = false, started = false, opening = false, instance = null, epoch = 0;
+    let lastCheck = Date.now();
+    const timers = [];
+    const selected = () => location.hash === "#research";
+    const display = () => !stopped && !masked && !document.hidden;
+    function startClassic() {
+        if (started) {
+            window.dispatchEvent(new Event("resize"));
+            return;
+        }
+        started = true;
+        // The self-contained preview serves only the classic combination backtest.
+        if (document.querySelector("main > [data-preview]")) {
+            loadBtOptions();
+            return;
+        }
+        App.startClock("clock-time", "clock-date");
+        loadCurrent();
+        loadValuation();
+        loadBtOptions().then(loadSignals);
+        loadTrendCurrent();
+        loadTrendObjects();
+        for (const task of [loadCurrent, loadValuation]) {
+            timers.push(setInterval(() => { if (display() && !selected()) task(); }, 60000));
+        }
+    }
+    function dispose() {
+        stopped = true;
+        epoch++;
+        entry.hidden = classic.hidden = lab.hidden = true;
+        timers.forEach(clearInterval);
+        instance?.destroy();
+        instance = null;
+        closeDrawer();
+    }
+    async function show() {
+        if (!display()) return;
+        const research = selected();
+        entry.hidden = false;
+        for (const a of entry.querySelectorAll("a")) {
+            if ((a.hash === "#research") === research) a.setAttribute("aria-current","page");
+            else a.removeAttribute("aria-current");
+        }
+        document.title = (research ? "投研实验室" : "指标信号") + " · 券商研究";
+        classic.hidden = research;
+        lab.hidden = !research;
+        if (!research) {
+            instance?.dismiss();
+            startClassic();
+            return;
+        }
+        closeDrawer();
+        if (instance || opening) return;
+        opening = true;
+        lab.textContent = "正在载入投研实验室…";
+        let worker;
+        try {
+            const {launch} = await import("/assets/signal-lab/ui/app.js?v=lab1");
+            if (!display() || !selected()) return;
+            worker = new Worker("/assets/signal-lab/worker.js?v=lab1", {type:"module"});
+            instance = launch(lab, {worker, owner:"admin-" + owner});
+        } catch {
+            worker?.terminate();
+            lab.textContent = "实验室加载失败。请刷新本页，或切回指标总览。";
+        } finally { opening = false; }
+    }
+    function cover() {
+        masked = true;
+        epoch++;
+        entry.hidden = classic.hidden = lab.hidden = true;
+        document.body.classList.add("signals-checking");
+    }
+    async function refresh() {
+        if (stopped || document.hidden) return;
+        cover();
+        const ticket = epoch;
+        try {
+            const current = await App.identity();
+            if (stopped || ticket !== epoch) return;
+            if (current?.user?.is_admin !== true || current.user.id !== owner) {
+                dispose();
+                location.reload();
+                return;
+            }
+            $("signals-retry").hidden = true;
+            lastCheck = Date.now();
+            masked = false;
+            document.body.classList.remove("signals-checking");
+            show();
+        } catch {
+            if (ticket === epoch) {
+                // Leave the working dataset in memory but do not show it until revalidation.
+                $("signals-retry").hidden = false;
+            }
+        }
+    }
+    $("signals-retry").onclick = () => { $("signals-retry").hidden = true; refresh(); };
+    document.addEventListener("visibilitychange", () => document.hidden ? cover() : refresh());
+    window.addEventListener("focus", () => {
+        if (!masked && Date.now() - lastCheck > 120000) refresh();
+    });
+    window.addEventListener("pagehide", e => e.persisted ? cover() : dispose());
+    window.addEventListener("pageshow", e => { if (e.persisted) refresh(); });
+    $("logout-link")?.addEventListener("click", dispose, {once:true});
+    window.addEventListener("hashchange", () => {
+        show();
+        window.scrollTo({top:0, left:0, behavior:"instant"});
+    });
+    show();
 });
 </script>
 </body>
