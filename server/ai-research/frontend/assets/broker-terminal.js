@@ -108,7 +108,10 @@
         const row = item || {};
         if ((row.store || "app_store") === "app_store" && row.app_key && row.version)
             return ["app_store",row.app_key,row.version.trim()].join("|");
-        return [row.store || "app_store", row.app_key || "", row.url || "", row.version || row.version_code || "", row.published_at || ""].join("|");
+        // The ledger and timeline identify an Android release by the same record.
+        // Equal display versions on the same date need not be the same build.
+        return JSON.stringify([row.store || "app_store", row.app_key || "", row.id ?? null,
+            row.version || "", row.version_code ?? null, row.url || "", row.published_at || ""]);
     }
     function calculateVersionStats(items, now) {
         const end = now instanceof Date ? now.getTime() : Number(now);
@@ -557,7 +560,10 @@
 
         // Measure only the currently mounted tables. Scrolling down a feature list does not remeasure columns.
         const viewportObserver = root.ResizeObserver && new root.ResizeObserver(entries=>{
-            for (const {target} of entries) updateColumns(target);
+            // Showing the navigation changes the table height. Write outside the observation cycle.
+            root.requestAnimationFrame(()=>{
+                for (const {target} of entries) if (target.isConnected) updateColumns(target);
+            });
         });
         function updateColumns(box) {
             const nav=box.querySelector(".column-nav");
@@ -611,8 +617,10 @@
                     `已覆盖 ${cells.filter(c=>cellState(c)==="covered").length}/${cells.length}`;
                 const hint = escapeHtml(summary)+(leads ? `<span class="lead-total">待核实 ${leads} 款</span>` : "");
                 const name = escapeHtml(f.label);
+                const history=options?.compare && root.AppDisclosureHistory ?
+                    `<button type="button" class="row-focus" data-history="${escapeHtml(f.feature_key)}">逐版对读</button>` : "";
                 const label=options?.compare ? name : `<button type="button" class="row-focus" data-row-focus="${escapeHtml(f.feature_key)}" aria-pressed="${$("matrix-feature").value===f.feature_key}" title="按这项功能筛选 APP">${name}</button>`;
-                return `<tr><th scope="row" data-feature="${escapeHtml(f.feature_key)}">${label}<span class="feature-coverage">${hint}</span></th>
+                return `<tr><th scope="row" data-feature="${escapeHtml(f.feature_key)}">${label}<span class="feature-coverage">${hint}</span>${history}</th>
                     ${apps.map(a=>cellHtml(data,f,a)).join("")}</tr>`;
             }).join("");
             const region=escapeHtml((options?.domain || "") + (options?.compare ? "功能对比" : "功能矩阵"));
@@ -1128,6 +1136,7 @@
                 return request;
             };
             cached.clear=()=>reads.clear();
+            cached.forget=url=>reads.delete(url);
             return cached;
         }
         const readTimeline = recentReads(3);
@@ -1191,8 +1200,12 @@
                 throw error;
             }
         });
-        async function timelineFor(featureKey, days, appKey) {
+        async function timelineFor(featureKey, days, appKey, refresh=false) {
             const url=`/api/broker/apps/features/timeline?featureKey=${encodeURIComponent(featureKey)}&days=${days}&limit=500`;
+            if (refresh) {
+                readTimeline.forget(url);
+                readFullTimeline.forget(url);
+            }
             const first=await readTimeline(url);
             if (appKey && truncated(first)) {
                 const scoped=await readFullTimeline(url+"&appKey="+encodeURIComponent(appKey));
@@ -1666,7 +1679,18 @@
                 const cell = event.target.closest(".term-cell");
                 if (cell) openCell(cell,"matrix");
             });
+            const inspect=root.AppDisclosureHistory?.create($("reading-dialog"), async (feature,refresh)=>{
+                const result=await timelineFor(feature,0,"",refresh);
+                return result.data;
+            },downloadCsv,csvCell);
             $("compare-content").addEventListener("click", event => {
+                const history=event.target.closest("[data-history]");
+                if (history && inspect) {
+                    const key=history.dataset.history;
+                    if (comparing && state.tab==="compare" && featureMap().has(key))
+                        inspect(key,featureTitle(key),compareApps(),$("compare-android").checked);
+                    return;
+                }
                 const cell = event.target.closest(".term-cell");
                 if (cell) openCell(cell,"compare");
             });
