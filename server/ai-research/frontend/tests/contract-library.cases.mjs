@@ -21,6 +21,23 @@ test("时间线以已知日期为准，同日按版号排列，未知日期留�
     assert.equal(earlier([same, empty], doc), undefined);
 });
 
+test("关键词选项只显示一次条号，保留原文、后文引用及手动定位", () => {
+    for (const [label, prefix] of [["第三十四条", "第三十四条"], ["第3条", "第 ３ 条"]]) {
+        const body = prefix + " 偿还债务时适用第八条。多笔交易的顺序另有约定。";
+        const opts = ranges([{ordinal:1, chapter:"清偿", section:"融资", label, body}]);
+        const result = pick(opts, "", "偿还");
+        assert.equal(result.hits[0].snippet.startsWith("偿还债务"), true);
+        assert.equal(result.hits[0].count, 1);
+        assert.equal(excerpt(result.part).body, body);
+        assert.equal(pick(opts, "a1", "清偿").hits[0].snippet, "章名命中");
+        assert.match(pick(opts, "", "第八条").hits[0].snippet, /第八条/);
+        assert.match(pick(opts, "", "另有").hits[0].snippet, /^…/);
+        assert.equal(excerpt(pick(opts, "a1", "另有").part).body, body);
+    }
+    const bare = ranges([{ordinal:2, label:"第二条", chapter:"", section:"", body:"第三条另有约定。"}]);
+    assert.equal(pick(bare, "", "约定").hits[0].snippet, "第三条另有约定。");
+});
+
 test("跨页取整章，跨章同名节不合并，无匹配时不给无依据的条款", () => {
     const part = i => ({ordinal:i, chapter:i < 3 ? "甲章" : "乙章", section:"同名节", label:"第" + i + "条",
         body:"第" + i + "条 " + ["释义：展期","期限约定。申请展期，展期前。","其他约定"][i-1],

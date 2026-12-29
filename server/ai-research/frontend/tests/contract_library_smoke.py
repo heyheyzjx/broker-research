@@ -122,6 +122,12 @@ def check(browser, width):
     page.get_by_role("button", name="移除第 4 列").click()
     expect(page.locator(".cl-prose")).to_have_count(3)
     query = page.get_by_label("在所选合同中查找")
+    query.fill("双方约定")
+    query.press("Enter")
+    option = page.locator('.cl-part').first.locator('option[value="a3"]')
+    original = texts[format(3, "032x")]["clauses"][2]["body"]
+    expect(option).to_have_text(original)
+    expect(page.locator(".cl-prose").first).to_have_text(original)
     query.fill("=未命中")
     query.press("Enter")
     expect(page.locator(".cl-prose")).to_have_count(0)
