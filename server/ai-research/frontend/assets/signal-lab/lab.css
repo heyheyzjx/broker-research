@@ -2717,6 +2717,7 @@
 .siglab .vintage-ledger,
 .siglab [data-timing-results],
 .siglab .timing-ledger { scroll-margin-top: 70px; }
+.siglab [data-capital-results], .siglab .capital-ledger { scroll-margin-top: 70px; }
 .siglab .vintage-ledger .lab-field { max-width: 100%; }
 .siglab .vintage-ledger select,
 .siglab .timing-ledger select { min-width: 0; max-width: 100%; }

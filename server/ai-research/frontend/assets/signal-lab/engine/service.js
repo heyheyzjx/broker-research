@@ -1,6 +1,7 @@
 import { check } from "./common.js";
 import { fromCSV, parseCSV } from "./csv.js";
 import { inspectValue } from "./data.js";
+import { compareCapital } from "./capital.js";
 import { compareTiming } from "./timing.js?v=vintages1";
 import { pairedStudy } from "./paired.js";
 import { ruleTrace } from "./rule-trace.js?v=carry1";
@@ -138,6 +139,8 @@ export class Workspace {
         return pairedStudy(lab, result, args);
       case "ruleTrace":
         return ruleTrace(lab, result, args);
+      case "capital":
+        return compareCapital(lab, result, args.values, progress);
       case "timing":
         return compareTiming(lab, result, args.clock);
       case "revisions":
