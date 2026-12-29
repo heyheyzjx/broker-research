@@ -1,0 +1,1159 @@
+import { check, clone, ident, own, number } from "../engine/common.js";
+import { template } from "../engine/templates.js";
+import { layers, orderFields } from "../engine/policy.js";
+import { reviewNote, readRecipe, recipe } from "../engine/archive.js";
+import { csv, fileNames } from "../engine/csv.js";
+
+import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js";
+import { h, num, compact, icon, flex, heading, note, table, jump, input, label, toggle, tag, btn } from "./elements.js";
+import { appHeader, innerTabs, helpPane } from "./header.js";
+import { draw, cursor, point } from "./chart.js";
+import { names, overview, dayPanel } from "./overview.js";
+import { assumptions, design, templatePane, events, scan } from "./design.js";
+import { experiments, walkForward, frozen, segmentView } from "./comparisons.js";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor } from "./journal.js";
+
+export function launch(root, { worker, owner, offline = false }) {
+  const book = localBook(owner);
+  const s = {
+    offline,
+    loading: true,
+    view: "backtest",
+    tab: "overview",
+    library: book.library(),
+    notes: [],
+    preview: null,
+    dirty: false,
+    blind: false,
+    mode: "equity",
+    zoom: 0,
+    zoomStart: null,
+    page: 0,
+    filter: "",
+    groupIds: null,
+  };
+  root.classList.add("siglab");
+  root.innerHTML =
+    '<div data-stage></div><div data-error role="alert" hidden></div><div data-notice role="status" hidden></div>' +
+    '<div class="lab-busy" data-loading hidden role="status">正在计算…</div>' +
+    '<dialog aria-labelledby="lab-dialog-title"><div class="lab-modal-head"><h2 id="lab-dialog-title"></h2>' +
+    btn("close", "", { title: "关闭", icon: "close", cls: "bare" }) +
+    '</div><div data-body></div><div data-modal-error role="alert" hidden></div></dialog>';
+  const $ = (selector) => root.querySelector(selector);
+  const stage = $("[data-stage]"),
+    dialog = $("dialog"),
+    loading = $("[data-loading]");
+  let timer = 0,
+    serial = 0,
+    busy = false,
+    pending = null,
+    currentModal = "";
+  function toast(msg) {
+    const el = $("[data-notice]");
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => (el.hidden = true), 3600);
+  }
+  function error(e) {
+    const dest = dialog.open ? $("[data-modal-error]") : $("[data-error]");
+    dest.hidden = false;
+    dest.replaceChildren(document.createTextNode(e?.message || "未能完成操作"));
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "知道了";
+    close.onclick = () => {
+      dest.hidden = true;
+    };
+    dest.append(close);
+  }
+  function clearError() {
+    $("[data-error]").hidden = true;
+    $("[data-modal-error]").hidden = true;
+  }
+  function modal(title, content, mode = "") {
+    currentModal = mode;
+    $("#lab-dialog-title").textContent = title;
+    $("[data-body]").innerHTML = content;
+    clearError();
+    if (!dialog.open) dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+  function close() {
+    if (dialog.open) dialog.close();
+    currentModal = "";
+    $("[data-body]").replaceChildren();
+  }
+  function busyLabel(msg = "正在计算…") {
+    loading.textContent = msg;
+  }
+  function compute(type, args = {}) {
+    check(!pending, "请等待上一项计算完成");
+    return new Promise((resolve, reject) => {
+      const id = ++serial;
+      pending = { id, resolve, reject };
+      try {
+        worker.postMessage({ id, type, args });
+      } catch (e) {
+        pending = null;
+        reject(e);
+      }
+    });
+  }
+  worker.onmessage = ({ data }) => {
+    if (data.id !== pending?.id) return;
+    if (data.progress) {
+      busyLabel("正在核算 " + data.progress.join(" / "));
+      return;
+    }
+    const { resolve, reject } = pending;
+    pending = null;
+    if (data.error) reject(new Error(data.error));
+    else resolve(data.value);
+  };
+  worker.onerror = () => {
+    const e = new Error("研究引擎无法载入，请重新打开页面或使用完整离线文件。");
+    if (pending) {
+      pending.reject(e);
+      pending = null;
+    } else error(e);
+  };
+  async function guard(fn) {
+    if (busy) return;
+    clearError();
+    busy = true;
+    busyLabel();
+    root.setAttribute("aria-busy", "true");
+    const delay = setTimeout(() => {
+      loading.hidden = false;
+    }, 160);
+    try {
+      await fn();
+    } catch (e) {
+      error(e);
+    } finally {
+      clearTimeout(delay);
+      loading.hidden = true;
+      busy = false;
+      root.removeAttribute("aria-busy");
+    }
+  }
+  const observer = new ResizeObserver((entries) => {
+    for (const e of entries) if (e.target.isConnected && e.contentRect.width > 0 && !s.loading) draw(e.target, s);
+  });
+  function refreshPlot() {
+    const plot = $("[data-plot]");
+    if (!plot) return;
+    observer.observe(plot);
+    if (plot.clientWidth > 0) draw(plot, s);
+  }
+  function frame() {
+    if (s.view === "study") return s.tab === "events" ? events(s) : s.tab === "scan" ? scan(s) : design(s);
+    if (s.view === "review") return journal(s);
+    if (s.view === "library") return library(s);
+    if (s.tab === "walk") return walkForward(s);
+    if (s.tab === "segments") return segmentView(s);
+    if (s.tab === "freeze") return frozen(s);
+    if (s.tab === "overview") return overview(s);
+    return experiments(s);
+  }
+  function render(move = false) {
+    observer.disconnect();
+    stage.innerHTML =
+      appHeader(s) +
+      innerTabs(s) +
+      '<div class="lab-view">' +
+      frame() +
+      "</div>" +
+      '<footer class="lab-bottom"><span>' +
+      h(s.info.simulated ? "合成示例，仅用于验证计算" : "仅供个人研究 · 未复权成交模拟") +
+      "</span>" +
+      "<span>" +
+      num(s.result.days.length, 0) +
+      " 个交易日 · 预热 " +
+      num(s.result.preheat, 0) +
+      " 日 · " +
+      h(s.result.stamp.engine) +
+      "</span></footer>";
+    refreshPlot();
+    if (move) root.scrollIntoView({ block: "start" });
+  }
+  function resetDraft() {
+    s.draft = clone(s.result.request);
+    s.params = Object.entries(s.draft.policy.parameters).map(([key, value]) => ({ key, value }));
+    s.dirty = false;
+  }
+  function markDirty() {
+    s.dirty = true;
+    const el = $("[data-dirty]");
+    if (el) el.hidden = false;
+    root.querySelectorAll(".formula-row .numeric").forEach((e) => (e.textContent = "待计算"));
+  }
+  function pendingRequest() {
+    const req = clone(s.draft);
+    req.policy.parameters = Object.create(null);
+    for (const { key, value } of s.params) {
+      const name = ident(key, "参数名");
+      check(!own(req.policy.parameters, name), "参数名重复 · " + name);
+      req.policy.parameters[name] = number(value, -1e10, 1e10, "参数 " + name);
+    }
+    return req;
+  }
+  function clearPage() {
+    s.page = 0;
+    s.filter = "";
+    s.groupIds = null;
+  }
+  const selectMetric = (r) =>
+    r.request.policy.indicators.find((x) => /涨幅|动量|回撤|反弹|强弱|强度/.test(x.name))?.name ||
+    r.request.policy.indicators[0]?.name ||
+    "close";
+  function activate(result, importedNotes = null) {
+    s.loading = false;
+    s.blind = false;
+    s.result = result;
+    s.info ??= {};
+    s.noteKey = result.stamp.runId;
+    s.notes = importedNotes?.length ? importedNotes : book.notes(s.noteKey);
+    s.fullDates = result.days.map((d) => d.date);
+    s.index = result.days.length - 1;
+    s.zoom = 0;
+    s.zoomStart = null;
+    s.mode = "equity";
+    s.experiment = null;
+    s.events = null;
+    s.scanned = null;
+    s.walk = null;
+    s.extension = null;
+    s.groups = null;
+    s.calibration = null;
+    const metric = selectMetric(result);
+    s.chartMetric = metric;
+    s.eventConfig = { mode: "all", metric, separate: true, focus: 20 };
+    const bounds = /强弱|强度|RSI/i.test(metric) ? "30,50,70" : /回撤/.test(metric) ? "-8,-4,-2" : "-3,0,3";
+    s.attribution = { metric, bounds, trim: 1 };
+    s.predict = { metric, bounds, min: 8, asOf: result.to, bucketEdges: "40,60,80" };
+    const count = result.days.length,
+      train = Math.max(10, Math.floor(count * 0.45)),
+      test = Math.max(2, Math.floor((count - train) / 4));
+    s.gate = { train, test, min: 15, lower: 45, drawdown: 20, requireExcess: false, mode: "rolling" };
+    s.freezeDate = result.days[Math.floor((count - 1) * 0.7)].date;
+    s.segments = null;
+    s.period = { mode: "year", cutoff: s.freezeDate };
+    s.sensitivity = {
+      kind: "parameters",
+      axis: "hold",
+      values: spread(result.request.settings.hold, 1, 2500, 1),
+      axis2: "",
+      values2: "",
+    };
+    s.comparisons = ["template.trend", "template.momentum", "template.rebound"].filter(
+      (k) => template(k.slice(9)).policy.name !== result.request.policy.name,
+    );
+    clearPage();
+    resetDraft();
+  }
+  function setup({ info, result, notes }) {
+    s.info = info;
+    activate(result, notes);
+    s.view = "backtest";
+    s.tab = "overview";
+    s.preview = null;
+    render();
+  }
+  function cleanOnly() {
+    check(!s.dirty, "当前有未运行的修改。请先运行回测，或撤回修改。");
+  }
+  function spread(v, min, max, step) {
+    const down = Math.max(step, Math.abs(v) * 0.25);
+    const vals = [v - 2 * down, v - down, v, v + down, v + 2 * down].map((x) =>
+      Math.max(min, Math.min(max, Number((Math.round(x / step) * step).toFixed(6)))),
+    );
+    return [...new Set(vals)].join(", ");
+  }
+  function samples(k) {
+    if (!k) return "";
+    if (k.startsWith("param.")) {
+      const name = k.slice(6),
+        v = Number(s.result.request.policy.parameters[name]);
+      return spread(v, Number.isInteger(v) && v > 0 ? 1 : -1e8, 1e8, Number.isInteger(v) ? 1 : 0.1);
+    }
+    const [, , min, max, step] = orderFields[k];
+    return spread(s.result.request.settings[k], min, max, step);
+  }
+  function splitNumbers(v, allowEmpty = false) {
+    if (allowEmpty && !String(v).trim()) return [];
+    return String(v)
+      .split(/[,，、;]/)
+      .map((x) => number(x.trim(), -1e15, 1e15, "测试值"));
+  }
+  function comparisonModels() {
+    return s.comparisons.map((key) => {
+      const [kind, id] = key.split(".");
+      if (kind === "template") return template(id);
+      const row = s.library[+id];
+      check(row, "保存的方案已变，请重新选择");
+      return readRecipe(row.recipe);
+    });
+  }
+  async function openTab(view, tab, move = false) {
+    const previous = s.tab;
+    if (view !== "review") check(!s.blind, "请先结束盲复盘");
+    const mode = tab || { study: "editor", backtest: "overview", review: "trades", library: "plans" }[view];
+    if (view === "study" && mode === "events") s.events = await compute("events", s.eventConfig);
+    if (view === "study" && mode === "scan") s.scanned = await compute("scan");
+    if (view === "review" && mode === "forecast") await predict();
+    if (view === "backtest" && mode === "segments" && !s.segments && s.period.mode !== "cut")
+      s.segments = await compute("segments", s.period);
+    if (view === "review" && mode === "attribution") await group();
+    if (previous !== mode) s.experiment = null;
+    s.view = view;
+    s.tab = mode;
+    clearPage();
+    render(move);
+  }
+  async function rerun(req) {
+    const result = await compute("run", req);
+    close();
+    activate(result);
+    s.view = "backtest";
+    s.tab = "overview";
+    render(true);
+    toast("回测完成 · " + result.days.length + " 个交易日，" + result.trades.length + " 笔已平仓");
+  }
+  async function group() {
+    s.groups = await compute("groups", { ...s.attribution, bounds: splitNumbers(s.attribution.bounds, true) });
+  }
+  async function predict() {
+    s.calibration = await compute("estimate", {
+      ...s.predict,
+      bounds: splitNumbers(s.predict.bounds, true),
+      bucketEdges: splitNumbers(s.predict.bucketEdges, true),
+    });
+  }
+  function go(index, { fresh = false } = {}) {
+    const n = s.result.days.length;
+    s.index = Math.min(n - 1, Math.max(0, index));
+    if (fresh) s.zoomStart = null;
+    const plot = $("[data-plot]");
+    if (!plot) return;
+    if (fresh) draw(plot, s);
+    else cursor(plot, s);
+    $("[data-day]").innerHTML = dayPanel(s);
+    const pick = $('[data-input="jump-date"]');
+    if (pick) pick.value = s.result.days[s.index].date;
+    const journalPane = $("[data-journal]");
+    if (journalPane && ["sessions", "orders", "trades", "dividends"].includes(s.tab)) {
+      const date = s.result.days[s.index].date;
+      for (const row of journalPane.querySelectorAll("tbody tr")) {
+        row.classList.toggle(
+          "is-marked",
+          Array.from(row.querySelectorAll('[data-act="jump"]')).some((b) => b.dataset.arg === date),
+        );
+      }
+    }
+  }
+  function jumpDate(day, filter = null) {
+    const idx = s.result.days.findIndex((r) => r.date === day);
+    check(idx >= 0, "请选择当前回测中的交易日");
+    close();
+    s.index = idx;
+    s.zoomStart = null;
+    if (s.view !== "review" || filter) {
+      s.view = "review";
+      s.tab = "sessions";
+      clearPage();
+      s.filter = filter || "";
+      const available = s.result.days.filter((d) => !s.filter || (d.review && d.rejection === s.filter)).reverse();
+      s.page = Math.max(0, Math.floor(available.findIndex((d) => d.date === day) / 12));
+      render(true);
+    } else {
+      go(idx, { fresh: true });
+      $("[data-plot]").scrollIntoView({ block: "center" });
+    }
+  }
+  async function blind(index) {
+    const date = s.fullDates[index];
+    if (!date) return;
+    const val = await compute("blind", { date });
+    s.blind = true;
+    s.result = val;
+    s.index = val.days.length - 1;
+    s.predict.asOf = date;
+    s.tab = "trades";
+    s.zoomStart = null;
+    clearPage();
+    s.groups = s.calibration = null;
+    resetDraft();
+    render();
+  }
+  function viewData() {
+    modal("数据管理", dataPane(s), "data");
+  }
+  async function preview(args) {
+    s.preview = await compute("preview", args);
+    viewData();
+  }
+  function chooseFile(type) {
+    const el = document.createElement("input");
+    el.type = "file";
+    el.accept = ".json,application/json";
+    el.hidden = true;
+    (dialog.open ? dialog : root).append(el);
+    el.oncancel = () => el.remove();
+    el.onchange = () =>
+      guard(async () => {
+        const file = el.files?.[0];
+        el.remove();
+        if (!file) return;
+        const raw = await readJSON(file, type === "report" ? 120 : 2);
+        if (type === "report") await preview(raw);
+        else if (type === "recipe") await loadPlan(raw);
+        else {
+          const ext = await compute("extend", { file: raw });
+          activate(ext.result);
+          s.extension = ext.stats;
+          s.view = "backtest";
+          s.tab = "freeze";
+          render();
+        }
+      });
+    el.click();
+  }
+  async function loadPlan(rule) {
+    const req = readRecipe(rule);
+    const current = names(s);
+    const code = own(current, req.code) ? req.code : s.result.code;
+    const same = code === req.code;
+    const request = { ...req, code, start: same ? req.start : s.result.from, end: same ? req.end : s.result.to };
+    const ready = await compute("validateRecipe", recipe({ request }));
+    close();
+    s.draft = clone(ready);
+    s.params = Object.entries(s.draft.policy.parameters).map(([key, value]) => ({ key, value }));
+    s.view = "study";
+    s.tab = "editor";
+    s.dirty = true;
+    render(true);
+    toast(same ? "已载入草稿，请确认区间后运行。" : "未找到原标的，已保留当前研究对象。");
+  }
+  async function exportFile(kind) {
+    if (kind !== "example") cleanOnly();
+    const prefix = s.result.code + "-" + s.result.to + "-";
+    const notes = s.notes;
+    const val = await compute(kind, { notes });
+    const zipped = ["tables", "sources", "example"].includes(kind);
+    if (zipped) download((kind === "example" ? "signal-lab-" : prefix) + kind + ".zip", zip(val), "application/zip");
+    else download(prefix + kind + ".json", val);
+    toast("已生成导出文件");
+  }
+  function savePlan() {
+    cleanOnly();
+    const r = s.result;
+    const old = s.library.find((x) => x.id === r.stamp.runId);
+    const item = {
+      id: r.stamp.runId,
+      stamp: r.stamp,
+      recipe: recipe(r),
+      stats: r.stats,
+      title: r.request.policy.name,
+      saved: new Date().toISOString(),
+    };
+    const next = [item, ...s.library.filter((o) => o.id !== item.id)];
+    book.put(next);
+    s.library = next;
+    s.comparisons = s.comparisons.filter((k) => k.startsWith("template."));
+    if (s.view === "library" || s.tab === "walk" || s.tab === "compare") render();
+    toast(old ? "本机已有相同研究，已更新摘要。" : "已保存规则、参数和摘要，完整数据请另行导出。");
+  }
+  function edit(e) {
+    const node = e.target;
+    const input = node.dataset?.input;
+    if (!input || s.loading || busy) return;
+    const [kind, k, i, f] = input.split("~");
+    const v = node.type === "checkbox" ? node.checked : node.value;
+    const changed = e.type === "change";
+    const p = s.draft.policy;
+    let dirty = true;
+    switch (kind) {
+      case "setting":
+        settingsDraft[k] = v;
+        return;
+      case "policy":
+        p[k] = v;
+        break;
+      case "param":
+        s.params[k][i] = v;
+        break;
+      case "metric":
+        p.indicators[k][i] = v;
+        if (i === "name") p.indicators[k].label = v;
+        break;
+      case "group":
+        p.layers[k][i] = v;
+        break;
+      case "rule":
+        p.layers[k].rules[i][f] = v;
+        break;
+      case "code": {
+        s.draft.code = v;
+        const info = s.info.summaries.find((r) => r.code === v);
+        if (info && (info.first > s.draft.end || info.last < s.draft.start)) {
+          s.draft.start = info.first;
+          s.draft.end = info.last;
+          $('[data-input="from"]').value = info.first;
+          $('[data-input="until"]').value = info.last;
+        }
+        break;
+      }
+      case "from":
+        s.draft.start = v;
+        break;
+      case "until":
+        s.draft.end = v;
+        break;
+      case "cursor":
+        go(+v);
+        return;
+      case "jump-date":
+        if (changed && v) jumpDate(v);
+        return;
+      case "freezeDate":
+        s.freezeDate = v;
+        return;
+      case "period-cut":
+        s.period.cutoff = v;
+        s.segments = null;
+        removeOutput();
+        $('[data-act="export-segments"]')?.remove();
+        return;
+      case "filter":
+        if (changed) {
+          s.filter = v;
+          s.page = 0;
+          updateJournal();
+        }
+        return;
+      case "chartMetric":
+        if (changed) {
+          s.chartMetric = v;
+          refreshPlot();
+        }
+        return;
+      case "sensitive":
+        s.sensitivity[k] = v;
+        s.experiment = null;
+        if (changed && (k === "axis" || k === "axis2")) {
+          s.sensitivity[k === "axis" ? "values" : "values2"] = samples(v);
+          render();
+        } else if (changed) removeOutput();
+        return;
+      case "compare":
+        if (!changed) return;
+        if (v && s.comparisons.length >= 5) {
+          node.checked = false;
+          throw new Error("最多选择 5 个额外方案");
+        }
+        s.comparisons = s.comparisons.filter((x) => x !== k);
+        if (v) s.comparisons.push(k);
+        s.walk = s.experiment = null;
+        removeOutput();
+        return;
+      case "gate":
+        s.gate[k] = v;
+        s.walk = null;
+        if (changed) removeOutput();
+        return;
+      case "attr":
+        s.attribution[k] = v;
+        return;
+      case "pred":
+        s.predict[k] = v;
+        return;
+      case "event":
+        if (changed) {
+          s.eventConfig[k] = k === "focus" ? +v : v;
+          guard(async () => {
+            s.events = await compute("events", s.eventConfig);
+            s.page = 0;
+            render();
+          });
+        }
+        return;
+      default:
+        dirty = false;
+    }
+    if (dirty) markDirty();
+    if (changed && kind === "rule" && f === "enabled") node.closest(".condition")?.classList.toggle("off", !v);
+    if (changed && kind === "group" && i === "mode") render();
+    if (changed && ((kind === "metric" && i === "name") || (kind === "param" && i === "key"))) refreshVariableOptions();
+  }
+  function removeOutput() {
+    const body = $(".lab-view");
+    if (body && !s.blind && s.view === "backtest") {
+      for (const el of [...body.children].slice(1)) el.remove();
+    }
+  }
+  function refreshVariableOptions() {
+    // Do not rewrite dependent conditions automatically. An unresolved reference must fail validation.
+    const next = document.createElement("div");
+    next.innerHTML = design(s);
+    const list = $("#lab-variables");
+    if (list) list.replaceChildren(...next.querySelector("#lab-variables").children);
+    for (const sel of stage.querySelectorAll('select[data-input$="~left"]')) {
+      const replacement = next.querySelector('select[data-input="' + sel.dataset.input + '"]');
+      sel.replaceChildren(...replacement.children);
+    }
+  }
+  function updateJournal() {
+    const el = $("[data-journal]");
+    if (el) el.innerHTML = journalTable(s);
+    else render();
+  }
+  function writeNote(next) {
+    next.sort((a, b) => a.date.localeCompare(b.date));
+    s.notes = next;
+    let saved = true;
+    try {
+      book.write(s.noteKey, next);
+    } catch {
+      saved = false;
+    }
+    close();
+    if (s.view === "library") render();
+    if (saved) toast("已更新本机笔记。");
+    else error(new Error("浏览器未允许持久保存。笔记已留在当前页面，请在关闭前导出研究包。"));
+  }
+  function training(signal) {
+    const c = s.calibration;
+    const entry = c.events.find((t) => t.signal === signal);
+    const days = new Map(s.result.days.map((d) => [d.date, d]));
+    const records = s.result.trades.filter((t) => {
+      const v = days.get(t.signal)?.values[c.metric];
+      return t.exit <= signal && v != null && c.bounds.filter((k) => v >= k).length === entry.band;
+    });
+    check(entry.n === records.length, "样本数不一致，需重新计算。");
+    return (
+      heading(
+        signal + " · 历史同组",
+        tag(records.length + " 笔", "indigo"),
+        c.metric + " " + entry.label + " · 仅含该信号出现时已平仓的交易",
+      ) +
+      table(
+        ["编号", "信号日", "平仓日", "信号值", "净盈亏"],
+        records.map((t) => [
+          t.id,
+          jump(t.signal),
+          jump(t.exit),
+          compact(days.get(t.signal).values[c.metric], 5),
+          num(t.pnl),
+        ]),
+        "已知历史样本",
+      )
+    );
+  }
+  function conditionEdit(act, arg) {
+    const body = s.draft.policy;
+    const [key, index] = arg.split("~");
+    let focus = null;
+    if (act === "add-param") {
+      focus = "param~" + s.params.length + "~key";
+      s.params.push({ key: "", value: 20 });
+    } else if (act === "del-param") s.params.splice(+arg, 1);
+    else if (act === "add-metric") {
+      focus = "metric~" + body.indicators.length + "~name";
+      body.indicators.push({ name: "", label: "", formula: "" });
+    } else if (act === "del-metric") body.indicators.splice(+arg, 1);
+    else if (act === "add-rule") {
+      const rules = body.layers[key].rules;
+      focus = "rule~" + key + "~" + rules.length + "~left";
+      rules.push({ left: "close", op: "gt", right: 0, days: 1, weight: 1, enabled: true });
+    } else if (act === "del-rule") body.layers[key].rules.splice(+index, 1);
+    markDirty();
+    render();
+    if (focus) $('[data-input="' + focus + '"]')?.focus();
+  }
+  function exportExperiment() {
+    const data = csv(
+      [
+        "研究编号",
+        "方案",
+        "起始",
+        "截至",
+        "收益率%",
+        "最大回撤%",
+        "胜率%",
+        "平仓笔数",
+        "总成本",
+        "与原方案首个交易路径差异",
+      ],
+      s.experiment.results.map((t) => [
+        s.result.stamp.runId,
+        t.title,
+        t.request.start,
+        t.request.end,
+        t.stats.returnPct,
+        t.stats.drawdown,
+        t.stats.winRate,
+        t.stats.n,
+        t.stats.cost,
+        t.difference?.day,
+      ]),
+    );
+    download(s.result.code + "-comparison.csv", data, "text/csv;charset=utf-8");
+  }
+  let settingsDraft = null;
+  async function moveBy(n) {
+    const index = s.index + n;
+    if (s.blind && index === s.result.days.length) {
+      await blind(index);
+      return;
+    }
+    go(index);
+  }
+  async function action(act, arg) {
+    switch (act) {
+      case "close":
+        return close();
+      case "help":
+        return modal("研究方法", helpPane(), "help");
+      case "data":
+        s.dataTab = "source";
+        return viewData();
+      case "data-tab":
+        s.dataTab = arg;
+        return viewData();
+      case "example":
+        return preview({ format: "example" });
+      case "export-dialog":
+        cleanOnly();
+        return modal("导出本次研究", exportPane(s), "export");
+      case "export":
+        return exportFile(arg);
+      case "save":
+        return savePlan();
+      case "view":
+        return openTab(arg, null, true);
+      case "tab":
+        return openTab(s.view, arg);
+      case "study-tab":
+        return openTab("study", arg, true);
+      case "test-tab":
+        return openTab("backtest", arg, true);
+      case "settings":
+        settingsDraft = clone(s.draft.settings);
+        return modal(
+          "交易假设",
+          assumptions(s) +
+            flex(
+              btn("close", "取消") +
+                btn("apply-settings", "保留到草稿") +
+                btn("run", "运行回测", { cls: "primary", icon: "play" }),
+              "end sticky wrap",
+            ),
+          "settings",
+        );
+      case "apply-settings":
+        s.draft.settings = settingsDraft;
+        close();
+        markDirty();
+        render();
+        return;
+      case "templates":
+        return modal("研究模板", templatePane(s), "templates");
+      case "load-template": {
+        const base = template(arg);
+        const conf = s.draft.settings;
+        for (const k of ["capital", "feeBps", "minimum", "slipTicks", "clock"]) base.settings[k] = conf[k];
+        s.draft = { ...s.draft, ...base };
+        s.params = Object.entries(s.draft.policy.parameters).map(([key, value]) => ({ key, value }));
+        close();
+        markDirty();
+        return openTab("study", "editor", true);
+      }
+      case "run": {
+        const req = pendingRequest();
+        if (currentModal === "settings") req.settings = settingsDraft;
+        return rerun(req);
+      }
+      case "reset":
+        resetDraft();
+        render();
+        return;
+      case "add-param":
+      case "del-param":
+      case "add-metric":
+      case "del-metric":
+      case "add-rule":
+      case "del-rule":
+        return conditionEdit(act, arg);
+      case "chart-mode":
+        s.mode = arg;
+        render();
+        return;
+      case "zoom":
+        s.zoom = +arg;
+        s.zoomStart = null;
+        render();
+        return;
+      case "step":
+        return moveBy(+arg);
+      case "event-step": {
+        for (let i = s.index + +arg; i >= 0 && i < s.result.days.length; i += +arg) {
+          if (s.result.days[i].order) {
+            go(i, { fresh: true });
+            return;
+          }
+        }
+        return toast(+arg > 0 ? "已到最后一条委托" : "前面没有委托了");
+      }
+      case "jump":
+        return jumpDate(arg);
+      case "blocked":
+        return jumpDate(s.result.counts.layers.find((x) => x.key === arg).first, arg);
+      case "explain":
+        return modal(arg + " · 信号依据", dayExplanation(s, await compute("vintage", { date: arg })), "detail");
+      case "page":
+        s.page = +arg;
+        updateJournal();
+        return;
+      case "horizon":
+        s.eventConfig.focus = +arg;
+        s.events = await compute("events", s.eventConfig);
+        s.page = 0;
+        render();
+        return;
+      case "scan":
+        cleanOnly();
+        s.scanned = await compute("scan");
+        render();
+        return;
+      case "scan-open":
+        cleanOnly();
+        return rerun(s.scanned[+arg].request);
+      case "experiment-kind":
+        s.sensitivity.kind = arg;
+        s.experiment = null;
+        render();
+        return;
+      case "experiment": {
+        cleanOnly();
+        const cfg = { kind: arg };
+        if (arg === "models") cfg.models = comparisonModels();
+        if (arg === "parameters") {
+          const { axis, axis2, values, values2 } = s.sensitivity;
+          Object.assign(cfg, {
+            axis,
+            axis2,
+            values: splitNumbers(values),
+            values2: axis2 ? splitNumbers(values2) : [],
+          });
+        }
+        s.experiment = await compute("experiment", cfg);
+        render();
+        return;
+      }
+      case "export-experiment":
+        return exportExperiment();
+      case "variant":
+        cleanOnly();
+        return rerun(s.experiment.results[+arg].request);
+      case "walk":
+        cleanOnly();
+        s.walk = await compute("walk", { ...s.gate, models: comparisonModels() });
+        render();
+        return;
+      case "period-mode": {
+        const conf = { ...s.period, mode: arg };
+        s.segments = arg === "cut" ? null : await compute("segments", conf);
+        s.period = conf;
+        s.page = 0;
+        return render();
+      }
+      case "segments":
+        s.segments = await compute("segments", s.period);
+        s.page = 0;
+        return render();
+      case "segment-run": {
+        cleanOnly();
+        const row = s.segments.rows[Number(arg)];
+        return rerun({ ...s.result.request, start: row.from, end: row.until });
+      }
+      case "export-segments": {
+        cleanOnly();
+        const data = csv(
+          [
+            "研究编号",
+            "区间",
+            "起始日期",
+            "截止日期",
+            "交易日",
+            "期初份额",
+            "期末份额",
+            "期初权益",
+            "期末权益",
+            "连续净收益%",
+            "持有%",
+            "超额(百分点)",
+            "段内回撤%",
+            "谷底日期",
+            "盈亏",
+            "已实现变化",
+            "浮盈变化",
+            "确认分红",
+            "佣金",
+            "滑点",
+            "跨段平仓",
+            "胜",
+            "平仓",
+            "独立净收益%",
+            "独立持有%",
+            "独立回撤%",
+            "独立平仓",
+          ],
+          s.segments.rows.map((r) => [
+            s.result.stamp.runId,
+            r.label,
+            r.from,
+            r.until,
+            r.sessions,
+            r.startQty,
+            r.qty,
+            r.opening,
+            r.closing,
+            r.net,
+            r.benchmark,
+            r.excess,
+            r.drawdown,
+            r.bottom,
+            r.pnl,
+            r.realized,
+            r.floatingChange,
+            r.income,
+            r.fees,
+            r.slippage,
+            r.carried,
+            r.wins,
+            r.n,
+            r.fresh,
+            r.freshBenchmark,
+            r.freshDrawdown,
+            r.freshTrades,
+          ]),
+        );
+        download(s.result.code + "-segments.csv", data, "text/csv;charset=utf-8");
+        return;
+      }
+      case "export-walk":
+        download(s.result.code + "-walk.json", { stamp: s.result.stamp, ...s.walk });
+        return;
+      case "train-open":
+      case "walk-open": {
+        cleanOnly();
+        const [i, j] = arg.split("~");
+        const row = s.walk.windows[i],
+          test = act === "walk-open";
+        return rerun({
+          ...s.walk.models[test ? row.selected : +j],
+          start: test ? row.testFrom : row.from,
+          end: test ? row.testUntil : row.until,
+        });
+      }
+      case "freeze":
+        cleanOnly();
+        check(s.freezeDate >= s.result.from && s.freezeDate <= s.result.to, "冻结日应在当前研究区间内");
+        download(s.result.code + "-" + s.freezeDate + "-freeze.json", await compute("freeze", { date: s.freezeDate }));
+        return;
+      case "open-freeze":
+        cleanOnly();
+        return chooseFile("freeze");
+      case "trade":
+        return modal("交易拆解", tradeCard(s, arg), "trade");
+      case "note":
+        return modal("复盘笔记", noteEditor(s), "note");
+      case "remove-note":
+        check(!s.blind, "请先结束盲复盘");
+        if (confirm("删除这一天的复盘笔记？")) writeNote(s.notes.filter((n) => n.date !== s.result.days[s.index].date));
+        return;
+      case "toggle-blind":
+        cleanOnly();
+        if (!s.blind) return blind(s.index);
+        {
+          const index = s.index,
+            notes = s.notes;
+          activate(await compute("back"), notes);
+          s.index = index;
+          s.view = "review";
+          s.tab = "trades";
+          render();
+          return;
+        }
+      case "reveal":
+        return blind(s.result.days.length);
+      case "group":
+        await group();
+        s.page = 0;
+        updateJournal();
+        return;
+      case "group-show":
+        s.groupIds = arg.split(",").map(Number);
+        s.tab = "trades";
+        s.page = 0;
+        s.filter = "";
+        render();
+        return;
+      case "clear-group":
+        clearPage();
+        updateJournal();
+        return;
+      case "predict":
+        await predict();
+        s.page = 0;
+        updateJournal();
+        return;
+      case "training":
+        return modal("概率样本核查", training(arg), "training");
+      case "load-plan":
+        return loadPlan(s.library[+arg].recipe);
+      case "download-plan":
+        download("rule-" + s.library[+arg].id + ".json", s.library[+arg].recipe);
+        return;
+      case "remove-plan": {
+        const old = s.library[+arg];
+        if (!confirm("移除已保存的方案「" + old.title + "」？不会删除笔记。")) return;
+        const items = s.library.filter((x) => x.id !== old.id);
+        book.put(items);
+        s.library = items;
+        s.comparisons = s.comparisons.filter((k) => k.startsWith("template."));
+        s.walk = s.experiment = null;
+        return render();
+      }
+      case "discard":
+        await compute("discard");
+        s.preview = null;
+        return viewData();
+      case "accept": {
+        const keep = !!$('[data-input="keep"]')?.checked;
+        const loaded = await compute("accept", { keep });
+        close();
+        setup(loaded);
+        return;
+      }
+      case "pick-report":
+        return chooseFile("report");
+      case "pick-recipe":
+        return chooseFile("recipe");
+    }
+  }
+  async function submit(form) {
+    if (form.dataset.form === "note") {
+      const read = (k) => form.querySelector('[data-input="note~' + k + '"]').value;
+      const date = s.result.days[s.index].date;
+      const prior = s.notes.find((n) => n.date === date);
+      const note = reviewNote({
+        date,
+        action: read("action"),
+        confidence: read("confidence"),
+        thesis: read("thesis"),
+        review: s.blind ? "" : read("review"),
+        saved: new Date().toISOString(),
+        mode: s.blind ? "blind" : "review",
+      });
+      check(!s.blind || !prior, "当天已有笔记，盲复盘时不会展示或覆盖旧记录。");
+      if (prior && prior.mode === "blind" && !s.blind) {
+        check(
+          prior.action === note.action && prior.confidence === note.confidence && prior.thesis === note.thesis,
+          "请保留原盲复盘判断，可在事后复核栏补充意见。",
+        );
+        note.mode = "blind";
+        note.saved = prior.saved;
+      }
+      return writeNote([...s.notes.filter((n) => n.date !== date), note]);
+    }
+    const data = new FormData(form);
+    if (form.dataset.form === "factors") {
+      return preview({ format: "factors", csv: await readFile(data.get("factors")), simulated: data.has("simulated") });
+    }
+    const files = {};
+    for (const key of Object.keys(fileNames)) {
+      const file = data.get(key);
+      if (file?.name) files[key] = await readFile(file);
+    }
+    const meta = Object.fromEntries(
+      ["code", "name", "source", "tick", "lot"].map((k) => [k, data.get(k)?.trim() || ""]),
+    );
+    meta.simulated = data.has("simulated");
+    meta.unadjusted = data.has("unadjusted");
+    return preview({ format: "csv", files, meta });
+  }
+  const controller = new AbortController();
+  function on(target, event, fn) {
+    target.addEventListener(event, fn, { signal: controller.signal });
+  }
+  on(root, "submit", (e) => {
+    e.preventDefault();
+    guard(() => submit(e.target));
+  });
+  on(root, "click", (e) => {
+    const node = e.target.closest("[data-act]");
+    if (!node || node.disabled || !root.contains(node)) return;
+    e.preventDefault();
+    guard(() => action(node.dataset.act, node.dataset.arg || ""));
+  });
+  on(dialog, "cancel", (e) => {
+    e.preventDefault();
+    if (!busy) close();
+  });
+  for (const type of ["input", "change"])
+    on(root, type, (e) => {
+      try {
+        edit(e);
+      } catch (err) {
+        error(err);
+      }
+    });
+  on(root, "keydown", (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey || busy || !e.target.matches("[data-plot]")) return;
+    const delta = { ArrowRight: 1, ArrowLeft: -1, ArrowUp: 1, ArrowDown: -1, PageUp: 20, PageDown: -20 };
+    if (own(delta, e.key)) {
+      e.preventDefault();
+      guard(() => moveBy(delta[e.key]));
+    } else if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      go(e.key === "Home" ? 0 : s.result.days.length - 1, { fresh: true });
+    }
+  });
+  let drag = null;
+  on(root, "pointerdown", (e) => {
+    const plot = e.target.closest("[data-plot]");
+    if (!plot?._axes || e.button !== 0 || busy || drag != null) return;
+    drag = e.pointerId;
+    plot.setPointerCapture(e.pointerId);
+    plot.focus({ preventScroll: true });
+    go(point(plot, e));
+  });
+  on(root, "pointermove", (e) => {
+    if (drag == null || e.pointerId !== drag || busy) return;
+    const plot = e.target.closest("[data-plot]");
+    if (!plot?._axes) return;
+    const index = point(plot, e);
+    if (index !== s.index) go(index);
+  });
+  for (const event of ["pointerup", "pointercancel", "lostpointercapture"])
+    on(root, event, (e) => {
+      if (drag === e.pointerId) drag = null;
+    });
+  guard(async () => setup(await compute("start")));
+  return {
+    dismiss: close,
+    destroy() {
+      controller.abort();
+      observer.disconnect();
+      worker.terminate();
+      worker.onmessage = worker.onerror = null;
+      pending = null;
+      clearTimeout(timer);
+      close();
+      root.replaceChildren();
+    },
+  };
+}

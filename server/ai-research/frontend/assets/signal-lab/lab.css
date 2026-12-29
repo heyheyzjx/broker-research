@@ -1,0 +1,1986 @@
+/* Scoped to the optional lab. All charts, type and controls work without network resources. */
+.siglab {
+  --ink: #172342;
+  --muted: #586985;
+  --faint: #74819b;
+  --rule: #dce3f0;
+  --line: #e9edf5;
+  --indigo: #4845c8;
+  --tint: #eeedff;
+  --land: #f7f9fd;
+  --rise: #bd383d;
+  --fall: #05755d;
+  --radius: 15px;
+  --gap: 16px;
+  --pad: 21px;
+  container: lab/inline-size;
+  min-width: 0;
+  color: var(--ink);
+  color-scheme: light;
+  font:
+    14px/1.55 -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    "PingFang SC",
+    "Microsoft YaHei",
+    "Noto Sans CJK SC",
+    sans-serif;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+  scroll-margin: 12px;
+  -webkit-text-size-adjust: 100%;
+}
+.siglab *,
+.siglab *::after,
+.siglab *::before {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.siglab [hidden],
+.siglab[hidden],
+.research-entry[hidden],
+#legacy-signals[hidden] {
+  display: none !important;
+}
+.siglab :where(p, h1, h2, h3, h4, section, nav, ul, ol, form, figure, aside, header, footer, blockquote, fieldset) {
+  margin: 0;
+  padding: 0;
+}
+.siglab :where(p, li) {
+  line-height: 1.75;
+}
+.siglab h2,
+.siglab h3,
+.siglab h4,
+.siglab strong,
+.siglab b {
+  color: inherit;
+  font-weight: 650;
+  line-height: 1.38;
+  letter-spacing: 0.005em;
+}
+.siglab h2 {
+  font-size: 21px;
+  white-space: nowrap;
+}
+.siglab h3 {
+  font-size: 17px;
+}
+.siglab small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.siglab code {
+  font:
+    13px/1.5 ui-monospace,
+    Consolas,
+    monospace;
+  padding: 2px 5px;
+  background: var(--land);
+  border-radius: 4px;
+}
+.siglab svg {
+  flex: none;
+  vertical-align: middle;
+}
+.siglab button,
+.siglab input,
+.siglab select,
+.siglab textarea {
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  color: inherit;
+  letter-spacing: 0;
+  border: 0;
+  padding: 0;
+  background: none;
+  border-radius: 0;
+  text-transform: none;
+  box-shadow: none;
+  margin: 0;
+  max-width: 100%;
+}
+.siglab button {
+  appearance: none;
+  cursor: pointer;
+  text-align: inherit;
+  touch-action: manipulation;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+.siglab button:disabled {
+  cursor: default;
+}
+.siglab :is(button, select, input, textarea, summary, [tabindex="0"]):focus-visible {
+  outline: 3px solid #8986ec;
+  outline-offset: 2px;
+  z-index: 2;
+}
+.siglab :is(input:not([type="checkbox"], [type="range"]), textarea, select) {
+  display: block;
+  width: 100%;
+  border: 1px solid #d6deec;
+  background: #fff;
+  border-radius: 8px;
+  height: 37px;
+  padding: 0 10px;
+  color: var(--ink);
+  box-shadow: 0 1px 1px #1c245404;
+  font-variant-numeric: tabular-nums;
+}
+.siglab input:is([type="date"], [type="time"]) {
+  appearance: none;
+  text-align: left;
+  min-height: 37px;
+}
+.siglab input::-webkit-date-and-time-value {
+  text-align: left;
+}
+.siglab textarea {
+  height: auto;
+  padding: 9px 12px;
+  resize: vertical;
+}
+.siglab select {
+  cursor: pointer;
+  padding-right: 23px;
+  text-overflow: ellipsis;
+  appearance: none;
+  background-image:
+    linear-gradient(45deg, transparent 50%, #68768d 50%), linear-gradient(135deg, #68768d 50%, transparent 50%);
+  background-position:
+    calc(100% - 14px) 51%,
+    calc(100% - 9px) 51%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+.siglab input[type="checkbox"],
+.siglab input[type="range"] {
+  accent-color: var(--indigo);
+  cursor: pointer;
+}
+.siglab input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.siglab input[type="file"] {
+  padding: 6px;
+  font-size: 12px;
+}
+.siglab input[type="file"]::file-selector-button {
+  border: 0;
+  color: var(--indigo);
+  border-radius: 5px;
+  padding: 3px 10px;
+  background: var(--tint);
+  cursor: pointer;
+  margin-right: 8px;
+}
+.siglab .lab-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 14px;
+  white-space: nowrap;
+  font-weight: 550;
+  color: #374666;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: #fff;
+  flex-shrink: 0;
+}
+.siglab .lab-button:not(:disabled):hover {
+  color: var(--indigo);
+  border-color: #c5c8f6;
+  background: #f7f7ff;
+}
+.siglab .lab-button.primary {
+  background: var(--indigo);
+  color: #fff;
+  border-color: var(--indigo);
+  box-shadow: 0 2px 3px #3730aa1a;
+}
+.siglab .lab-button.primary:not(:disabled):hover {
+  background: #3530af;
+  color: #fff;
+  border-color: #3530af;
+}
+.siglab .lab-button.subtle {
+  background: #f2f2ff;
+  color: var(--indigo);
+  border-color: transparent;
+}
+.siglab .lab-button.wide {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  padding-inline: 14px;
+}
+.siglab .lab-button.text,
+.siglab .lab-button.bare {
+  color: var(--indigo);
+  background: transparent;
+  min-height: 28px;
+  padding: 3px 4px;
+  border: 0;
+  gap: 3px;
+}
+.siglab .lab-button.bare {
+  padding: 6px;
+  color: var(--muted);
+}
+.siglab .lab-button.text:hover {
+  text-decoration: underline;
+}
+.siglab .lab-button.danger {
+  color: var(--rise);
+}
+.siglab .lab-button:disabled {
+  opacity: 0.46;
+}
+.siglab .lab-button[title]:not(.text, .bare):has(> svg:only-child) {
+  padding: 7px 11px;
+}
+.siglab .lab-flex {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.siglab .between {
+  justify-content: space-between;
+}
+.siglab .tight {
+  gap: 6px;
+}
+.siglab .wrap {
+  flex-wrap: wrap;
+}
+.siglab .end {
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+.siglab .lab-tag {
+  padding: 3px 8px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+  background: #f0f3f8;
+  white-space: nowrap;
+  font-weight: 550;
+}
+.siglab .lab-tag.indigo {
+  background: var(--tint);
+  color: var(--indigo);
+}
+.siglab .lab-tag.ok {
+  background: #e6f6f1;
+  color: var(--fall);
+}
+.siglab .lab-tag.warn,
+.siglab .lab-tag.demo {
+  color: #935a12;
+  background: #fff0d5;
+}
+.siglab .lab-tag.deny {
+  color: var(--rise);
+  background: #fff0ef;
+}
+.siglab .lab-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.siglab .lab-field > span,
+.siglab .lab-title small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.siglab .lab-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 0;
+  cursor: pointer;
+  font-size: 13px;
+}
+.siglab .numeric {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, "Noto Sans CJK SC", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.siglab .rise {
+  color: var(--rise);
+}
+.siglab .fall {
+  color: var(--fall);
+}
+.siglab .lab-top {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto 1fr auto;
+  gap: 22px;
+  margin: 0 1px 17px;
+}
+.siglab .lab-nav {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.siglab .lab-nav .lab-button,
+.siglab .lab-tabs .lab-button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 9px 14px;
+  font-size: 14px;
+}
+.siglab .lab-nav .lab-button[aria-pressed="true"] {
+  color: var(--indigo);
+  background: #e9e9ff;
+  font-weight: 650;
+}
+.siglab .top-actions {
+  gap: 6px;
+  justify-content: flex-end;
+}
+.siglab .top-actions .lab-button:not(.bare) {
+  padding: 7px 10px;
+  min-height: 33px;
+}
+.siglab .query,
+.siglab .lab-panel,
+.siglab .lab-kpis {
+  background: #fff;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  box-shadow: 0 2px 4px #18285803;
+}
+.siglab .query {
+  display: grid;
+  grid-template-columns: minmax(157px, 1.05fr) minmax(195px, 1.36fr) repeat(2, minmax(148px, 0.82fr)) auto;
+  align-items: end;
+  gap: 16px;
+  padding: 15px var(--pad) 17px;
+}
+.siglab .query .act-run {
+  gap: 9px;
+}
+.siglab .query .act-run .lab-button {
+  min-height: 37px;
+}
+.siglab .lab-title {
+  border-right: 1px solid var(--rule);
+  padding-right: 16px;
+}
+.siglab .lab-title button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 17px;
+  min-height: 37px;
+  max-width: 100%;
+  margin-top: 6px;
+  color: var(--ink);
+}
+.siglab .lab-title strong {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.siglab .lab-title button:hover {
+  color: var(--indigo);
+}
+.siglab .blind-query {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.siglab .lab-dirty {
+  position: sticky;
+  top: 6px;
+  background: #fff7e7;
+  margin: 12px 0;
+  border: 1px solid #f4dfb6;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #794211;
+  padding: 6px 15px;
+  border-radius: 10px;
+}
+.siglab .lab-dirty span {
+  margin-right: auto;
+}
+.siglab .lab-tabs {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  overscroll-behavior-x: contain;
+}
+.siglab .lab-tabs.sub-nav,
+.siglab .lab-tabs.inset {
+  border-bottom: 1px solid var(--rule);
+  gap: 22px;
+  margin: 9px 0 var(--gap);
+}
+.siglab .lab-tabs.inset {
+  margin-top: 0;
+}
+.siglab .lab-tabs:is(.sub-nav, .inset) .lab-button {
+  padding: 12px 5px;
+  position: relative;
+  border-radius: 0;
+  font-size: 14px;
+}
+.siglab .lab-tabs .lab-button[aria-pressed="true"] {
+  color: var(--indigo);
+  font-weight: 650;
+}
+.siglab .lab-tabs:is(.sub-nav, .inset) .lab-button[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--indigo);
+  border-radius: 4px 4px 0 0;
+}
+.siglab .lab-tabs.small {
+  gap: 2px;
+  background: #f1f3f9;
+  padding: 3px;
+  border-radius: 10px;
+}
+.siglab .lab-tabs.small .lab-button {
+  padding: 6px 11px;
+  min-height: 28px;
+  font-size: 13px;
+  border-radius: 7px;
+  line-height: 1.38;
+}
+.siglab .lab-tabs.small .lab-button[aria-pressed="true"] {
+  color: var(--indigo);
+  background: #fff;
+  box-shadow: 0 1px 5px #1f265514;
+}
+.siglab .lab-tabs.small.plain {
+  background: none;
+  padding: 0;
+  gap: 1px;
+}
+.siglab .lab-tabs.small.plain .lab-button[aria-pressed="true"] {
+  box-shadow: none;
+  background: var(--tint);
+}
+.siglab .lab-view,
+.siglab .design-grid > *,
+.siglab .lab-settings,
+.siglab .lab-rule-detail {
+  display: grid;
+  gap: var(--gap);
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+}
+.siglab .lab-view:first-child,
+.siglab .query + .lab-view,
+.siglab .lab-dirty + .lab-view {
+  margin-top: var(--gap);
+}
+.siglab .lab-panel {
+  padding: var(--pad);
+  scroll-margin-top: 16px;
+}
+.siglab .lab-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 0 0 15px;
+}
+.siglab .lab-heading > .lab-flex {
+  margin-top: 0;
+}
+.siglab .lab-heading > div:first-child {
+  flex: 1 1 150px;
+}
+.siglab .lab-sub,
+.siglab p.lab-sub {
+  margin: 5px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.siglab .lab-help {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: var(--land);
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 11px 13px;
+}
+.siglab .lab-help svg {
+  margin-top: 4px;
+}
+.siglab .lab-help.warn {
+  background: #fff5e4;
+  color: #815510;
+}
+.siglab .lab-note {
+  color: var(--muted);
+  font-size: 14px;
+}
+.siglab .lab-bottom {
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+  padding: 17px 2px;
+  flex-wrap: wrap;
+}
+.siglab .lab-empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 31px 15px;
+}
+.siglab .lab-empty strong {
+  display: block;
+  font-size: 15px;
+  color: var(--ink);
+}
+.siglab .lab-empty p {
+  margin: 6px auto 10px;
+  max-width: 580px;
+}
+.siglab
+  :is(.lab-panel, [data-body])
+  > :where(
+    .lab-help,
+    .lab-detail,
+    .lab-heading,
+    .lab-note,
+    .lab-table-wrap,
+    .lab-orders,
+    .lab-axis,
+    .wrap,
+    .lab-stats,
+    .lab-button.wide
+  ):not(:first-child) {
+  margin-top: 14px;
+}
+.siglab .lab-stats {
+  display: grid;
+  grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+  gap: 14px;
+}
+.siglab .lab-kpis {
+  padding: 19px 0;
+  gap: 0;
+}
+.siglab .lab-stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.siglab .lab-stat strong {
+  font-size: 23px;
+  font-weight: 650;
+  color: var(--ink);
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+.siglab .lab-stat strong.rise {
+  color: var(--rise);
+}
+.siglab .lab-stat strong.fall {
+  color: var(--fall);
+}
+.siglab .lab-stat small {
+  font-size: 12px;
+}
+.siglab .lab-kpis .lab-stat {
+  padding: 0 clamp(16px, 2cqw, 28px);
+}
+.siglab .lab-kpis .lab-stat + .lab-stat {
+  border-left: 1px solid var(--line);
+}
+.siglab .lab-kpis .lab-stat strong {
+  font-size: clamp(23px, 2.25cqw, 31px);
+}
+.siglab .lab-stats.compact {
+  background: var(--land);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.siglab .lab-stats.compact .lab-stat strong {
+  font-size: 19px;
+}
+.siglab .lab-chart-grid,
+.siglab .lab-halves,
+.siglab .design-grid {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr) minmax(302px, 26%);
+}
+.siglab .lab-halves {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.siglab .chart-panel {
+  padding: 17px 19px 13px;
+  display: flex;
+}
+.siglab .chart-shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.siglab .chart-controls {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.siglab .chart-controls select {
+  width: auto;
+  max-width: 175px;
+}
+.siglab .chart-values {
+  display: flex;
+  align-items: center;
+  gap: 3px 18px;
+  font-size: 12px;
+  color: var(--muted);
+  flex-wrap: wrap;
+  padding: 12px 2px 4px;
+  min-height: 37px;
+}
+.siglab .chart-values > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.siglab .chart-values b {
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  font-size: 14px;
+}
+.siglab .chart-values i {
+  display: block;
+  width: 14px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--ink);
+}
+.siglab .lab-plot {
+  width: 100%;
+  height: clamp(255px, 21vw, 311px);
+  position: relative;
+  flex: 1 0 auto;
+  min-height: 230px;
+  cursor: crosshair;
+  touch-action: pan-y;
+  user-select: none;
+}
+.siglab .lab-plot svg {
+  display: block;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.siglab .lab-plot text {
+  font:
+    11px -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    Arial,
+    "Microsoft YaHei",
+    "Noto Sans CJK SC",
+    sans-serif;
+  fill: #65748e;
+}
+.siglab .chart-timeline {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 13px;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.siglab .chart-timeline input {
+  width: 100%;
+  height: 25px;
+}
+.siglab .chart-timeline output {
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.siglab .chart-timeline .lab-button,
+.siglab .day-title .lab-button {
+  height: 28px;
+  min-height: unset;
+  padding: 5px;
+  border-radius: 7px;
+}
+.siglab .lab-day {
+  display: flex;
+  flex-direction: column;
+  padding: 19px 20px;
+  gap: 12px;
+}
+.siglab .day-title strong {
+  font-size: 18px;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+.siglab .day-title .tight {
+  margin-left: auto;
+}
+.siglab .decision {
+  border-radius: 9px;
+  background: #f3f5fb;
+  color: #445676;
+  padding: 12px 13px;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.siglab .decision strong {
+  white-space: nowrap;
+  font-size: 16px;
+}
+.siglab .decision span {
+  text-align: right;
+  line-height: 1.55;
+}
+.siglab .decision.hold {
+  background: #edeeff;
+  color: var(--indigo);
+}
+.siglab .decision.buy {
+  background: #fff0f0;
+  color: var(--rise);
+}
+.siglab .decision.sell {
+  background: #e8f7f1;
+  color: var(--fall);
+}
+.siglab .lab-ladder {
+  flex: 1;
+  display: grid;
+  grid-template-rows: repeat(5, 1fr);
+}
+.siglab .rung {
+  display: grid;
+  grid-template-columns: 20px 1fr auto 54px;
+  align-items: center;
+  gap: 9px;
+  min-height: 33px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.siglab .rung > span:nth-child(2) {
+  color: var(--ink);
+}
+.siglab .rung b {
+  text-align: right;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+.siglab .rung.ok {
+  color: var(--fall);
+}
+.siglab .rung.warn {
+  color: #94590b;
+}
+.siglab .rung.deny {
+  color: var(--rise);
+}
+.siglab .rung-dot {
+  width: 18px;
+  height: 18px;
+  background: #f1f4f9;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.siglab .rung.ok .rung-dot {
+  background: #e2f6ed;
+}
+.siglab .rung.deny .rung-dot {
+  background: #ffeceb;
+}
+.siglab .balance {
+  padding-top: 13px;
+  display: flex;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+}
+.siglab .balance strong {
+  color: var(--ink);
+  font-size: 17px;
+}
+.siglab .lab-day .lab-button.wide {
+  margin-top: 0;
+}
+.siglab .trade-strip > button,
+.siglab .lab-funnel > button {
+  display: grid;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+  min-height: 38px;
+  text-align: left;
+  border-radius: 6px;
+}
+.siglab .trade-strip > button:not(:disabled):hover,
+.siglab .lab-funnel > button:not(:disabled):hover {
+  background: #f5f6ff;
+}
+.siglab .lab-funnel > button {
+  grid-template-columns: 68px 1fr 38px 66px;
+}
+.siglab .lab-funnel i {
+  height: 8px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #eceef8;
+}
+.siglab .lab-funnel i b {
+  height: 100%;
+  display: block;
+  border-radius: 6px;
+  background: #6565da;
+}
+.siglab .lab-funnel > button > strong,
+.siglab .lab-funnel small {
+  text-align: right;
+}
+.siglab .trade-strip > button {
+  grid-template-columns: 1.35fr 1fr 66px 14px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.siglab .trade-strip > button:last-child {
+  border-bottom: 0;
+}
+.siglab .trade-strip .numeric {
+  text-align: right;
+  font-weight: 600;
+}
+.siglab .trade-strip svg {
+  color: #8995b2;
+}
+.siglab .lab-table-wrap {
+  --tb: #f3f6fb;
+  overflow: auto;
+  max-width: 100%;
+  scrollbar-width: thin;
+  max-height: 610px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  overscroll-behavior-x: contain;
+}
+.siglab .lab-table {
+  min-width: 100%;
+  width: max-content;
+  border-spacing: 0;
+  font-size: 13px;
+  border: 0;
+  border-collapse: separate;
+  line-height: 1.55;
+  white-space: nowrap;
+  margin: 0;
+}
+.siglab .lab-table :is(th, td) {
+  background: #fff;
+  text-align: right;
+  color: var(--ink);
+  height: 42px;
+  vertical-align: middle;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 8px 14px;
+  font-weight: 400;
+  max-width: 510px;
+}
+.siglab .lab-table tr:last-child > :is(th, td) {
+  border-bottom: 0;
+}
+.siglab .lab-table thead th {
+  font-size: 12px;
+  font-weight: 550;
+  color: #4d607f;
+  position: sticky;
+  top: 0;
+  background: var(--tb);
+  box-shadow: 0 1px 0 var(--rule);
+  z-index: 2;
+}
+.siglab .lab-table th:first-child {
+  position: sticky;
+  left: 0;
+  text-align: left;
+  max-width: clamp(110px, 30cqw, 260px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-weight: 550;
+  border-right: 1px solid var(--line);
+  z-index: 1;
+}
+.siglab .lab-table thead th:first-child {
+  z-index: 3;
+}
+.siglab .lab-table tbody tr:hover > * {
+  background: #fafbff;
+}
+.siglab .lab-table tbody tr.is-marked > * {
+  background: #f0f1ff;
+}
+.siglab .lab-table .lab-button {
+  font-size: 13px;
+}
+.siglab .descriptive .lab-table {
+  width: 100%;
+  white-space: normal;
+}
+.siglab .descriptive .lab-table :is(td, th) {
+  min-width: 104px;
+  white-space: pre-wrap;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.siglab .descriptive .lab-table td:nth-last-child(-n + 2) {
+  min-width: 150px;
+}
+.siglab .heat .lab-table {
+  width: 100%;
+}
+.siglab .heat .lab-table td {
+  padding: 2px;
+}
+.siglab .heat .lab-table button {
+  display: block;
+  min-width: 75px;
+  width: 100%;
+  padding: 14px 12px;
+  text-align: center;
+  border-radius: 5px;
+  font-weight: 600;
+}
+.siglab .heat .lab-table button:hover {
+  outline: 2px solid var(--indigo);
+  outline-offset: -2px;
+}
+.siglab .lab-detail {
+  border-top: 1px solid var(--line);
+  margin-top: 14px;
+}
+.siglab .lab-detail summary {
+  cursor: pointer;
+  font-weight: 550;
+  padding: 14px 1px 4px;
+  color: #405178;
+  font-size: 14px;
+}
+.siglab .lab-detail summary::marker {
+  color: #7987aa;
+}
+.siglab .lab-detail[open] summary {
+  color: var(--indigo);
+}
+.siglab .lab-detail > div {
+  padding: 8px 0 4px;
+}
+.siglab .lab-detail > div > * + * {
+  margin-top: 11px;
+}
+.siglab .lab-detail p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.siglab .pager {
+  justify-content: flex-end;
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.siglab .pager .lab-button {
+  padding: 6px;
+  min-height: 30px;
+}
+.siglab .lab-axis,
+.siglab .lab-orders,
+.siglab .lab-file-grid,
+.siglab .idea-grid,
+.siglab .param-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 174px), 1fr));
+  align-items: end;
+  gap: 14px;
+  margin: 14px 0;
+}
+.siglab .lab-orders {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.siglab .lab-orders .unit-field {
+  position: relative;
+}
+.siglab .unit-field span {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex: none;
+}
+.siglab .lab-file-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.siglab .controls {
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin: 14px 0;
+}
+.siglab .controls > .lab-field {
+  flex: 1 1 138px;
+  max-width: 300px;
+}
+.siglab .controls input[type="date"] {
+  min-width: 133px;
+}
+.siglab .lab-compare-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 18px 0;
+}
+.siglab .lab-compare-choices .lab-check {
+  border: 1px solid var(--rule);
+  padding: 9px 12px;
+  border-radius: 9px;
+}
+.siglab .lab-compare-choices .lab-check:has(:checked) {
+  background: #f6f6ff;
+  border-color: #c9c6fa;
+  color: var(--indigo);
+}
+.siglab .walk-window {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.siglab .walk-window > .lab-flex + .lab-flex {
+  margin-top: 10px;
+}
+.siglab .review-control input[type="date"] {
+  width: auto;
+}
+.siglab .review-sheet {
+  padding-top: 8px;
+}
+.siglab .lab-rule-detail {
+  gap: 9px;
+  margin: 15px 0;
+}
+.siglab .decision-breakdown {
+  border-left: 3px solid var(--indigo);
+  padding-left: 14px;
+}
+.siglab .idea-grid {
+  grid-template-columns: minmax(190px, 0.3fr) minmax(0, 1fr);
+  margin: 0;
+}
+.siglab .formula-row {
+  display: grid;
+  grid-template-columns: 1.1fr 2.75fr 1fr 30px;
+  gap: 9px;
+  align-items: center;
+  margin: 9px 0;
+}
+.siglab .formula-row input[data-input$="~formula"] {
+  font:
+    13px ui-monospace,
+    Consolas,
+    "Noto Sans CJK SC",
+    monospace;
+}
+.siglab .formula-row > span:nth-child(3) {
+  text-align: right;
+  font-size: 13px;
+}
+.siglab .formula-head {
+  font-size: 12px;
+  color: var(--muted);
+}
+.siglab .param-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 212px), 1fr));
+}
+.siglab .param-pair {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr auto;
+  gap: 7px;
+  background: var(--land);
+  padding: 8px;
+  border-radius: 10px;
+}
+.siglab .condition-layer {
+  padding: 15px 0;
+  border-top: 1px solid var(--line);
+}
+.siglab .condition-layer > div:first-child {
+  flex-wrap: wrap;
+}
+.siglab .condition-layer strong small {
+  margin-right: 8px;
+  letter-spacing: 0.06em;
+  color: var(--indigo);
+}
+.siglab .condition-layer .tight {
+  flex-wrap: wrap;
+}
+.siglab .condition-layer .tight select {
+  width: auto;
+}
+.siglab .condition-layer .tight label,
+.siglab .condition label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.siglab .condition-layer .tight input {
+  width: 74px;
+}
+.siglab .condition {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+.siglab .condition > select:first-of-type {
+  flex: 1.2 1 95px;
+}
+.siglab .condition > select:nth-of-type(2) {
+  flex: 0 0 75px;
+}
+.siglab .condition > input[type="text"] {
+  flex: 1 1 80px;
+}
+.siglab .condition input[type="number"] {
+  width: 70px;
+}
+.siglab .condition.off > *:not(input[type="checkbox"], button) {
+  opacity: 0.57;
+}
+.siglab .condition .lab-button {
+  margin-left: auto;
+}
+.siglab .design-grid > aside {
+  position: sticky;
+  top: 15px;
+  align-self: start;
+}
+.siglab dialog {
+  color: var(--ink);
+  background: white;
+  border: 1px solid var(--rule);
+  border-radius: 18px;
+  width: min(840px, calc(100vw - 30px));
+  max-height: min(88vh, 90dvh);
+  max-width: 100vw;
+  padding: 0;
+  margin: auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-shadow: 0 30px 90px #17214336;
+}
+.siglab dialog::backdrop {
+  background: #10193c66;
+  backdrop-filter: blur(3px);
+}
+.siglab .lab-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding: 17px 24px;
+  border-bottom: 1px solid var(--rule);
+  background: #fff;
+}
+.siglab .lab-modal-head h2 {
+  font-size: 19px;
+  white-space: normal;
+}
+.siglab [data-body] {
+  padding: 20px 24px 24px;
+}
+.siglab .lab-modal-head .lab-button {
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.siglab dialog .sticky {
+  padding: 12px 0 0;
+  background: #fff;
+  position: sticky;
+  bottom: -1px;
+  z-index: 3;
+  border-top: 1px solid var(--rule);
+}
+.siglab dialog form {
+  display: grid;
+  gap: 14px;
+}
+.siglab dialog form :is(.lab-axis, .lab-file-grid, .lab-heading, .lab-detail) {
+  margin: 0;
+}
+.siglab .lab-settings {
+  gap: 10px;
+}
+.siglab .lab-settings .lab-orders,
+.siglab .lab-settings .lab-heading {
+  margin: 0;
+}
+.siglab .lab-settings .lab-help + .lab-heading {
+  margin-top: 12px;
+}
+.siglab .lab-steps {
+  margin: 12px 0;
+  padding-left: 20px;
+}
+.siglab .lab-steps li {
+  padding: 6px;
+}
+.siglab .lab-steps p {
+  color: var(--muted);
+  margin-top: 4px;
+}
+.siglab .template-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.siglab .file-list,
+.siglab .file-list span:not(.lab-tag) {
+  display: grid;
+  gap: 8px;
+}
+.siglab .file-list button,
+.siglab .template-item {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  text-align: left;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  padding: 16px 18px;
+  width: 100%;
+  font-size: 14px;
+}
+.siglab .template-item {
+  display: grid;
+  gap: 6px;
+}
+.siglab .template-item strong {
+  font-size: 16px;
+}
+.siglab .template-item span {
+  color: var(--muted);
+}
+.siglab .file-list button > svg,
+.siglab .template-item svg {
+  color: var(--indigo);
+}
+.siglab .file-list .lab-tag {
+  margin-left: auto;
+}
+.siglab .file-list button:hover,
+.siglab .template-item:hover {
+  background: var(--land);
+  border-color: #b8c2f2;
+}
+.siglab [data-error],
+.siglab [data-notice],
+.siglab .lab-busy,
+.siglab [data-modal-error] {
+  position: fixed;
+  bottom: 28px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2000;
+  width: max-content;
+  max-width: min(86vw, 620px);
+  border-radius: 12px;
+  padding: 12px 18px;
+  box-shadow: 0 7px 26px #1a23422b;
+  background: #1c2748;
+  color: #fff;
+  line-height: 1.65;
+  font-size: 14px;
+}
+.siglab [data-error],
+.siglab [data-modal-error] {
+  border: 1px solid #f2c4bb;
+  background: #fff3ed;
+  color: #942f24;
+  z-index: 2010;
+}
+.siglab [data-modal-error] {
+  position: sticky;
+  bottom: 0;
+  left: 0;
+  margin: auto;
+  transform: none;
+  width: 100%;
+  max-width: 100%;
+}
+.siglab [data-error] button,
+.siglab [data-modal-error] button {
+  margin-left: 15px;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+.siglab[aria-busy="true"] :is([data-stage], dialog) {
+  cursor: progress;
+}
+.siglab .lab-busy {
+  background: var(--indigo);
+}
+.siglab .lab-busy::before {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 9px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #ffffff70;
+  border-top-color: white;
+  animation: lab-rotate 0.9s infinite linear;
+}
+@keyframes lab-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .siglab * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+@container lab (max-width:1100px) {
+  .siglab .lab-top {
+    gap: 10px;
+  }
+  .siglab .lab-nav {
+    gap: 1px;
+  }
+  .siglab .lab-nav .lab-button {
+    padding: 9px;
+  }
+  .siglab .query {
+    gap: 10px;
+    grid-template-columns: minmax(125px, 0.9fr) minmax(154px, 1.25fr) repeat(2, minmax(132px, 0.8fr)) auto;
+    padding: 14px 16px;
+  }
+  .siglab .lab-title {
+    padding-right: 9px;
+  }
+  .siglab .lab-title button {
+    font-size: 15px;
+  }
+  .siglab .query .act-run .lab-button {
+    padding: 7px 10px;
+  }
+  .siglab .lab-chart-grid,
+  .siglab .design-grid {
+    grid-template-columns: minmax(0, 1fr) 293px;
+  }
+  .siglab .trade-strip button {
+    grid-template-columns: 1.5fr 1fr 60px 10px;
+    gap: 5px;
+  }
+  .siglab .chart-panel,
+  .siglab .lab-day {
+    padding: 15px;
+  }
+  .siglab .chart-controls {
+    gap: 6px;
+  }
+  .siglab .lab-tabs.small .lab-button {
+    padding: 5px 8px;
+  }
+  .siglab .lab-kpis .lab-stat {
+    padding-inline: 15px;
+  }
+  .siglab .lab-kpis .lab-stat small {
+    font-size: 11px;
+  }
+}
+@container lab (max-width:940px) {
+  .siglab [data-stage] {
+    --pad: 17px;
+    --gap: 13px;
+  }
+  .siglab .lab-top {
+    grid-template-columns: 1fr auto;
+    row-gap: 13px;
+    margin-bottom: 13px;
+  }
+  .siglab .lab-nav {
+    order: 3;
+    grid-column: 1/-1;
+    justify-content: flex-start;
+    gap: 6px;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .siglab .lab-nav .lab-button {
+    padding: 10px 8px;
+  }
+  .siglab .query {
+    grid-template-columns: 1fr 1fr minmax(239px, 1fr);
+    gap: 12px;
+  }
+  .siglab .query .lab-title {
+    grid-column: 1/2;
+  }
+  .siglab .query .lab-title + .lab-field {
+    grid-column: 2/4;
+  }
+  .siglab .act-run {
+    justify-content: end;
+  }
+  .siglab .act-run .lab-button {
+    flex: 1;
+  }
+  .siglab .lab-kpis .lab-stat {
+    padding: 0 12px;
+  }
+  .siglab .lab-kpis .lab-stat strong {
+    font-size: 21px;
+  }
+  .siglab .lab-chart-grid {
+    grid-template-columns: 1fr;
+  }
+  .siglab .lab-day {
+    display: grid;
+    grid-template-columns: minmax(216px, 0.75fr) 1fr;
+    align-items: center;
+    gap: 9px 22px;
+  }
+  .siglab .lab-ladder {
+    grid-column: 2;
+    grid-row: 1/5;
+  }
+  .siglab .lab-halves {
+    grid-template-columns: 1fr;
+  }
+  .siglab .trade-strip > button {
+    grid-template-columns: 1.5fr 1fr 80px 14px;
+    gap: 12px;
+  }
+  .siglab .design-grid {
+    grid-template-columns: 1fr;
+  }
+  .siglab .design-grid > aside {
+    position: static;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+  .siglab .design-grid > aside .lab-help {
+    grid-column: 1/-1;
+  }
+  .siglab .lab-stats:not(.lab-kpis) {
+    grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  }
+  .siglab .lab-tabs:is(.sub-nav, .inset) {
+    gap: 16px;
+  }
+  .siglab .lab-orders {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .siglab .review-control {
+    gap: 12px;
+  }
+}
+@container lab (max-width:710px) {
+  .siglab [data-stage] {
+    --pad: 15px;
+    --gap: 12px;
+    --radius: 13px;
+  }
+  .siglab .query {
+    grid-template-columns: 1fr 1fr;
+    gap: 11px 10px;
+    padding: 13px 14px;
+  }
+  .siglab .query .lab-title + .lab-field {
+    grid-column: auto;
+  }
+  .siglab .query .act-run {
+    grid-column: 1/-1;
+  }
+  .siglab .query .act-run .lab-button {
+    flex: 1;
+  }
+  .siglab .lab-nav .lab-button {
+    gap: 5px;
+    padding: 8px 4px;
+    font-size: 13px;
+  }
+  .siglab .top-actions .lab-button svg {
+    display: none;
+  }
+  .siglab .top-actions .lab-button.bare svg {
+    display: block;
+  }
+  .siglab .lab-kpis {
+    grid-template-columns: repeat(6, 1fr);
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  .siglab .lab-kpis .lab-stat {
+    grid-column: span 2;
+    padding: 13px 12px;
+  }
+  .siglab .lab-kpis .lab-stat:nth-child(-n + 2) {
+    grid-column: span 3;
+    border-bottom: 1px solid var(--line);
+  }
+  .siglab .lab-kpis .lab-stat:nth-child(3) {
+    border-left: 0;
+  }
+  .siglab .lab-kpis .lab-stat:nth-child(-n + 2) strong {
+    font-size: 23px;
+  }
+  .siglab .lab-kpis .lab-stat:nth-child(n + 3) strong {
+    font-size: 18px;
+  }
+  .siglab .lab-kpis .lab-stat:last-child small {
+    display: none;
+  }
+  .siglab .lab-kpis .lab-stat {
+    align-self: stretch;
+    justify-content: flex-start;
+  }
+  .siglab .lab-tabs:is(.sub-nav, .inset) {
+    gap: 13px;
+  }
+  .siglab .idea-grid {
+    grid-template-columns: 1fr;
+  }
+  .siglab .design-grid > aside {
+    grid-template-columns: 1fr;
+  }
+  .siglab .lab-heading {
+    gap: 9px;
+  }
+  .siglab h3 {
+    font-size: 16px;
+  }
+  .siglab .lab-sub {
+    font-size: 12px;
+  }
+  .siglab .controls > .lab-field {
+    max-width: none;
+  }
+  .siglab .controls > .lab-button.primary {
+    flex: 1 1 145px;
+  }
+  .siglab .lab-table :is(th, td) {
+    padding: 6px 11px;
+  }
+  .siglab .chart-controls {
+    gap: 5px;
+  }
+  .siglab .lab-day {
+    grid-template-columns: minmax(190px, 1fr) 1fr;
+    gap: 12px;
+  }
+  .siglab .lab-day .day-title strong {
+    font-size: 15px;
+  }
+  .siglab .lab-day .rung {
+    grid-template-columns: 19px 1fr auto 43px;
+    gap: 4px;
+  }
+  .siglab .formula-row {
+    grid-template-columns: 1fr 2fr 72px 29px;
+    gap: 6px;
+  }
+  .siglab .lab-nav .lab-button {
+    font-size: 13px;
+  }
+  .siglab .lab-field > span,
+  .siglab .lab-title small {
+    font-size: 12px;
+  }
+  .siglab .lab-orders {
+    gap: 12px;
+  }
+  .siglab dialog .lab-modal-head {
+    padding: 14px 16px;
+  }
+  .siglab dialog [data-body] {
+    padding: 16px;
+  }
+}
+@container lab (max-width:520px) {
+  .siglab .lab-top {
+    gap: 9px 4px;
+    grid-template-columns: 1fr auto;
+    margin: 0 0 10px;
+  }
+  .siglab .brand {
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+  .siglab .brand > svg {
+    width: 25px;
+    height: 25px;
+  }
+  .siglab .brand .lab-tag.demo {
+    padding: 2px 5px;
+    font-size: 10px;
+  }
+  .siglab h2 {
+    font-size: 17px;
+  }
+  .siglab .top-actions {
+    gap: 4px;
+  }
+  .siglab .top-actions .lab-button:not(.bare) {
+    padding: 6px 7px;
+    min-height: 32px;
+    font-size: 12px;
+  }
+  .siglab .top-actions .lab-button.bare {
+    padding: 5px;
+  }
+  .siglab .lab-nav {
+    gap: 2px;
+  }
+  .siglab .lab-nav .lab-button {
+    padding: 9px 4px;
+    gap: 4px;
+    font-size: 13px;
+    min-height: 38px;
+  }
+  .siglab .lab-nav .lab-button svg {
+    width: 14px;
+  }
+  .siglab .lab-title button {
+    font-size: 14px;
+  }
+  .siglab .lab-title {
+    padding: 0;
+    border: 0;
+  }
+  .siglab .lab-field {
+    gap: 4px;
+  }
+  .siglab .lab-tabs:is(.sub-nav, .inset) {
+    gap: 16px;
+    margin: 3px 0 10px;
+    scrollbar-width: none;
+  }
+  .siglab .lab-tabs:is(.sub-nav, .inset) .lab-button {
+    font-size: 13px;
+    padding: 12px 1px;
+  }
+  .siglab .lab-stats:not(.lab-kpis) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px 10px;
+  }
+  .siglab .lab-stat {
+    gap: 4px;
+  }
+  .siglab .lab-stat strong {
+    font-size: 19px;
+  }
+  .siglab .lab-kpis .lab-stat {
+    padding: 11px 10px;
+    font-size: 12px;
+  }
+  .siglab .lab-kpis .lab-stat:nth-child(n + 3) strong {
+    font-size: 16px;
+  }
+  .siglab .lab-kpis .lab-stat small {
+    font-size: 10.5px;
+  }
+  .siglab .chart-panel {
+    padding: 11px 10px;
+  }
+  .siglab .chart-values {
+    gap: 4px 10px;
+    padding: 9px 0 2px;
+  }
+  .siglab .chart-values span {
+    font-size: 11px;
+    gap: 4px;
+  }
+  .siglab .chart-values i {
+    width: 9px;
+  }
+  .siglab .chart-values b {
+    font-size: 13px;
+  }
+  .siglab .chart-controls .lab-tabs.small {
+    padding: 2px;
+    gap: 0;
+  }
+  .siglab .chart-controls .lab-tabs.small .lab-button {
+    font-size: 12px;
+    padding: 5px 7px;
+  }
+  .siglab .chart-controls select {
+    width: 115px;
+    order: 2;
+  }
+  .siglab .chart-timeline {
+    gap: 8px;
+  }
+  .siglab .chart-timeline output {
+    font-size: 12px;
+  }
+  .siglab .lab-plot {
+    height: 240px;
+  }
+  .siglab .lab-day {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .siglab .lab-ladder {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-rows: auto;
+  }
+  .siglab .rung {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 12px;
+  }
+  .siglab .rung small {
+    font-size: 10px;
+    min-height: 15px;
+  }
+  .siglab .trade-strip > button {
+    grid-template-columns: 1fr 60px 13px;
+    gap: 5px;
+    padding: 6px 0;
+  }
+  .siglab .trade-strip small {
+    grid-row: 2;
+  }
+  .siglab .trade-strip small + .numeric,
+  .siglab .trade-strip svg {
+    grid-row: 1/3;
+  }
+  .siglab .trade-strip small + .numeric {
+    grid-column: 2;
+  }
+  .siglab .trade-strip svg {
+    grid-column: 3;
+  }
+  .siglab .lab-bottom {
+    font-size: 11px;
+    justify-content: center;
+  }
+  .siglab .lab-button {
+    padding-inline: 10px;
+  }
+  .siglab .formula-row:not(.formula-head) {
+    grid-template-columns: minmax(0, 1fr) 80px 30px;
+    align-items: center;
+    padding-top: 10px;
+    border-top: 1px solid var(--line);
+  }
+  .siglab .formula-row > input:nth-child(2) {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .siglab .formula-row.formula-head {
+    display: none;
+  }
+  .siglab .param-grid,
+  .siglab .lab-file-grid,
+  .siglab .template-grid {
+    grid-template-columns: 1fr;
+  }
+  .siglab .condition {
+    display: grid;
+    grid-template-columns: 20px 1fr 66px 1fr;
+    gap: 7px;
+  }
+  .siglab .condition label {
+    grid-column: span 2;
+    grid-row: 2;
+  }
+  .siglab .condition label + label {
+    grid-column: span 2;
+    grid-row: 2;
+  }
+  .siglab .condition .lab-button {
+    grid-column: 4;
+    grid-row: 2;
+  }
+  .siglab .condition label + label:has(+ button) {
+    grid-column: 3;
+    justify-content: end;
+  }
+  .siglab .condition label input[type="number"] {
+    width: 56px;
+    padding: 5px;
+  }
+  .siglab .lab-axis {
+    grid-template-columns: 1fr;
+  }
+  .siglab .controls > .lab-field {
+    flex-basis: 125px;
+  }
+  .siglab .controls {
+    gap: 9px;
+  }
+  .siglab .lab-orders .unit-field {
+    gap: 5px;
+  }
+  .siglab .lab-orders .unit-field span {
+    font-size: 10px;
+  }
+  .siglab .lab-orders .unit-field input {
+    padding: 4px 6px;
+  }
+  .siglab .lab-table th:first-child {
+    max-width: 102px;
+    white-space: normal;
+  }
+  .siglab .lab-heading > .lab-flex {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  .siglab .review-control .lab-flex {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .siglab .review-control .lab-button {
+    flex: 1;
+    padding-inline: 3px;
+    gap: 3px;
+  }
+  .siglab .review-control input[type="date"] {
+    width: 135px;
+  }
+  .siglab .lab-dirty {
+    font-size: 12px;
+    gap: 6px;
+    padding: 6px 9px;
+  }
+  .siglab .lab-dirty .lab-button {
+    padding: 2px;
+  }
+  .siglab .lab-tabs.small .lab-button {
+    padding: 6px 9px;
+  }
+  .siglab .lab-compare-choices {
+    gap: 6px;
+  }
+  .siglab .lab-compare-choices .lab-check {
+    font-size: 12px;
+    padding: 8px 9px;
+  }
+}
+@container lab (max-width:375px) {
+  .siglab .brand > svg,
+  .siglab .lab-nav .lab-button svg {
+    display: none;
+  }
+  .siglab .brand {
+    gap: 4px;
+  }
+  .siglab h2 {
+    font-size: 16px;
+  }
+  .siglab .lab-title button {
+    font-size: 13px;
+  }
+  .siglab .lab-nav .lab-button {
+    font-size: 12px;
+  }
+  .siglab .query {
+    padding: 11px;
+    gap: 9px 6px;
+  }
+  .siglab .lab-kpis .lab-stat:nth-child(n + 3) strong {
+    font-size: 15px;
+  }
+  .siglab .lab-kpis .lab-stat {
+    padding: 10px 8px;
+  }
+  .siglab .lab-stat {
+    font-size: 12px;
+  }
+  .siglab .lab-field input[type="date"] {
+    padding: 6px;
+  }
+  .siglab .chart-controls .lab-tabs.small .lab-button {
+    padding: 5px;
+  }
+  .siglab .review-control .lab-button svg {
+    display: none;
+  }
+  .siglab .review-control input[type="date"] {
+    width: 120px;
+    padding: 5px;
+  }
+  .siglab .lab-funnel > button {
+    grid-template-columns: 56px 1fr 30px 55px;
+    gap: 7px;
+  }
+  .siglab .condition-layer > .lab-flex > .tight {
+    gap: 4px;
+  }
+  .siglab .lab-tabs.small .lab-button {
+    padding: 5px 7px;
+  }
+}
