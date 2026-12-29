@@ -61,7 +61,10 @@
 
     function select(rows, state) {
         const q = canonical(state.q);
-        const matched = rows.filter(r => !q || canonical(r.legal).includes(q) ||
+        // A full legal name can be the suffix of a different firm's name.
+        // Resolve it before applying the status filter, including pending firms.
+        const exact = q && rows.find(r => canonical(r.legal) === q);
+        const matched = exact ? [exact] : rows.filter(r => !q || canonical(r.legal).includes(q) ||
             [r.firm?.broker, r.firm?.section].some(value => value && canonical(value).includes(q)));
         const counts = new Map([...labels.keys()].map(k => [k, 0]));
         counts.set("", matched.length);
@@ -106,7 +109,7 @@
         const bar = node(root, "div", "cv-bar");
         const search = node(bar, "input", "cv-input");
         search.type = "search";
-        search.placeholder = "输入券商名称或官网栏目";
+        search.placeholder = "全称精确匹配，简称或栏目可模糊查";
         search.setAttribute("aria-label", "检索资格清单");
         search.maxLength = 64;
         search.value = (state.get("q") || "").slice(0,64);
