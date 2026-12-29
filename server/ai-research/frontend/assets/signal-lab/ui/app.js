@@ -27,9 +27,10 @@ import { revisionCSV } from "./vintages.js";
 import { timingCSV } from "./timing.js?v=vintages1";
 import { stabilityCSV } from "./stability.js";
 import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=decisions1";
-import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=forecast1";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=exits1";
 import { matches as currentEstimate } from "../engine/forecast.js";
 import { forecastCSV } from "./forecast.js";
+import { exitsCSV, sameGroups } from "./exits.js";
 import { decisionsCSV } from "./decisions.js";
 
 export function launch(root, { worker, owner, offline = false }) {
@@ -244,6 +245,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.page = 0;
     s.filter = "";
     s.groupIds = null;
+    s.exitFilter = null;
   }
   const selectMetric = (r) =>
     r.request.policy.indicators.find((x) => /涨幅|动量|回撤|反弹|强弱|强度/.test(x.name))?.name ||
@@ -712,8 +714,21 @@ export function launch(root, { worker, owner, offline = false }) {
         s.walk = null;
         if (changed) removeOutput();
         return;
-      case "attr":
+      case "attr": {
+        if (!own(s.attribution, k) || s.attribution[k] === v) return;
         s.attribution[k] = v;
+        s.groups = null;
+        const old = $("[data-attribution]");
+        if (old) old.textContent = "参数已更改，请重新分组。";
+        return;
+      }
+      case "exit-scope":
+        if (changed && s.tab === "attribution" && s.exitFilter && !s.blind) {
+          s.exitFilter = v;
+          s.page = 0;
+          updateJournal();
+          $('[data-input="exit-scope"]').focus({ preventScroll: true });
+        }
         return;
       case "pred": {
         if (!own(s.predict, k) || s.predict[k] === v) return;
@@ -1262,6 +1277,7 @@ export function launch(root, { worker, owner, offline = false }) {
         }
         s.page = +arg;
         updateJournal();
+        if (s.tab === "attribution" && s.exitFilter) $(".exit-ledger")?.scrollIntoView({ block: "start" });
         return;
       case "cohort-year":
         check(!s.blind, "请先结束盲复盘");
@@ -1700,7 +1716,23 @@ export function launch(root, { worker, owner, offline = false }) {
         s.page = 0;
         updateJournal();
         return;
+      case "exit-filter":
+        check(!s.blind && s.tab === "attribution" && s.view === "review", "请先打开盈亏归因");
+        s.exitFilter = arg;
+        s.page = 0;
+        updateJournal();
+        if (arg !== "all") $(".exit-ledger")?.scrollIntoView({ block: "center" });
+        return;
+      case "exit-close":
+        s.exitFilter = null;
+        s.page = 0;
+        updateJournal();
+        return;
+      case "exits-csv":
+        download(s.result.code + "-exits-" + s.result.to + ".csv", exitsCSV(s), "text/csv;charset=utf-8");
+        return;
       case "group-show":
+        check(s.tab === "attribution" && sameGroups(s.attribution, s.groups), "请重新分组");
         s.groupIds = arg.split(",").map(Number);
         s.tab = "trades";
         s.page = 0;
