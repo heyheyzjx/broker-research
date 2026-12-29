@@ -258,8 +258,14 @@
 
     function setup(opts) {
         const {root, nav, box, directory, signal, initial, restore, selectedBroker, sources, asOf,
-            node, button, field, external, TYPES, encodeTable, offer} = opts;
+            node, button, field, external, address, TYPES, encodeTable, offer} = opts;
         const modes = [["", "材料目录"], ["history", "版本演进"], ["search", "条款检索"], ["compare", "条款对比"], ["editions", "整版对照"], ["amendments", "修订表"]];
+        const directoryData = opts.catalog;
+        const coverageState = initial.get("category") === "coverage" ? new URLSearchParams(initial) : new URLSearchParams();
+        if (directoryData?.registry?.qualified) {
+            modes.push(["coverage", "收录核查"]);
+            nav.classList.add("has-coverage");
+        }
         const tabs = new Map(modes.map(([key, label]) => [key, button(nav, label, "cl-mode", () => show(key))]));
         const cache = new Map();
         let view = "", serial = 0, metadata, all, byId, firms, comparable;
@@ -872,6 +878,27 @@
                 return;
             }
 
+            if (mode === "coverage") {
+                if (!site.ContractCoverage) {
+                    message(box, "无法加载收录核查。请刷新重试。");
+                    return;
+                }
+                message(box, "正在核对当前目录与存档…");
+                let documents;
+                try {
+                    await load();
+                    documents = all;
+                } catch { /* The checked directory can still be read independently. */ }
+                if (!valid(token)) return;
+                box.replaceChildren();
+                site.ContractCoverage.render({box, data:directoryData, documents, state:coverageState,
+                    node, button, external, address, encodeTable, offer,
+                    retry:() => show("coverage"), open:row => {
+                        show("history", {row});
+                        nav.scrollIntoView({block:"start"});
+                    }});
+                return;
+            }
             message(box, "正在读取合同存档…");
             try {
                 await load();
