@@ -2626,3 +2626,39 @@
     min-width: 0;
   }
 }
+
+.siglab .lab-flex.rel-open {
+  color: var(--muted);
+  font-size: 13px;
+  margin: -4px 0;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.siglab .rel-open .numeric { font-weight: 650; }
+.siglab .rel-components { margin: 16px 0 12px; }
+.siglab .rel-factor {
+  display: grid;
+  grid-template-columns: 110px minmax(10px, 1fr) 150px 110px;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  padding: 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.siglab .rel-factor:first-child { background: var(--land); color: var(--muted); font-size: 13px; }
+.siglab .rel-factor > :first-child { text-align: left; }
+.siglab .rel-ledger { scroll-margin-top: 70px; }
+.siglab .rel-groups .lab-button, .siglab .rel-daily .lab-button { padding-inline: 0; }
+@container lab (max-width: 640px) {
+  .siglab .lab-flex.rel-open { justify-content: space-between; margin: 0; }
+  .siglab .rel-factor {
+    grid-template-columns: 68px minmax(16px, 1fr) minmax(70px, 0.98fr) minmax(51px, 0.75fr);
+    padding: 8px 1px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .siglab .rel-factor:first-child { font-size: 12px; }
+}
