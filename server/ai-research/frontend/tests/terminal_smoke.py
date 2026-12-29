@@ -6,7 +6,7 @@ import os
 
 demo_origin = "http://127.0.0.1:" + os.environ.get("DEMO_PORT", "3000")
 from tempfile import TemporaryDirectory
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 def check_table_edges(page, selector):
     box = page.locator(selector).first
@@ -189,7 +189,10 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
         page.click('[data-tab="matrix"]')
         page.uncheck("#matrix-material")
         page.fill("#matrix-search", "松屿")
-        assert page.locator(".matrix-table").first.locator(".app-heading").count() == 1
+        # 对比页只加载已选应用。切回矩阵后，全量请求可能晚于输入完成。
+        headings = page.locator(".matrix-table").first.locator(".app-heading")
+        expect(headings).to_have_count(1)
+        expect(headings).to_contain_text("松屿")
         page.click('.matrix-table [data-app-key=demo-1][data-feature-key=margin_contract]')
         page.wait_for_selector('#wechat-clues a')
         assert "松屿证券 APP 新增两融合约查询" in page.inner_text("#wechat-clues")
