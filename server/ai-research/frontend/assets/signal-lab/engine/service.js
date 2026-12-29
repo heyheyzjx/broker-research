@@ -1,7 +1,8 @@
 import { check } from "./common.js";
 import { fromCSV, parseCSV } from "./csv.js";
 import { inspectValue } from "./data.js";
-import { compareTiming } from "./timing.js";
+import { compareTiming } from "./timing.js?v=vintages1";
+import { compareRevisions } from "./vintages.js";
 import { segments } from "./segments.js?v=groups1";
 import { Laboratory } from "./research.js?v=groups1";
 import { template } from "./templates.js";
@@ -133,6 +134,8 @@ export class Workspace {
       }
       case "timing":
         return compareTiming(lab, result, args.clock);
+      case "revisions":
+        return compareRevisions(lab, result, args);
       case "experiment":
         return lab.experiment(result.request, args, progress);
       case "walk":
