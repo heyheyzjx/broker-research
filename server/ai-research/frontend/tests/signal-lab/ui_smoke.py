@@ -240,6 +240,7 @@ class Lab:
         assert self.field("jump-date").get_attribute("max") == here
         self.capture("blind")
         assert not self.btn("tab", "outcomes").count()
+        assert not self.btn("tab", "levels").count() and not self.btn("export-levels").count()
         assert not self.btn("tab", "holdings").count()
         assert not self.btn("export-holdings").count()
         assert not self.root.locator(".lab-trajectory,[data-act=export-path]").count()
@@ -462,6 +463,48 @@ class Lab:
         assert self.btn("exec-stage", "all").get_attribute("aria-pressed") == "true"
         self.click("event-view")
 
+    def levels(self):
+        self.click("tab", "levels")
+        nav = self.root.locator(".study-nav")
+        assert nav.locator("button").count() == 5 and nav.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        chart = self.root.locator(".level-chart")
+        assert chart.locator(".level-band").count() == 6
+        assert chart.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        self.capture("levels")
+        summary = self.rows("export-levels", "summary")
+        all_rows = self.rows("export-levels", "detail")
+        assert len(all_rows) == int(summary[0]["复核日数"]) > 12
+        assert sum(int(r["本层纳入"]) for r in summary[:5]) == int(summary[0]["纳入总数"])
+        assert all(x["历史终点"] < x["复核日"] for x in all_rows if x["历史有效读数"] != "0")
+        strongest = max(range(5), key=lambda i: int(summary[i]["本层纳入"]))
+        self.click("level-open", str(strongest))
+        self.click("page", "1")
+        group = self.rows("export-levels", "detail")
+        assert len(group) == int(summary[strongest]["本层纳入"]) > 12
+        assert all(x["分位区间"] == summary[strongest]["分位区间"] and x["观察状态"] == "已纳入" for x in group)
+        caption = self.root.locator("summary").filter(has_text="逐年检查")
+        caption.click()
+        year = summary[5]["复核年"]
+        self.click("level-year", year)
+        assert self.field("level~filter").input_value() == "all"
+        assert len(self.rows("export-levels", "detail")) == int(summary[5]["复核日数"])
+        for k, v in [("phase", "2"), ("signal", "off"), ("lookback", "20"), ("metric", "close")]:
+            self.field("level~"+k).select_option(v)
+            self.ready()
+        assert self.field("level~year").input_value() == ""
+        self.field("level~filter").select_option("mature")
+        self.ready()
+        selected = self.rows("export-levels", "detail")
+        assert selected and all(r["所属起点"] == "2" and r["信号"] == "未触发" and
+                                r["回看交易日"] == "20" and r["指标"] == "close" for r in selected)
+        self.field("level~horizon").select_option("1")
+        self.ready()
+        assert self.field("level~phase").input_value() == "0"
+        assert self.field("level~filter").input_value() == "all"
+        self.click("jump", all_rows[0]["复核日"])
+        assert self.field("jump-date").input_value() == all_rows[0]["复核日"]
+        self.click("view", "study")
+
     def cohorts(self):
         self.click("tab", "cohorts")
         self.capture("cohorts")
@@ -550,6 +593,7 @@ class Lab:
         assert f"共 {len(overlap)} 条" in self.root.inner_text()
         self.disposition(overlap)
         self.cohorts()
+        self.levels()
         self.click("tab", "scan")
         assert "SAMPLE-3" in self.root.inner_text()
         self.click("view", "backtest")

@@ -1,5 +1,5 @@
 import { h, icon, btn, flex, heading, input, select, label, tag, note, details, tabs } from "./elements.js";
-import { researchModes, scenarios, icons, sections, names } from "./overview.js?v=paths1";
+import { researchModes, scenarios, icons, sections, names } from "./overview.js?v=levels1";
 
 export function appHeader(s) {
   const r = s.result;
@@ -70,7 +70,9 @@ export function appHeader(s) {
 }
 export function innerTabs(s) {
   if (s.view === "library" || s.view === "review") return "";
-  return tabs(s.view === "study" ? researchModes : scenarios, s.tab, "tab", "sub-nav");
+  return s.view === "study"
+    ? tabs(researchModes, s.tab, "tab", "sub-nav study-nav")
+    : tabs(scenarios, s.tab, "tab", "sub-nav");
 }
 export function helpPane() {
   return (
