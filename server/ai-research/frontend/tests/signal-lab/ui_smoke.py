@@ -693,6 +693,59 @@ class Lab:
         assert self.field("jump-date").input_value() == off[0]["复核日"]
         self.click("view", "study")
 
+    def timing(self):
+        self.click("experiment-kind", "timing")
+        report = self.root.locator("[data-timing-results]")
+        self.field("timing~clock").fill("18:00")
+        self.click("timing-run", expected="不同的时点")
+        assert not report.count()
+        self.field("timing~clock").fill("16:00")
+        self.click("timing-run")
+        pair = report.locator(".timing-pair").first
+        assert pair.evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+        assert pair.locator("tr").first.inner_text().find("对照 16:00") != -1
+        self.capture("timing")
+        self.click("settings")
+        self.field("setting~hold").fill("39")
+        self.click("apply-settings")
+        assert not report.count() and not self.btn("timing-export").count()
+        self.click("timing-run", expected="未运行")
+        self.click("view", "study")
+        self.click("reset")
+        self.click("view", "backtest")
+        self.click("tab", "sensitivity")
+        assert report.count() == 1
+        pairs = self.rows("timing-export")
+        days = pairs[1::2]
+        assert len(pairs) == 2 * len(days)
+        assert all(x["账户"] == "当前" and y["账户"] == "对照" and x["交易日"] == y["交易日"]
+                   and not x["跨时点资料数"] for x, y in zip(pairs[::2], days))
+        assert len(days) == 1100 and all(r["实际成交差异"] == "否" for r in days)
+        assert all(r["当前时点"] == "18:00" and r["对照时点"] == "16:00" for r in days)
+        self.click("page", "1")
+        assert self.btn("jump", days[12]["交易日"]).count()
+        self.field("timing~scope").select_option("fill")
+        assert self.btn("timing-export").is_disabled()
+        self.click("timing-view", "records")
+        records = self.rows("timing-export")
+        assert len(records) == sum(int(day["跨时点资料数"]) for day in days) == 22
+        self.field("timing~scope").select_option("warmup")
+        assert self.btn("timing-export").is_disabled()
+        self.field("timing~clock").fill("15:42")
+        assert not report.count() and not self.btn("timing-export").count()
+        self.click("timing-run")
+        assert "空仓结果不能衡量" in report.inner_text()
+        self.field("timing~scope").select_option("unavailable")
+        assert len(self.rows("timing-export")) == len(pairs)
+        self.click("timing-view", "records")
+        self.field("timing~scope").select_option("bar")
+        self.capture("timing-bars")
+        bars = self.rows("timing-export")
+        assert len(bars) == len(days) and all(x["当日可见一侧"] == "当前" for x in bars)
+        self.click("jump", bars[0]["可用交易日"])
+        assert self.field("jump-date").input_value() == bars[0]["可用交易日"]
+        self.click("view", "backtest")
+
     def sections(self):
         self.ready()
         self.capture("overview")
@@ -728,6 +781,7 @@ class Lab:
         self.click("experiment", "cost")
         self.click("experiment-kind", "phase")
         self.click("experiment", "phase")
+        self.timing()
         self.click("tab", "ablation")
         self.click("experiment", "ablation")
         self.windows()

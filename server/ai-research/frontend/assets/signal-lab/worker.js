@@ -1,4 +1,4 @@
-import { Workspace } from "./engine/service.js?v=paths1";
+import { Workspace } from "./engine/service.js?v=clocks1";
 const workspace = new Workspace();
 self.onmessage = ({ data: { id, type, args } }) => {
   try {

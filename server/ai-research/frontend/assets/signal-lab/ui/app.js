@@ -18,7 +18,8 @@ import { draw, cursor, point } from "./chart.js";
 import { names, overview, dayPanel } from "./overview.js?v=rolling1";
 import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=decisions1";
 import { executionCSV } from "./disposition.js?v=decisions1";
-import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=decisions1";
+import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=clocks1";
+import { timingCSV } from "./timing.js";
 import { stabilityCSV } from "./stability.js";
 import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=decisions1";
 import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=decisions1";
@@ -284,6 +285,12 @@ export function launch(root, { worker, owner, offline = false }) {
     s.segments = null;
     s.independent = false;
     s.period = { mode: "year", cutoff: s.freezeDate };
+    s.timing = {
+      clock: result.request.settings.clock === "16:00" ? "18:00" : "16:00",
+      data: null,
+      view: "days",
+      scope: "all",
+    };
     s.sensitivity = {
       kind: "parameters",
       axis: "hold",
@@ -424,6 +431,7 @@ export function launch(root, { worker, owner, offline = false }) {
     if (!date) return;
     const val = await compute("blind", { date });
     s.blind = true;
+    s.timing.data = null;
     s.result = val;
     s.index = val.days.length - 1;
     s.predict.asOf = date;
@@ -517,6 +525,9 @@ export function launch(root, { worker, owner, offline = false }) {
     if (s.view === "library" || s.tab === "walk" || s.tab === "compare") render();
     toast(old ? "本机已有相同研究，已更新摘要。" : "已保存规则、参数和摘要，完整数据请另行导出。");
   }
+  function timingActive() {
+    return !s.blind && s.view === "backtest" && s.tab === "sensitivity" && s.sensitivity.kind === "timing";
+  }
   function edit(e) {
     const node = e.target;
     const input = node.dataset?.input;
@@ -598,6 +609,20 @@ export function launch(root, { worker, owner, offline = false }) {
         if (changed) {
           s.chartMetric = v;
           refreshPlot();
+        }
+        return;
+      case "timing":
+        if (!timingActive()) return;
+        if (k === "clock") {
+          s.timing.clock = v;
+          s.timing.data = null;
+          $("[data-timing-results]")?.remove();
+          clearPage();
+        } else if (k === "scope" && changed) {
+          s.timing.scope = v;
+          clearPage();
+          render();
+          $('[data-input="timing~scope"]').focus({ preventScroll: true });
         }
         return;
       case "sensitive":
@@ -1072,6 +1097,12 @@ export function launch(root, { worker, owner, offline = false }) {
         return;
       }
       case "page":
+        if (timingActive() && s.timing.data && !currentModal) {
+          s.page = Number(arg);
+          render();
+          $(".timing-ledger").scrollIntoView({ block: "start" });
+          return;
+        }
         if (s.view === "backtest" && s.tab === "rolling" && !s.blind && !currentModal) {
           s.page = Number(arg);
           render();
@@ -1236,7 +1267,30 @@ export function launch(root, { worker, owner, offline = false }) {
       case "scan-open":
         cleanOnly();
         return rerun(s.scanned[+arg].request);
+      case "timing-run": {
+        cleanOnly();
+        check(timingActive(), "请先进入决策时点对照");
+        const clock = s.timing.clock;
+        const data = await compute("timing", { clock });
+        s.timing = { clock, data, view: "days", scope: "all" };
+        clearPage();
+        render();
+        $("[data-timing-results]").scrollIntoView({ block: "start" });
+        return;
+      }
+      case "timing-view":
+        check(timingActive() && s.timing.data && ["days", "records"].includes(arg), "请选择时点明细");
+        s.timing.view = arg;
+        s.timing.scope = "all";
+        clearPage();
+        render();
+        $(".timing-ledger").scrollIntoView({ block: "start" });
+        return;
+      case "timing-export":
+        cleanOnly();
+        return download(s.result.code + "-clocks-" + s.timing.view + ".csv", timingCSV(s), "text/csv;charset=utf-8");
       case "experiment-kind":
+        clearPage();
         s.sensitivity.kind = arg;
         s.experiment = null;
         render();
