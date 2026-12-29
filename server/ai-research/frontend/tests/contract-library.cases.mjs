@@ -74,3 +74,37 @@ test("文字标记能还原每一侧，保留数值、标点和完整的多行�
     assert.equal(large.coarse, true);
     assert.equal(large.chunks.length, 2);
 });
+
+test("跨页条款在每个涉及页面出现一次，缺页不借用相邻条款，非 PDF 和错位页码不定位", () => {
+    const {byPage} = require("../assets/contract-library.js");
+    const parts = [[2,3], [3,3], [3,4], [6,6]].map(([firstPage,lastPage], i) =>
+        ({key: "a" + (i+1), items: [{firstPage, lastPage}]}));
+    const pdf = {fileType: "pdf", pages: 6};
+    const map = byPage(parts, pdf);
+    assert.deepEqual([...map.keys()], [2,3,4,6]);
+    assert.deepEqual(map.get(3).map(x => x.key), ["a1","a2","a3"]);
+    assert.deepEqual(map.get(4).map(x => x.key), ["a3"]);
+    assert.equal(byPage(parts, {...pdf, pages: 5}).size, 0);
+    assert.equal(byPage(parts, {...pdf, fileType: "doc"}).size, 0);
+    assert.equal(byPage([...parts].reverse(), pdf).size, 0);
+    assert.equal(byPage([{items:[{firstPage: 0, lastPage: 1}]}], pdf).size, 0);
+    assert.equal(byPage([{items:[{firstPage: 1, lastPage: Infinity}]}], pdf).size, 0);
+});
+
+test("目录与正文同号同条数仍核对版本及疑字实际位置，旧接口只有两边都无版本号时可用", () => {
+    const {readRanges} = require("../assets/contract-library.js");
+    const common = {id:"one", count:1, state:"indexed", pages:2};
+    const clauses = [{ordinal:1,body:"第一条 申请期限",label:"第一条",chapter:"",section:"",firstPage:2,lastPage:2}];
+    assert.equal(readRanges(common,{...common,clauses}).parts.length,1);
+    const mark = {ordinal:1,page:2};
+    const index = {...common,readingKey:"a".repeat(64),outline:{marks:[mark]}};
+    const quote = {...mark,quote:"申请期限"};
+    const text = {...index,clauses,outline:{marks:[quote]}};
+    assert.deepEqual(readRanges(index,text).parts[0].items[0].checks,[quote]);
+    assert.equal(clauses[0].checks,undefined);
+    for (const change of [{readingKey:"b".repeat(64)}, {readingKey:undefined}, {pages:3}])
+        assert.throws(() => readRanges(index,{...text,...change}), e=>e.staleReading);
+    assert.throws(() => readRanges(common,text), e=>e.staleReading);
+    for (const bad of [[],[{...quote,quote:"改写文字"}],[{...quote,page:1}],[{...quote,ordinal:2}]])
+        assert.throws(() => readRanges(index,{...text,outline:{marks:bad}}));
+});

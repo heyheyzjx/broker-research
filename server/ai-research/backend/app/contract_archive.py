@@ -7,7 +7,7 @@ import sys
 
 import sqlalchemy as sa
 
-from app import contract_amendments, contract_attachments
+from app import contract_amendments, contract_attachments, contract_outline
 from app import contract_store as db
 from app.contract_store import check
 from app.contract_text import extract
@@ -152,8 +152,14 @@ def ingest(con, current, stream):
         if digest in current.attachments:
             contract_attachments.verify_html(current.attachments[digest], data, items, owners[digest])
         del data
-        parts = clauses(spec, stream.read(spec["textSize"]))
+        text = stream.read(spec["textSize"])
+        parts = clauses(spec, text)
         for uid, row in owners[digest]:
+            if "outline" in row:
+                proof = row["outline"]
+                contract_outline.check_reading(proof, spec["media"], spec["state"], spec["pages"],
+                                               spec["count"], spec["text"])
+                contract_outline.check_marks(proof, parts, json.loads(text.decode("utf8")))
             reading = edition(con, uid, row, spec, parts)
             if stored is None:
                 con.execute(db.citations.insert(), dict(batch=current.batch, edition=uid,

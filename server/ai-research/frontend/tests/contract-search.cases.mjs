@@ -110,3 +110,16 @@ test("专题拒绝未知主题、旧请求、混合关键词、不实片段和�
     }
     assert.deepEqual(read({matches:[]}),[]);
 });
+
+test("转写提示只标记匹配的条号，不写入原文片段", () => {
+    const copy = {...docs[0], outline:{marks:[{ordinal:1,page:2}]}};
+    const rows = search([clause("a",2), clause("a",1)], [copy]);
+    const lines = csv(rows, "利率", readRows);
+    const note = lines.find(x=>x["位置编号"]==="a.a1");
+    assert.match(note["转写提示"], /第 2 页/);
+    assert.equal(lines.find(x=>x["位置编号"]==="a.a2")["转写提示"],"按 PDF 字形转写");
+    assert.equal(note["正文检索片段"], "利率");
+    assert.equal(lines.filter(x=>x["转写提示"].includes("第 2 页")).length, 1);
+    assert.ok(lines.every(x=>x["转写提示"].includes("字形转写")));
+    assert.equal(Object.hasOwn(csv(search([clause("a",1)]),"利率",readRows)[0],"转写提示"),false);
+});

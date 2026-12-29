@@ -60,6 +60,44 @@
         return {parts, chapters, sections};
     }
 
+    function byPage(parts, doc) {
+        const pages = new Map();
+        if (doc.fileType !== "pdf" || !Number.isInteger(doc.pages) || doc.pages < 1 || doc.pages > 1000) return pages;
+        let previous = 0;
+        for (const part of parts) {
+            const {firstPage, lastPage} = part.items[0];
+            if (!Number.isInteger(firstPage) || !Number.isInteger(lastPage) || firstPage < 1 || firstPage < previous ||
+                lastPage < firstPage || lastPage > doc.pages) return new Map();
+            for (let i = firstPage; i <= lastPage; i++) {
+                if (!pages.has(i)) pages.set(i, []);
+                pages.get(i).push(part);
+            }
+            previous = lastPage;
+        }
+        return pages;
+    }
+
+    function readRanges(row, data) {
+        if (row.readingKey !== data.readingKey || (row.readingKey !== undefined || row.outline) &&
+            (!/^[a-f0-9]{64}$/.test(row.readingKey) || row.pages !== data.pages || data.state !== "indexed"))
+            throw Object.assign(new Error("正文版本已变动"), {staleReading: true});
+        if (data.id !== row.id || data.clauses.length !== row.count || !data.clauses.length ||
+            !!row.outline !== !!data.outline) throw Error();
+        if (!row.outline) return ranges(data.clauses);
+        const notes = data.outline.marks;
+        if (!Array.isArray(notes) || notes.length !== row.outline.marks.length) throw Error();
+        const clauses = data.clauses.map(c => ({...c, checks: []}));
+        for (const [i, note] of notes.entries()) {
+            const {ordinal, page, quote} = note;
+            const c = clauses[ordinal - 1], source = row.outline.marks[i];
+            if (source.ordinal !== ordinal || source.page !== page || c?.ordinal !== ordinal ||
+                !Number.isSafeInteger(page) || !(c.firstPage <= page && page <= c.lastPage) ||
+                typeof quote !== "string" || !quote || !c.body.includes(quote)) throw Error();
+            c.checks.push(note);
+        }
+        return ranges(clauses);
+    }
+
     function excerpt(part) {
         const list = part.items;
         const head = list[0], tail = list.at(-1);
@@ -250,8 +288,7 @@
         function read(r) {
             if (!cache.has(r.id)) {
                 const promise = site.App.fetchJson(URL_BASE + "/" + r.id, {signal, cache: "no-store"}).then(data => {
-                    if (data.id !== r.id || data.clauses.length !== r.count || !data.clauses.length) throw Error();
-                    return ranges(data.clauses);
+                    return readRanges(r, data);
                 }).catch(err => { cache.delete(r.id); throw err; });
                 if (cache.size >= 12) cache.delete(cache.keys().next().value);
                 cache.set(r.id, promise);
@@ -280,10 +317,10 @@
             return p;
         }
 
-        function openChapter(row, prior) {
+        function openChapter(row, prior, key = "") {
             if (!ready(row)) return;
             const items = prior ? [prior, row] : [row];
-            columns = items.map(r => ({row: r, key: ""}));
+            columns = items.map(r => ({row: r, key}));
             query = prior ? TOPICS[0] : "";
             show("compare", {scroll: true});
         }
@@ -355,6 +392,15 @@
                 if (r.topics.length) node(body, "p", "mc-topics", r.topics.join("  ·  "));
                 if (r.state === "scan" || !ready(r) && ["contract", "supplement"].includes(r.kind))
                     node(body, "p", "cl-note", r.state === "scan" ? "扫描件，尚无可核对的条款文字。" : "未可靠识别条款边界，请查阅存档。");
+                if (r.outline) {
+                    const marks = r.outline.marks;
+                    const notes = node(body, "div", "cl-proofreader");
+                    node(notes, "strong", "", "按 PDF 字形转写");
+                    node(notes, "span", "", marks.length ? " 原件有疑字，按原样收录。点击核对" : " 使用前请核对原件");
+                    for (const m of marks)
+                        button(notes, "第 " + m.page + " 页 · 第 " + m.ordinal + " 条", "cl-link",
+                            () => openChapter(r, null, "a" + m.ordinal));
+                }
                 const links = node(body, "div", "cl-actions");
                 if (r.amendmentCount && !r.retained)
                     button(links, "查看修订表 " + r.amendmentCount + " 行", "cl-action cl-to-amendments",
@@ -459,6 +505,30 @@
             button(links, "看演进", "cl-link", () => show("history", {row: doc, scroll: true}));
         }
 
+        function pageGuide(parent, i, col, opts, part) {
+            const pages = byPage(opts.parts, col.row);
+            if (!pages.size) return;
+            const panel = node(parent, "details", "cl-guide");
+            node(panel, "summary", "", "按 PDF 页码查条款");
+            node(panel, "div", "cl-sm", "按文件页序，含跨页条款。仅列已定位的页，选择后查阅整条。");
+            const start = part?.items[0].firstPage;
+            const select = field(panel, "第 " + (i + 1) + " 列 PDF 页码",
+                [...pages].map(([n, list]) => [String(n), "第 " + n + " 页  ·  " + list.length + " 条"]),
+                String(start || pages.keys().next().value));
+            const links = node(panel, "div", "cl-page-links");
+            function update() {
+                links.replaceChildren();
+                for (const entry of pages.get(Number(select.value))) {
+                    const c = entry.items[0];
+                    const label = (c.firstPage < Number(select.value) ? "续 · " : "") + entry.title;
+                    const b = button(links, label, "cl-link", command(i, "part", () => { col.key = entry.key; }));
+                    if (entry.key === part?.key) b.setAttribute("aria-current", "true");
+                }
+            }
+            select.onchange = update;
+            panel.ontoggle = () => { if (panel.open && !links.childElementCount) update(); };
+        }
+
         function provision(parent, i, col, opts, choice) {
             const {hits, part} = choice;
             const select = field(parent, "第 " + (i + 1) + " 列章节或条款", [], "");
@@ -479,6 +549,8 @@
             const text = (choice.manual ? "手动选取" : query ? "关键词定位" : "按原文顺序") +
                 (query ? " · 全文命中 " + hits.length + " 条" : "");
             node(parent, "div", "cl-sm", text);
+            if (col.row.outline) node(parent, "div", "cl-sm", "按 PDF 字形转写，使用前请核对存档原件。");
+            pageGuide(parent, i, col, opts, part);
             if (!part) return;
             const selected = excerpt(part);
             const locator = node(parent, "div", "cl-location");
@@ -491,6 +563,8 @@
                 message(parent, col.key ? "条款定位已失效，请重新选择。" : "未命中该词。可换个说法或手动选择。");
                 return;
             }
+            for (const m of selected.checks)
+                node(parent, "div", "cl-proofreader", "原件疑字 · 第 " + m.page + " 页「" + m.quote + "」按原样收录，请核对 PDF。");
             const body = selected.body;
             const hits = occurrences(body, query);
             const strip = node(parent, "div", "cl-reading-head");
@@ -562,6 +636,7 @@
         }
 
         function csv(selections) {
+            const hasOutline = columns.some(c => c.row.outline);
             const rows = columns.flatMap(({row}, i) => {
                 const s = selections[i];
                 // Stay inside common spreadsheet cell limits without truncating a chapter.
@@ -570,11 +645,14 @@
                 for (let j = 0; j < Math.max(segments.length, 1); j += 14000)
                     output.push([i ? "对照 " + i : "基准", row.legal, row.title, row.version,
                         row.published, row.effective, row.archived, row.id, query, s ? "已选" : "未选到条款",
-                        s?.location, s?.pages, String(output.length + 1), segments.slice(j, j + 14000).join(""), row.url]);
+                        s?.location, s?.pages, String(output.length + 1), segments.slice(j, j + 14000).join(""), row.url,
+                        ...(!hasOutline ? [] : [row.outline ? "按 PDF 字形转写" : "",
+                            (s?.checks || []).map(m => "第 " + m.page + " 页「" + m.quote + "」").join("、")])]);
                 return output;
             });
             offer(encodeTable(["列", "公示全称", "原件标题", "版本", "发布", "生效或适用", "入库", "存档编号",
-                "关键词", "定位", "章节与条款", "原件页码", "分段", "存档文字", "官网原件"], rows), "两融合同条款对比");
+                "关键词", "定位", "章节与条款", "原件页码", "分段", "存档文字", "官网原件",
+                ...(hasOutline ? ["转写方式", "原件疑字（整段）"] : [])], rows), "两融合同条款对比");
         }
 
         function renderCompare(target) {
@@ -665,13 +743,18 @@
                     const choice = pick(ranges, c.key, query);
                     position.replaceChildren();
                     provision(position, i, c, ranges, choice);
-                    picks[i] = choice.part && excerpt(choice.part);
+                    picks[i] = choice.part && {...excerpt(choice.part), checks: choice.part.items.flatMap(c => c.checks || [])};
                     reading(cell, c, picks[i], i);
                     if (target?.key === "part" && target.place === i) reveal();
-                } catch {
+                } catch (error) {
                     if (!valid(version)) return;
                     failures++;
                     position.replaceChildren();
+                    if (error?.staleReading) {
+                        message(position, "目录与正文版本不一致，请刷新后核对。");
+                        button(position, "刷新页面", "", () => location.reload());
+                        return;
+                    }
                     message(position, "本份条款暂不可用。");
                     button(position, "重试", "", () => renderCompare());
                 }
@@ -841,6 +924,6 @@
     }
 
     if (typeof module !== "undefined" && module.exports) {
-        module.exports = {timeline, earlier, ranges, excerpt, suggestions, pick, difference, coverage};
+        module.exports = {timeline, earlier, ranges, excerpt, suggestions, pick, difference, coverage, byPage, readRanges};
     } else site.ContractLibrary = {setup};
 })(globalThis);

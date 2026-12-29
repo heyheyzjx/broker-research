@@ -95,3 +95,19 @@ test("长排版空白逐段处理，数字与英文列之间的原始分隔不�
     const y = list(["金额100元", "13%", "USD CNY"]);
     assert.deepEqual(pairs(x,y).map(r => r.kind), ["layout", "parallel", "parallel"]);
 });
+
+test("整版对照的字形提示与原句、版本和条款位置对应", () => {
+    const a=list(["办理申请","同日确认"]), b=list(["办理申请","次日确认"]);
+    a[1].checks=[{page:3,quote:"同日确认"}];
+    const item = {...doc,outline:{marks:[{page:3,ordinal:2}]}};
+    for (const rev of [false,true]) {
+        const {fields,lines} = table(rev?[other,item]:[item,other],rev?pairs(b,a):pairs(a,b),"");
+        const values=lines.map(row=>Object.fromEntries(fields.map((k,i)=>[k,row[i]])));
+        assert.equal(values.length,2);
+        const active = rev?"对照":"基准", prior = rev?"基准":"对照";
+        assert.equal(values[0][active+"转写提示"],"按 PDF 字形转写");
+        assert.match(values[1][active+"转写提示"], /第 3 页「同日确认」/);
+        assert.equal(values[1][prior+"转写提示"],"");
+        assert.doesNotMatch(values[1][active+"节选"],/疑字/);
+    }
+});
