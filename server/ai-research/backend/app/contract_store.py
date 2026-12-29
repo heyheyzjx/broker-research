@@ -193,8 +193,15 @@ def authorized(con, current, requested=None):
     return list(found.values())
 
 
+def search_key(current, records):
+    # Do not expose private file and reading digests. Invalidate a search on catalogue,
+    # retained-edition or transcription changes, even if the number of clauses is unchanged.
+    return fingerprint([current.batch, sorted((r["id"], r["reading"], r["count"]) for r in records)])
+
+
 def library(con, current, *, amendments=False):
     result = authorized(con, current)
+    revision = search_key(current, result)
     tables = []
     ids = {r["catalogId"]: r["id"] for r in result if not r["retained"]}
     for row in result:
@@ -212,7 +219,7 @@ def library(con, current, *, amendments=False):
                                    table=contract_amendments.public_table(data)))
         # Don't point from an older capture to a subsequently replaced attachment.
         row["related"] = [] if row["retained"] else [ids[k] for k in row["related"] if k in ids]
-    return dict(checked=current.day, documents=tables if amendments else result)
+    return dict(checked=current.day, documents=tables if amendments else result, searchKey=revision)
 
 
 def read(con, current, uid, file=False):

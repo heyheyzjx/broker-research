@@ -183,7 +183,7 @@
     function setup(opts) {
         const {root, nav, box, directory, signal, initial, restore, selectedBroker, sources,
             node, button, field, external, TYPES, encodeTable, offer} = opts;
-        const modes = [["", "材料目录"], ["history", "版本演进"], ["compare", "条款对比"], ["editions", "整版对照"], ["amendments", "修订表"]];
+        const modes = [["", "材料目录"], ["history", "版本演进"], ["search", "条款检索"], ["compare", "条款对比"], ["editions", "整版对照"], ["amendments", "修订表"]];
         const tabs = new Map(modes.map(([key, label]) => [key, button(nav, label, "cl-mode", () => show(key))]));
         const cache = new Map();
         let view = "", serial = 0, metadata, all, byId, firms, comparable;
@@ -191,7 +191,7 @@
         let query = initial.get("category") === "compare" ? (initial.get("topic") || "").trim().slice(0, 48) : TOPICS[0];
         let columns = [], badLink = false;
         const incoming = initial.get("category");
-        let editionGroups, revisions, amendments;
+        let editionGroups, revisions, amendments, search, revision;
         const size = bytes => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.ceil(bytes / 1024) + " KB";
         const valid = token => !signal.aborted && token === serial && root.isConnected;
         const dates = r => [r.published ? r.published + " 发布" : "发布日未注明", r.effective && r.effective + " 生效或适用"].filter(Boolean).join("  ·  ");
@@ -220,6 +220,7 @@
                 if (signal.aborted) return;
                 if (!Array.isArray(data.documents) || data.documents.some(r => !id(r.id))) throw Error();
                 all = timeline(data.documents);
+                revision = data.searchKey;
                 byId = new Map(all.map(doc => [doc.id, doc]));
                 comparable = all.filter(ready);
                 editionGroups = site.ContractEditions?.groups(comparable) || new Map();
@@ -715,6 +716,25 @@
             const catalog = opts.record && all.find(r => r.catalogId === opts.record.id && !r.retained);
             const row = opts.row || catalog;
             badLink = !!opts.record && !row;
+            if (mode === "search") {
+                if (!site.ContractSearch || !revision) {
+                    message(box, "条款检索暂时无法加载。请刷新重试，或先选择合同进行条款对比。");
+                    return;
+                }
+                search ??= site.ContractSearch.create({
+                    box, node, button, field, message, initial, topics: TOPICS, offer, encodeTable,
+                    request: q => site.App.fetchJson(URL_BASE + "?search=" + encodeURIComponent(q), {signal, cache:"no-store"}),
+                    historyFor: doc => show("history", {row: doc, scroll:true}),
+                    amend: (doc, key) => show("amendments", {row:doc, amendment:key, scroll:true}),
+                    compare: rows => {
+                        columns = rows.map(r=>({row:r.doc, key:"a"+r.hit.ordinal}));
+                        query = "";
+                        show("compare", {scroll:true});
+                    }
+                });
+                search.open({docs:all,revision,first:opts.first,valid:()=>valid(token)});
+                return;
+            }
             if (mode === "amendments") {
                 if (!site.ContractAmendments) {
                     message(box, "修订表暂时无法加载。请刷新重试，或先在版本演进中下载原件。");
@@ -726,7 +746,7 @@
                     rerender: () => show("amendments"),
                     showHistory: doc => show("history", {row: doc})
                 });
-                amendments.open({all, first: opts.first, row, valid: () => valid(token)});
+                amendments.open({all, first: opts.first, row, position:opts.amendment, valid: () => valid(token)});
                 if (opts.scroll) nav.scrollIntoView({block: "start"});
                 return;
             }

@@ -62,7 +62,7 @@ def check(browser, width):
     page.route(INDEX + "/*", serve)
     page.goto(PAGE + "?view=contracts")
     modes = page.locator(".cl-mode")
-    expect(modes).to_have_count(5)
+    expect(modes).to_have_text(["材料目录", "版本演进", "条款检索", "条款对比", "整版对照", "修订表"])
     expect(page.locator(".mc-rows > article")).to_have_count(8)
     assert not requested
     page.locator(".mc-rows > article").first.get_by_text("版本与存档").click()
@@ -259,6 +259,111 @@ def failure(browser):
     page.close()
 
 
+def searches(browser, width):
+    page = browser.new_page(viewport={"width": width, "height": 810}, accept_downloads=True)
+    page.set_default_timeout(7000)
+    data, library, texts = fixture()
+    key = library["searchKey"] = "a" * 64
+    calls, pending, errors = [], [], []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    hits = [dict(id=uid, ordinal=c["ordinal"], label=c["label"], firstPage=c["firstPage"],
+                 lastPage=c["lastPage"], snippet=c["body"][:40]) for uid, doc in texts.items() for c in doc["clauses"]]
+
+    def serve(route):
+        word = parse_qs(urlsplit(route.request.url).query)["search"][0]
+        calls.append(word)
+        if word == "滞后":
+            pending.append(route)
+            return
+        if word in ("拒绝", "太宽"):
+            return route.fulfill(status=403 if word == "拒绝" else 422, json={"detail": "内部消息"})
+        return route.fulfill(json=dict(query=word, searchKey="b"*64 if word == "换版" else key,
+                                       matches=[item for item in hits if word in item["snippet"]]))
+
+    page.route(API, lambda r: r.fulfill(json=data))
+    page.route(INDEX, lambda r: r.fulfill(json=library))
+    page.route(INDEX + "?search=*", serve)
+    page.route(INDEX + "/*", lambda r: r.fulfill(json=texts[r.request.url.split("/")[-1]]))
+    start = PAGE + "?view=contracts&category=search"
+    page.goto(start)
+    entry = page.get_by_label("检索合同正文与修订摘录")
+    result = page.locator(".cs-result")
+    items = page.locator(".cs-hit")
+    note = result.get_by_role("status")
+
+    def enter(value):
+        entry.fill(value)
+        entry.press("Enter")
+
+    def release():
+        with page.expect_response(lambda r: "search=" in r.url) as reply:
+            pending.pop().fulfill(json=dict(query="滞后", searchKey=key, matches=[]))
+        assert reply.value.json()["query"] == "滞后"
+        page.evaluate("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))")
+
+    expect(note).to_contain_text("输入 1 至 4 个")
+    enter("甲 乙 丙 丁 戊")
+    expect(note).to_contain_text("输入 1 至 4 个")
+    assert not calls
+    with page.expect_request(INDEX + "?search=*"):
+        enter("滞后")
+    enter("条")
+    expect(note).to_contain_text("16 条正文")
+    release()
+    expect(note).to_contain_text("16 条正文")
+    expect(items).to_have_count(9)
+    expect(items.first).to_contain_text("松屿证券")
+    expect(items.nth(1)).to_contain_text("晴湾证券")
+    expect(result.locator("img")).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    page.locator(".cs-pick").first.click()
+    page.locator(".cs-pages").get_by_text("下一页").click()
+    expect(items).to_have_count(7)
+    expect(page.locator(".cs-tray")).to_contain_text("对比 1 / 4")
+    page.reload()
+    expect(items).to_have_count(7)
+    expect(page.locator(".cs-pages")).to_contain_text("2 / 2")
+    page.get_by_label("限定检索材料").select_option("contract")
+    page.get_by_label("限定检索券商").select_option("晴湾证券")
+    expect(note).to_contain_text("1 家券商 · 4 条正文")
+    expect(page.locator(".cs-pages")).to_be_empty()
+    if width == 1440:
+        rows = export(page, ".cs-filters button")
+        assert len(rows) == 4 and len({r["位置编号"] for r in rows}) == 4
+        assert all(r["券商"] == "晴湾证券" and r["关键词"] == "条" for r in rows)
+    page.get_by_label("限定检索券商").select_option("")
+    expect(items).to_have_count(9)
+    page.locator(".cs-pick").first.click()
+    page.locator(".cs-pick").nth(1).click()
+    page.locator(".cs-tray").get_by_text("对比所选条款").click()
+    expect(page.locator(".cl-prose")).to_have_count(2)
+    assert parse_qs(urlsplit(page.url).query)["name"] == ["a1.a1"]
+    page.locator(".cl-nav").get_by_text("条款检索").click()
+    expect(items).to_have_count(9)
+    enter("%")
+    expect(note).to_contain_text("4 条正文")
+    expect(entry).to_have_value("%")
+    for word in ("拒绝", "换版", "太宽"):
+        enter(word)
+        expect(note).to_contain_text("缩小范围" if word == "太宽" else "检索失败")
+        expect(result).not_to_contain_text("内部消息")
+        expect(items).to_have_count(0)
+    with page.expect_request(INDEX + "?search=*"):
+        enter("滞后")
+    page.locator(".cl-nav").get_by_text("材料目录").click()
+    expect(page.locator(".mc-item").first).to_be_visible()
+    release()
+    assert "category=search" not in page.url
+    n = len(calls)
+    page.goto(start + "&topic=条&scope=__proto__")
+    expect(page.locator(".cl-pane")).to_contain_text("原有筛选已失效")
+    page.get_by_text("清空检索").click()
+    expect(entry).to_have_value("")
+    assert n == len(calls)
+    assert not errors, errors
+    page.close()
+
+
 def revisions(browser, width):
     page = browser.new_page(viewport={"width": width, "height": 800}, accept_downloads=True)
     page.set_default_timeout(6000)
@@ -341,6 +446,7 @@ if __name__ == "__main__":
         for width in (1440, 390, 320):
             check(browser, width)
             revisions(browser, width)
+            searches(browser, width)
         failure(browser)
         optional_script(browser)
         edition_guards(browser)
