@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import threading
+import traceback
 import zipfile
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -395,4 +396,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except Exception as exc:
+        if os.getenv("GITHUB_ACTIONS") == "true":
+            frames = [f for f in traceback.extract_tb(exc.__traceback__) if f.filename == __file__]
+            line = frames[-1].lineno if frames else 1
+            print(f"::error file=server/ai-research/frontend/tests/signal-lab/ui_smoke.py,line={line}::"
+                  f"Signal lab browser regression on line {line}", flush=True)
+        raise
