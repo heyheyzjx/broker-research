@@ -26,6 +26,7 @@ import { chartShell } from "./chart.js";
 
 export const scenarios = {
   overview: "总览",
+  drawdowns: "回撤复盘",
   compare: "方案对照",
   sensitivity: "参数与成本",
   ablation: "条件检验",

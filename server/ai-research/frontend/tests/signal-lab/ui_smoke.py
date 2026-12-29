@@ -204,6 +204,8 @@ class Lab:
         assert self.field("jump-date").get_attribute("max") == here
         self.capture("blind")
         assert not self.btn("tab", "outcomes").count()
+        assert self.btn("view", "backtest").is_disabled()
+        assert not self.btn("risk-export").count()
         plot.press("ArrowLeft")
         assert self.field("jump-date").input_value() < here
         self.click("note")
@@ -334,9 +336,42 @@ class Lab:
         assert "2 / " in dialog.inner_text()
         self.click("close")
 
+    def drawdowns(self):
+        self.click("tab", "drawdowns")
+        self.capture("drawdowns")
+        if self.page.viewport_size["width"] <= 600:
+            metrics = self.root.locator(".dd-kpis .lab-stat")
+            assert metrics.count() == 4 and metrics.last.locator("small").is_visible()
+            widths = [m.bounding_box()["width"] for m in metrics.all()]
+            assert max(widths) - min(widths) < 2
+        rows = self.rows("risk-export")
+        assert len(rows) > 8 and all(r["研究编号"] for r in rows)
+        assert all(float(a["回撤深度(%)"]) >= float(b["回撤深度(%)"]) for a, b in zip(rows, rows[1:]))
+        path = self.rows("risk-days")
+        assert path[0]["日期"] == rows[0]["前高日"] and path[0]["当日盈亏"] == ""
+        assert path[-1]["日期"] == rows[0]["统计至"]
+        cents = sum(round(float(x["当日盈亏"]) * 100) for x in path[1:])
+        assert cents == round((float(path[-1]["账户权益"]) - float(path[0]["账户权益"])) * 100)
+        if self.page.viewport_size["width"] > 1200:
+            top = self.field("risk~sort").bounding_box()["y"]
+            assert abs(top - self.field("risk~state").bounding_box()["y"]) < 2
+        self.click("page", "1")
+        self.click("risk-select")
+        assert self.rows("risk-days")[0]["日期"] == rows[8]["前高日"]
+        self.field("risk~sort").select_option("latest")
+        latest = self.rows("risk-export")
+        assert latest[0]["前高日"] == max(x["前高日"] for x in rows)
+        self.field("risk~state").select_option("closed")
+        recovered = self.rows("risk-export")
+        assert len(recovered) == sum(bool(x["收复日"]) for x in rows)
+        self.click("jump", recovered[0]["谷底日"])
+        assert self.field("jump-date").input_value() == recovered[0]["谷底日"]
+        self.click("view", "backtest")
+
     def sections(self):
         self.ready()
         self.capture("overview")
+        self.drawdowns()
         self.click("view", "study")
         self.capture("study")
         self.field("metric~0~formula").fill("not_valid(close)")
@@ -561,6 +596,10 @@ def main():
                     with TemporaryDirectory() as temp:
                         lab.temp = Path(temp)
                         lab.files()
+                # One URL per UI module within one navigation. Engine modules also run in the worker.
+                if not args.offline:
+                    ui = [path for _, path in state["seen"][seen:] if path.startswith("/assets/signal-lab/ui/")]
+                    assert ui and len(ui) == len(set(ui)), ui
                 for method, url in state["seen"][seen:]:
                     assert method == "GET" and (not url.startswith("/api/") or url == ME), (method, url)
                 assert not state["outside"] and not state.get("errors"), state

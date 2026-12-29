@@ -31,7 +31,7 @@ import {
 import { check } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
 import { noteOutcomes } from "../engine/analytics.js?v=windows1";
-import { layerDetails, graphPanel, reviewModes } from "./overview.js?v=windows1";
+import { layerDetails, graphPanel, reviewModes } from "./overview.js?v=risk1";
 import { observationLabels as outcomeLabels } from "./evidence.js?v=windows1";
 import { reasons } from "../engine/matching.js";
 import { actions, decisions, sides } from "../engine/archive.js?v=windows1";

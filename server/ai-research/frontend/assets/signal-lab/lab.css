@@ -2107,3 +2107,104 @@
     content: "开盘执行";
   }
 }
+
+/* Drawdown paths use a close-to-close scale for the chosen period. */
+.siglab .dd-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(255px, 28%);
+  align-items: center;
+  gap: clamp(16px, 3cqw, 42px);
+}
+.siglab .dd-curve {
+  position: relative;
+  height: 132px;
+  margin: 2px 6px 10px;
+}
+.siglab .dd-curve svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.siglab .dd-curve path {
+  vector-effect: non-scaling-stroke;
+}
+.siglab .dd-guide {
+  stroke: #91a1c3;
+  stroke-dasharray: 4 3;
+  fill: none;
+}
+.siglab .dd-trace {
+  stroke: var(--indigo);
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+  fill: none;
+}
+.siglab .dd-curve i {
+  position: absolute;
+  top: 123px;
+  transform: translate(-50%, -50%);
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid white;
+  background: var(--indigo);
+}
+.siglab .dd-points {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.siglab .dd-points > div {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.siglab .dd-points > :nth-child(2) {
+  text-align: center;
+}
+.siglab .dd-points > :last-child {
+  text-align: right;
+}
+.siglab .dd-points .lab-button {
+  text-align: inherit;
+  display: block;
+  padding: 2px 0;
+  white-space: normal;
+}
+.siglab .dd-points span,
+.siglab .dd-summary p {
+  color: var(--muted);
+  font-size: 13px;
+}
+.siglab .dd-summary {
+  background: var(--land);
+  border-radius: 12px;
+  padding: 16px 20px;
+}
+.siglab .dd-summary > strong {
+  font-size: 24px;
+}
+.siglab .dd-summary p {
+  margin: 6px 0 0;
+}
+@container lab (max-width: 750px) {
+  .siglab .dd-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container lab (max-width: 415px) {
+  .siglab .dd-points .lab-button,
+  .siglab .dd-points strong {
+    font-size: 12px;
+  }
+}
+@container lab (max-width: 710px) {
+  .siglab .lab-kpis.dd-kpis .lab-stat {
+    grid-column: span 3;
+  }
+  .siglab .lab-kpis.dd-kpis .lab-stat:last-child small {
+    display: block;
+  }
+}
