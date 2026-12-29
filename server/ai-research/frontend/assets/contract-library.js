@@ -191,7 +191,7 @@
         let query = initial.get("category") === "compare" ? (initial.get("topic") || "").trim().slice(0, 48) : TOPICS[0];
         let columns = [], badLink = false;
         const incoming = initial.get("category");
-        let editionGroups, revisions, amendments, search, revision;
+        let editionGroups, revisions, amendments, search, revision, changes;
         const size = bytes => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.ceil(bytes / 1024) + " KB";
         const valid = token => !signal.aborted && token === serial && root.isConnected;
         const dates = r => [r.published ? r.published + " 发布" : "发布日未注明", r.effective && r.effective + " 生效或适用"].filter(Boolean).join("  ·  ");
@@ -295,6 +295,8 @@
             kind.onchange = () => { textsOnly = !!kind.value; selectBroker(broker); };
             const sort = field(controls, "演进时间顺序", [["", "从新到旧"], ["oldest", "从旧到新"]], oldest ? "oldest" : "");
             sort.onchange = () => { oldest = !!sort.value; renderHistory(); };
+            if (site.ContractChanges)
+                button(controls,"变更追踪","cl-action",()=>show("changes",{scroll:true}));
             const visible = timeline(series.filter(r => !textsOnly || r.kind === "contract" || r.kind === "supplement"), oldest);
             const intro = node(box, "div", "cl-headline");
             const top = node(intro, "div", "cl-heading");
@@ -688,7 +690,7 @@
             const previous = view;
             view = mode;
             const token = ++serial;
-            for (const [key, item] of tabs) item.setAttribute("aria-pressed", String(key === mode));
+            for (const [key, item] of tabs) item.setAttribute("aria-pressed", String(key === (mode === "changes" ? "history" : mode)));
             for (const element of directory) element.hidden = !!mode;
             box.hidden = !mode;
             box.replaceChildren();
@@ -716,6 +718,26 @@
             const catalog = opts.record && all.find(r => r.catalogId === opts.record.id && !r.retained);
             const row = opts.row || catalog;
             badLink = !!opts.record && !row;
+            if (mode === "changes") {
+                if (!site.ContractChanges) {
+                    message(box, "变更追踪暂时无法加载。请刷新重试，或在版本演进查看原件。");
+                    return;
+                }
+                changes ??= site.ContractChanges.create({
+                    box, node, button, field, message, encodeTable, offer, initial, files, source,
+                    historyFor: doc => show("history",{row:doc,scroll:true}),
+                    amend: doc => show("amendments",{row:doc,scroll:true}),
+                    read: doc => openChapter(doc)
+                });
+                try {
+                    changes.open(all,opts.first);
+                } catch {
+                    box.replaceChildren();
+                    message(box,"无法确认原件关联。请在版本演进中逐份核对。");
+                }
+                if (opts.scroll) nav.scrollIntoView({block:"start"});
+                return;
+            }
             if (mode === "search") {
                 if (!site.ContractSearch || !revision) {
                     message(box, "条款检索暂时无法加载。请刷新重试，或先选择合同进行条款对比。");
@@ -795,7 +817,7 @@
                 nav.scrollIntoView({block: "start"});
         }
 
-        if (!modes.some(([key]) => key === incoming && key)) {
+        if (incoming !== "changes" && !modes.some(([key]) => key === incoming && key)) {
             tabs.get("").setAttribute("aria-pressed", "true");
             box.hidden = true;
             // Measure the directory rail after the mode buttons have their final height.
