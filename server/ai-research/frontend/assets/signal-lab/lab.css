@@ -2403,3 +2403,111 @@
     width: 100%;
   }
 }
+/* Fixed-window event paths. The zero line remains visible even for one-sided moves. */
+.siglab .lab-trajectory {
+  --path-on: var(--indigo);
+  --path-off: #95601b;
+}
+.siglab .lab-trajectory .lab-help + .path-readout {
+  margin-top: 12px;
+}
+.siglab .path-readout {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 13px 16px;
+  border-radius: 11px;
+  background: var(--land);
+}
+.siglab .path-readout small,
+.siglab .path-readout b {
+  display: block;
+}
+.siglab .path-readout small {
+  font-size: 12px;
+  color: var(--muted);
+}
+.siglab .path-readout b {
+  font-size: clamp(16px, 2cqw, 21px);
+  font-weight: 650;
+}
+.siglab .path-on {
+  color: var(--path-on);
+}
+.siglab .path-off {
+  color: var(--path-off);
+}
+.siglab .path-readout :is(.path-on, .path-off) small::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 2px solid var(--path-on);
+}
+.siglab .path-readout .path-off small::before {
+  border-top: 2px dashed var(--path-off);
+}
+.siglab .path-axis {
+  position: relative;
+  height: clamp(168px, 24cqw, 240px);
+  margin: 16px 10px 0 78px;
+  background: repeating-linear-gradient(90deg, var(--line) 0 1px, transparent 1px 25%);
+  box-shadow: inset -1px 0 var(--line);
+}
+.siglab .path-axis svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.siglab .path-axis :is(path, polyline) {
+  vector-effect: non-scaling-stroke;
+  stroke: var(--faint);
+  fill: none;
+}
+.siglab .path-axis polyline {
+  stroke: currentColor;
+  stroke-linejoin: round;
+  stroke-width: 2.2;
+}
+.siglab .path-axis .path-off {
+  stroke-dasharray: 6 4;
+}
+.siglab .path-tick {
+  color: var(--muted);
+  position: absolute;
+  right: calc(100% + 9px);
+  width: 70px;
+  white-space: nowrap;
+  text-align: right;
+  transform: translateY(-50%);
+  font-size: 12px;
+}
+.siglab .path-line {
+  position: absolute;
+  inset-block: 0;
+  border-left: 1px dashed var(--ink);
+}
+.siglab .path-slider {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  margin: 0 1px 13px 69px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.siglab .path-slider input[type="range"] {
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  order: -1;
+}
+@container lab (max-width: 610px) {
+  .siglab .path-readout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 12px;
+  }
+}
