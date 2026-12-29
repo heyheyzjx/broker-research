@@ -756,6 +756,43 @@ def revisions(browser, width):
     page.reload()
     expect(page.locator(".ca-result")).to_contain_text("1 行匹配")
     assert not errors
+    page.locator(".ca-pick").click()
+    pair = page.get_by_role("button", name="并排对读")
+    expect(pair).to_be_disabled()
+    page.get_by_label("检索修订表").fill("没有结果的查询")
+    page.get_by_label("检索修订表").press("Enter")
+    expect(page.locator(".ca-picks")).to_contain_text("已选 1 / 4")
+    page.locator(".ca-topics").get_by_text("展期").click()
+    page.locator(".ca-pick").click()
+    expect(pair).to_be_enabled()
+    page.reload()
+    pair.click()
+    table = page.get_by_role("table", name="已选修订行对读")
+    expect(table.locator("thead th")).to_have_count(3)
+    expect(table.locator("tbody th")).to_have_text(["原件","修订前","修订后","修订说明"])
+    expect(table.locator("tbody tr").nth(1).locator("td").first).to_contain_text("此格留空")
+    expect(table.locator("tbody tr").last.locator("td").first).to_contain_text("=范围澄清<img src=x>")
+    expect(table.locator("tbody tr").last.locator("td").last).to_contain_text("未单列说明")
+    expect(table.locator("img")).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth + 1")
+    link = page.url
+    assert "tab=across" in link and "scope=" in link
+    page.reload()
+    expect(table.locator(".cl-download")).to_have_count(2)
+    rows = export(page, "button:has-text('导出已选行')")
+    assert [r["存档编号"] for r in rows] == [details[1]["id"], details[0]["id"]]
+    assert rows[0]["修订说明"] == "'=范围澄清<img src=x>" and rows[1]["修订说明"] == ""
+    assert rows[1]["修订前列号"] == "3" and rows[1]["修订后列号"] == "2"
+    table.get_by_text("定位原行").first.click()
+    expect(page.locator(".ca-explanation p")).to_have_text("=范围澄清<img src=x>")
+    page.locator(".ca-pick").click()
+    expect(pair).to_be_disabled()
+    page.locator(".ca-picks").get_by_text("清空已选行").click()
+    expect(page.locator(".ca-picks")).to_be_hidden()
+    assert "scope=" not in page.url
+    page.goto(link.replace("1"*64,"a"*64))
+    expect(page.locator(".cl-pane")).to_contain_text("版本变化")
+    expect(table).to_have_count(0)
     page.goto(PAGE + "?view=contracts&category=amendments&name=missing")
     expect(page.locator(".cl-pane")).to_contain_text("没有链接指定的修订位置")
     expect(page.locator(".ca-area")).to_have_count(0)
