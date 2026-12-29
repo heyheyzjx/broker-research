@@ -253,7 +253,8 @@
             a.href = URL_BASE + "/" + row.id + "/file";
             a.download = "";
             a.title = row.legal + " · " + row.title + " · " + row.archived + " 入库";
-            external(parent, "官网原文", row.url, "cl-original");
+            const label = row.attachmentNumber ? "官网公告 · 附件 " + row.attachmentNumber : "官网原文";
+            external(parent, label, row.url, "cl-original");
         }
 
         function source(parent, row) {

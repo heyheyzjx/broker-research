@@ -11,6 +11,10 @@ INDEX = API + "/library"
 
 def fixture():
     data = synthetic()
+    notice, comparison, contract = data["records"][:3]
+    for active, slot in ((contract, 1), (comparison, 2)):
+        active.update(url=notice["url"], source=notice["url"], attachmentNumber=slot)
+
     docs, text = [], {}
     for index, r in enumerate(data["records"]):
         if not r["verified"]:
@@ -65,6 +69,10 @@ def check(browser, width):
     expect(modes).to_have_text(["材料目录", "版本演进", "条款检索", "条款对比", "整版对照", "修订表"])
     expect(page.locator(".mc-rows > article")).to_have_count(8)
     assert not requested
+    expect(page.locator(".mc-meta").filter(has_text="公告附件 1")).to_have_count(1)
+    rows = export(page)
+    assert rows[2]["公告内附件序号"] == "1" and rows[2]["官网原件"] == rows[0]["官网原件"]
+    assert rows[0]["关联原件定位"] == "公告附件 2 | 公告附件 1"
     page.locator(".mc-rows > article").first.get_by_text("版本与存档").click()
     expect(page.locator(".cl-target")).to_have_count(1)
     expect(page.locator(".cl-event")).to_have_count(10)
@@ -73,6 +81,8 @@ def check(browser, width):
     page.locator(".cl-target .cl-references button").last.click()
     target = page.locator(".cl-target")
     expect(target).to_contain_text("第 3 版")
+    expect(target.locator(".cl-original")).to_have_text("官网公告 · 附件 1 ↗")
+    expect(target.locator(".cl-original")).to_have_attribute("href", data["records"][0]["url"])
     expect(target.locator(".cl-download")).to_have_attribute("href", INDEX[2:] + "/" + format(3, "032x") + "/file")
     page.get_by_label("演进时间顺序").select_option("oldest")
     expect(page.locator(".cl-event").first).to_contain_text("第 10 版")
