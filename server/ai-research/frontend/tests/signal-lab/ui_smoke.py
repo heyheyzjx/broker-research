@@ -240,6 +240,7 @@ class Lab:
         assert self.field("jump-date").get_attribute("max") == here
         self.capture("blind")
         assert not self.btn("tab", "outcomes").count()
+        assert not self.btn("test-tab", "relative").count() and not self.btn("export-relative").count()
         assert not self.btn("tab", "levels").count() and not self.btn("export-levels").count()
         assert not self.btn("tab", "holdings").count()
         assert not self.btn("export-holdings").count()
@@ -399,6 +400,45 @@ class Lab:
         self.click("window-back")
         assert "2 / " in dialog.inner_text()
         self.click("close")
+
+    def relative(self):
+        self.click("test-tab", "relative")
+        self.capture("relative")
+        nav = self.page.locator(".sidebar:visible")
+        if nav.count() and self.page.viewport_size["width"] <= 960:
+            bounds = nav.first.bounding_box()
+            assert self.root.locator(".lab-top").bounding_box()["y"] >= bounds["y"] + bounds["height"] - 1
+        else:
+            assert self.root.evaluate("e => getComputedStyle(e).scrollMarginTop") == "12px"
+        assert self.btn("tab", "overview").get_attribute("aria-pressed") == "true"
+        factors = self.root.locator(".rel-factor")
+        assert factors.count() == 5 and all(x.evaluate("e => e.scrollWidth <= e.clientWidth + 1") for x in factors.all())
+        stats = self.rows("export-relative", "summary")
+        detail = self.rows("export-relative", "detail")
+        total = stats[0]
+        assert len(detail) == int(total["交易日数"]) > 24
+        for k in ("超额金额(元)", "价格变动差(元)", "分红差(元)", "佣金节省(元)", "滑点节省(元)"):
+            assert sum(round(float(r[k])*100) for r in detail) == round(float(total[k])*100)
+        self.click("page", "1")
+        assert self.rows("export-relative", "detail") == detail
+        self.field("relative~group").select_option("actions")
+        self.ready()
+        self.click("rel-days", "buy")
+        buys = self.rows("export-relative", "detail")
+        assert len(buys) and all(r["策略动作"] == "买入日" for r in buys)
+        self.field("relative~group").select_option("years")
+        self.ready()
+        assert self.field("relative~key").input_value() == ""
+        self.field("relative~sort").select_option("loss")
+        self.ready()
+        ranked = self.rows("export-relative", "detail")
+        assert len(ranked) == len(detail) and min(float(r["超额金额(元)"]) for r in detail) == float(ranked[0]["超额金额(元)"])
+        worst = ranked[0]["交易日"]
+        self.click("jump", worst)
+        assert self.field("jump-date").input_value() == worst
+        self.click("view", "backtest")
+        self.click("test-tab", "relative")
+        self.click("test-tab", "overview")
 
     def drawdowns(self):
         self.click("tab", "drawdowns")
@@ -576,6 +616,7 @@ class Lab:
     def sections(self):
         self.ready()
         self.capture("overview")
+        self.relative()
         self.drawdowns()
         self.click("view", "study")
         self.capture("study")

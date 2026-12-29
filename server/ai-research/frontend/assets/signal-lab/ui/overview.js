@@ -340,6 +340,13 @@ export function overview(s) {
         )
       : "") +
     kpi(s) +
+    flex(
+      '<span>策略与买入持有的期末权益差 ' +
+        paint(a.excess, money((Math.round(s.result.days.at(-1).equity * 100) - Math.round(s.result.days.at(-1).benchmark * 100)) / 100)) +
+        "</span>" +
+        btn("test-tab", "超额拆解", { arg: "relative", cls: "text", after: "arrow" }),
+      "rel-open",
+    ) +
     extra.join("") +
     graphPanel(s) +
     '<div class="lab-halves">' +

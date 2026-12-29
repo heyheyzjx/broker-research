@@ -6,20 +6,21 @@ import { csv, fileNames } from "../engine/csv.js";
 
 import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=paths1";
 import { h, num, compact, icon, flex, heading, note, table, jump, input, label, toggle, tag, btn } from "./elements.js";
-import { appHeader, innerTabs, helpPane } from "./header.js?v=levels1";
+import { appHeader, innerTabs, helpPane } from "./header.js?v=relative1";
 import { holdingCSV, holdingLocation } from "./holdings.js";
+import { relativeView, relativeCSV } from "./relative.js";
 import { levelView, levelCSV } from "./levels.js";
 import { cohortView, cohortCSV } from "./cohorts.js?v=trace1";
 import { trajectoryCSV, updateTrajectory } from "./trajectory.js";
 import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js?v=paths1";
 import { draw, cursor, point } from "./chart.js";
-import { names, overview, dayPanel } from "./overview.js?v=levels1";
-import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=levels1";
+import { names, overview, dayPanel } from "./overview.js?v=relative1";
+import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=relative1";
 import { executionCSV } from "./disposition.js";
 import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=stability1";
 import { stabilityCSV } from "./stability.js";
 import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=paths1";
-import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=levels1";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=relative1";
 
 export function launch(root, { worker, owner, offline = false }) {
   const book = localBook(owner);
@@ -167,6 +168,7 @@ export function launch(root, { worker, owner, offline = false }) {
     if (s.tab === "walk") return walkForward(s);
     if (s.tab === "segments") return segmentView(s);
     if (s.tab === "freeze") return frozen(s);
+    if (s.tab === "relative") return relativeView(s);
     if (s.tab === "overview") return overview(s);
     return experiments(s);
   }
@@ -261,6 +263,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.groups = null;
     s.calibration = null;
     const metric = selectMetric(result);
+    s.relative = { group: "directions", key: "", sort: "last" };
     s.levels = { metric, lookback: 60, horizon: 20, signal: "any", phase: 0, year: "", filter: "all" };
     s.chartMetric = metric;
     s.eventConfig = { mode: "all", metric, separate: true, focus: 20 };
@@ -647,6 +650,15 @@ export function launch(root, { worker, owner, offline = false }) {
         return;
       case "path-day":
         if (!s.blind && s.view === "study" && s.tab === "cohorts") s.pathDay = updateTrajectory(node);
+        return;
+      case "relative":
+        if (changed && !s.blind && s.view === "backtest" && s.tab === "relative" && own(s.relative, k)) {
+          s.relative[k] = v;
+          if (k === "group") s.relative.key = "";
+          clearPage();
+          render();
+          $('[data-input="' + input + '"]').focus({ preventScroll: true });
+        }
         return;
       case "level":
         if (changed && !s.blind && s.view === "study" && s.tab === "levels" && own(s.levels, k)) {
@@ -1051,6 +1063,12 @@ export function launch(root, { worker, owner, offline = false }) {
           $(".cohort-ledger").scrollIntoView({ block: "start" });
           return;
         }
+        if (s.view === "backtest" && s.tab === "relative" && !currentModal) {
+          s.page = Number(arg);
+          render();
+          $(".rel-ledger").scrollIntoView({ block: "start" });
+          return;
+        }
         if (s.view === "backtest" && s.tab === "drawdowns" && !currentModal) {
           Object.assign(s.risk, { page: Number(arg), selected: null });
           render();
@@ -1094,6 +1112,23 @@ export function launch(root, { worker, owner, offline = false }) {
         render();
         $(act === "level-open" ? '[data-input="level~filter"]' : '[data-input="level~year"]').focus({ preventScroll: true });
         $(".level-ledger").scrollIntoView({ block: "start" });
+        return;
+      case "rel-days":
+        check(!s.blind && s.view === "backtest" && s.tab === "relative", "请先打开超额拆解");
+        s.relative.key = arg;
+        clearPage();
+        render();
+        $('[data-input="relative~key"]').focus({ preventScroll: true });
+        $(".rel-ledger").scrollIntoView({ block: "start" });
+        return;
+      case "export-relative":
+        cleanOnly();
+        check(!s.blind && s.view === "backtest" && s.tab === "relative", "请先打开超额拆解");
+        download(
+          s.result.code + "-relative-" + arg + ".csv",
+          relativeCSV(s, arg === "detail"),
+          "text/csv;charset=utf-8",
+        );
         return;
       case "export-levels":
         cleanOnly();
