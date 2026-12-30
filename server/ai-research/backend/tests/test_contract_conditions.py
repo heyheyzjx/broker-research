@@ -111,6 +111,97 @@ class Conditions(TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 marked(bad)
 
+    def test_return_shares_keeps_cash_proviso_and_does_not_mistake_financing_for_stock(self):
+        cash = "现金偿还（经甲乙双方协商一致）"
+        words = "甲方从事融券交易的，可以选择买券还券、直接还券或" + cash + "的方式偿还向乙方融入的证券。"
+        item = dict(topic="shareReturn", ordinal=4, quote=words, firstPage=2, lastPage=2)
+
+        def add(packet, _):
+            packet["format"] = "contract-conditions/7"
+            packet["items"].append(item)
+
+        def passage(line):
+            return [PAGES[0], PAGES[1] + "融资部分可使用现金直接还款。" + line]
+
+        for line in (words+words, "甲方选择提前清偿时，" + words, "旧版：" + words, words.replace(cash, "现金偿还")):
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                self.load(data(add, pages=passage(line)))
+        pages = passage(words)
+        for change in (lambda p, d: p["items"].append(item),
+                       lambda p, d: (add(p, d), p["items"].append(dict(item))),
+                       lambda p, d: (add(p, d), p.update(format="contract-conditions/6"))):
+            with self.assertRaises(ValueError):
+                data(change, pages=pages)
+        values = data(add, pages=pages)
+        self.load(values)
+        with self.engine.connect() as con:
+            row = store.condition_report(con, values[0])["documents"][0]["items"][-1]
+        self.assertEqual(row["quote"], words)
+        self.assertEqual(row["marks"], [
+            dict(role="settlement", unit=unit, text=text)
+            for unit, text in (("buyBack", "买券还券"), ("deliver", "直接还券"), ("cashTerms", cash))
+        ])
+
+    def test_return_cannot_start_inside_an_unrelated_or_negative_clause(self):
+        first = "甲方从事融券交易的，可以选择买券还券或直接还券的方式偿还融券负债。"
+        fourth = "四、甲方融券卖出后，自次一交易日起可通过买券还券或直接还券的方式偿还融券负债。"
+        direct = "客户融券卖出证券后，可以通过直接还券或买券还券的方式向乙方偿还融入证券。"
+
+        def match(prefix, quote):
+            item = dict(topic="shareReturn", ordinal=1, quote=quote, firstPage=1, lastPage=1)
+            conditions.match_clause(item, "第一条" + prefix + quote, 1, 1, "第一条")
+
+        prefix = "说明。甲方从事融资交易的，可以选择卖券还款或直接还款方式偿还对乙方所负融资债务；"
+        match(prefix, first)
+        for left, quote in (
+            (prefix.replace("可以", "不得"), first),
+            (prefix.replace("融资交易", "融券交易"), first),
+            (prefix, fourth),
+            ("甲方无法偿还对乙方所负融资债务；", first),
+            ("二、其他约定；", fourth),
+            ("发生强制平仓时；", fourth),
+            ("甲方无权向乙方偿还融入资金：", direct),
+            ("第三人向乙方偿还融入资金：", direct),
+        ):
+            with self.subTest(left=left, quote=quote), self.assertRaises(ValueError):
+                match(left, quote)
+
+    def test_return_shares_order_does_not_create_priority_or_a_date(self):
+        def tag(text):
+            return [(m["unit"],m["text"]) for m in conditions.markers(dict(topic="shareReturn",quote=text))]
+
+        methods = "直接还券或买券还券"
+        start = "甲方融券卖出后，"
+        words = start + "可通过" + methods + "的方式向乙方偿还融入证券"
+        output = [("deliver", "直接还券"), ("buyBack", "买券还券")]
+        self.assertEqual(tag(words + "。"), output)
+        self.assertEqual(tag(words.replace(start, start + "自次一交易日起") + "。"),
+                         [("nextSession", "自次一交易日起"), *output])
+        for proviso, unit in (
+            ("，对于存在多笔融券交易时，按系统默认顺序还款，优先偿还先到期的债务", "multiple"),
+            ("，融券卖出的证券暂停交易或其他无法交易的状态的，另行约定偿还方式", "blocked"),
+        ):
+            head = "（五）" + words + proviso
+            self.assertEqual(tag(head + "。")[-1], (unit, proviso[1:]))
+            with self.assertRaises(ValueError):
+                tag(head + "；")
+        segment = "（五）" + words + "；"
+        proof = dict(topic="shareReturn", ordinal=1, quote=segment, firstPage=1, lastPage=1)
+        intro = "第一条前项。"
+        conditions.match_clause(proof, intro + segment + "（六）示例。", 1, 1, "第一条")
+        for body in (intro + segment, intro + segment + "需确认。", intro + segment + "（七）其他。"):
+            with self.assertRaises(ValueError):
+                conditions.match_clause(proof, body, 1, 1, "第一条")
+        for text in (
+            "仅强平时" + words, "乙方可选择" + methods + "平仓", "甲方可通过" + methods + "追加担保物",
+            words.replace("甲方", "乙方"), words.replace("向乙方", "向甲方"), words.replace("可通过", "不得通过"),
+            words.replace("融券卖出", "融资买入"), words.replace("证券", "资金"), words + "，本款不适用",
+            words.replace("可通过", "可自当日起通过"), words.replace(methods, methods + "或现金偿还"),
+            words.replace(methods, "直接还券或直接还券"), words.replace(methods, "先直接还券再买券还券"),
+        ):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                tag(text + "。")
+
     def test_credit_terms_in_one_numbered_part_retain_entire_notice_and_prior_debt(self):
         action = "根据评级结果调减或取消甲方的授信额度"
         record = "调整后的授信额度以乙方交易系统的记录为准"

@@ -286,6 +286,44 @@ def check(browser, width):
     if width < 500:
         tray.locator(".co-jumps button").last.click()
         expect(tray.locator("thead th").last).to_be_in_viewport()
+    expect(page.get_by_role("button", name="融券还券 · 11 份")).to_have_count(0)
+    cash = "现金偿还（经乙方同意）"
+    next_day = "自次一交易日起"
+    for i, packet in enumerate(report["documents"]):
+        d = next(x for x in library["documents"] if x["id"] == packet["id"])
+        terms = [("buyBack", "买券还券"), ("deliver", "直接还券")]
+        if i % 2:
+            terms = [("nextSession", next_day), *reversed(terms)]
+            quote = "客户融券卖出后，" + next_day + "可通过直接还券或买券还券的方式偿还融券负债。"
+        else:
+            terms.append(("cashTerms", cash))
+            quote = "甲方融券卖出后，可以选择买券还券、直接还券或" + cash + "的方式偿还融券负债。"
+        packet["items"].append(dict(topic="shareReturn", ordinal=1, label="第1条", firstPage=1, lastPage=1,
+                                    quote=quote, marks=[dict(text=text, role="settlement", unit=key)
+                                                        for key, text in terms]))
+        d["conditionCount"] += 1
+        texts[d["id"]]["clauses"][0]["body"] += quote
+    page.goto(saved)
+    expect(matrix.locator("tbody tr")).to_have_count(9)
+    expect(matrix).to_contain_text("融券还券")
+    btn("融券还券 · 11 份").click()
+    if width < 500:
+        assert topics.evaluate_all("els=>els.length===9 && els.every(b=>b.offsetHeight<=60 && b.offsetWidth>=112)")
+    for key in ("nextSession", "cashTerms"):
+        scope.select_option(key)
+        view.locator(".co-item button[aria-pressed=false]").first.click()
+    out = export(page, ".cc-view .cl-file-count button")
+    assert len(out) == 6 and all(r["现金偿还条件原话"] == cash and "次一交易日起原话" not in r for r in out)
+    btn("并排对读").click()
+    page.reload()
+    expect(scope).to_have_value("cashTerms")
+    expect(tray.locator("mark.cc-settlement")).to_have_count(6)
+    for label, cells in [("次一交易日起", [next_day, "摘录中未标出"]),
+                         ("现金偿还条件", ["摘录中未标出", cash]),
+                         ("买券还券", ["买券还券"] * 2), ("直接还券", ["直接还券"] * 2)]:
+        row = tray.get_by_role("rowheader", name=label, exact=True).locator("..")
+        expect(row.locator("td")).to_have_text(cells)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     report["searchKey"] = "b" * 64
     page.goto(link)
     expect(page.locator(".cl-pane")).to_contain_text("无法核对条件")
