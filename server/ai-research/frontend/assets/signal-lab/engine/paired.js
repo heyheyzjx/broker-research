@@ -10,6 +10,11 @@ function classify(d) {
 }
 
 export function pairedStudy(lab, current, args) {
+  return replayPair(lab, current, args).data;
+}
+
+// The worker may study the two same-date paths. Never expose the full accounts to the UI.
+export function replayPair(lab, current, args) {
   fields(args, ["code", "runId"], "同区间对照");
   const code = codeOf(args.code, "对照标的");
   check(current.stamp.runId === args.runId && current.stamp.dataId === lab.info.dataId, "研究已变，请重新扫描");
@@ -69,7 +74,7 @@ export function pairedStudy(lab, current, args) {
   });
   const union = totals.both + totals.left + totals.right;
   check(union + totals.neither + totals.gap === pair.reviews, "复核日分组未闭合");
-  return {
+  const data = {
     activeRun: current.stamp.runId,
     dataId: pair.dataId,
     ruleId: pair.ruleId,
@@ -85,4 +90,5 @@ export function pairedStudy(lab, current, args) {
     reviews: pair.reviews,
     days,
   };
+  return { data, a, b };
 }

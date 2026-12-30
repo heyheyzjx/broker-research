@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { code, make, quote, strategy, replay, cond } from "./fixture.mjs";
+import { matchedCSV, matchChange } from "../../assets/signal-lab/ui/matched.js";
+import { code, make, quote, div, strategy, replay, cond } from "./fixture.mjs";
 import { Workspace } from "../../assets/signal-lab/engine/service.js";
 import { pairedCSV, pairedView } from "../../assets/signal-lab/ui/paired.js";
 import { csvRows } from "../../assets/signal-lab/engine/csv.js";
@@ -152,4 +153,106 @@ test("不允许用旧回放、另一规则、盲复盘或无重合日期的素�
   assert.equal(w.result, next);
   w.handle("blind", { date: next.to });
   assert.throws(() => w.handle("paired", args), /盲复盘/);
+});
+
+function matched(raw, req = strategy({}, { entry: [cond("close", "gt", 9)] })) {
+  const { w, pair, args, s } = compare(raw, req);
+  const input = { ...args, first: pair.a.runId, second: pair.b.runId };
+  const before = pairedCSV(s);
+  const report = w.handle("matched", input);
+  assert.equal(w.result, s.result);
+  assert.equal(pairedCSV(s), before);
+  assert.deepEqual(w.handle("paired", args), pair);
+  s.paired.match = { report, group: "all", outcome: "all", days: 1, sample: "current" };
+  return { s, w, report, input };
+}
+
+test("只有一侧达标时按达标侧减对侧，次日不可买、未满和当日停牌分别处理", () => {
+  const a = make(8), b = make(8);
+  [10, 8, 10, 8, 10, 10, 10, 8].forEach((v, i) => quote(a, i, 10, v));
+  [8, 10, 11, 8, 8, 10, 8, 12].forEach((v, i) => quote(b, i, 10, v));
+  quote(b, 5, 10, 10, { status: "suspended", volume: 0 });
+  quote(b, 7, 12, 12, { status: "up_locked", upper: 12 });
+  const { report: r } = matched(both(a, b));
+  assert.deepEqual(r.rows.map((d) => d.i), [0, 1, 4, 6, 7]);
+  assert.deepEqual(r.rows.map((d) => d.moves[0].gap), [-20, 10, null, null, null]);
+  assert.deepEqual(r.rows.map((d) => d.moves[0].y.status), ["mature", "mature", "blocked", "blocked", "immature"]);
+  assert.deepEqual(r.stats.all[0].current, { mean: -5, n: 2, ahead: 1, behind: 1, overlap: 0, equal: 0 });
+  assert.equal(r.stats.right[0].current.mean, 10);
+  assert.equal(r.stats.left[0].current.mean, -20);
+  assert.equal(r.stats.all[0].common.mean, null);
+});
+
+test("共同样本要求每一档都能比较，次日开盘的除息不属于新持有人", () => {
+  const a = make(67), b = make(67);
+  b.calendar.forEach((_, i) => quote(b, i, 9));
+  quote(b, 5, 9, 9, { status: "suspended", volume: 0 });
+  div(a, 1, 5, 0.2);
+  div(a, 2, 6, 0.3);
+  const { s, report: r } = matched(both(a, b));
+  const [first, next] = r.rows;
+  assert.equal(first.moves[1].y.status, "missing");
+  assert.equal(first.moves.at(-1).gap, 5);
+  assert.equal(first.shared, false);
+  assert.equal(next.shared, true);
+  assert.equal(next.moves[0].gap, 0);
+  assert.deepEqual(next.moves[1].x, { status: "mature", open: 10, close: 10, dividend: 0.3, move: 3 });
+  assert.deepEqual(r.rows.filter((d) => d.shared).map((d) => d.i), [1, 2, 3, 6]);
+  assert.equal(r.stats.all[4].current.n, 5);
+  assert.equal(r.stats.all[4].common.overlap, 3);
+  assert.equal(r.stats.all[0].common.overlap, 0);
+  assert.equal(r.stats.right[0].current.mean, null);
+  assert.match(pairedView(s), /五档共同/);
+  const m = s.paired.match;
+  const table = () => csvRows(matchedCSV(s, false)).slice(1);
+  const overview = matchedCSV(s, true);
+  assert.equal(csvRows(overview).length, 11);
+  assert.equal(table().length, 66);
+  assert.ok(matchChange(m, "sample", "common"));
+  assert.ok(matchChange(m, "days", "5"));
+  assert.ok(matchChange(m, "outcome", "used"));
+  assert.equal(table().length, 4);
+  assert.ok(matchChange(m, "outcome", "single"));
+  assert.equal(table().length + 4, r.stats.all[1].current.n);
+  assert.equal(matchedCSV(s, true), overview);
+  assert.ok(matchChange(m, "group", "right"));
+  assert.equal(m.outcome, "all");
+  assert.equal(table().length, 0);
+  assert.equal(matchChange(m, "sample", "constructor"), false);
+  assert.equal(matchChange(m, "days", "7"), false);
+  assert.equal(matchChange(m, "__proto__", "prototype"), false);
+});
+
+test("同日分歧为空时不补零，盲复盘、错版、错位及未运行草稿拒绝计算或导出", () => {
+  const { w, input, s, report } = matched(both(make(), make()));
+  assert.equal(report.rows.length, 0);
+  assert.equal(report.stats.all[1].common.mean, null);
+  assert.match(pairedView(s), /没有分歧日/);
+  for (const key of ["runId", "first", "second", "horizon"])
+    assert.throws(() => w.handle("matched", { ...input, [key]: "x" }));
+  for (const change of [{ dirty: true }, { blind: true }, { tab: "cohorts" }, { view: "review" }])
+    assert.throws(() => matchedCSV({ ...s, ...change }, true));
+  w.handle("blind", { date: w.result.to });
+  assert.throws(() => w.handle("matched", input), /盲复盘/);
+  report.first = "another";
+  assert.throws(() => matchedCSV(s, false));
+  const b = make();
+  quote(b, 0, 9);
+  const otherPair = matched(both(make(), b));
+  otherPair.report.rows[0].date = b.calendar[1];
+  assert.throws(() => matchedCSV(otherPair.s, true), /对齐/);
+});
+
+test("差值只有百万分之一个百分点时，明细中两侧原值仍可直接相减核对", () => {
+  const a = make(5), b = make(5);
+  a.calendar.forEach((_, i) => {
+    quote(a, i, 99999.999, i === 1 ? 100000 : 99999.999, { upper: 100000, lower: 1 });
+    quote(b, i, 99999.999, i ? 99999.999 : 99999, { upper: 100000, lower: 1 });
+  });
+  const { s, report } = matched(both(a, b), strategy({}, { entry: [cond("close", "gt", 99999.5)] }));
+  assert.equal(report.rows[0].moves[0].gap, 0.000001);
+  const details = pairedView(s).split('class="pair-day"')[1];
+  assert.match(details, /[+]0[.]000001%/);
+  assert.match(details, />0[.]000000%/);
+  assert.match(details, /[+]0[.]000001</);
 });

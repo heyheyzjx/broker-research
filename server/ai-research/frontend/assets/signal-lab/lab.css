@@ -2888,6 +2888,21 @@
 /* Matched dates are the row key. Keep both account columns visible together. */
 .siglab .pair-start, .siglab .pair-ledger { scroll-margin-top: 70px; }
 .siglab .pair-ledger .lab-field { max-width: 100%; }
+.siglab .match-picks .lab-field { flex: 1 1 156px; max-width: 100%; }
+.siglab .match-head .lab-heading { flex-wrap: wrap; gap: 10px; }
+.siglab .match-head .match-picks + .lab-heading { margin-top: 18px; }
+.siglab .match-head .match-means th:first-child { width: 21%; }
+.siglab .match-means small { color: var(--muted); margin-left: 12px; font-size: 12px; }
+.siglab .match-means button[aria-pressed=true] { background: var(--tint); color: var(--indigo); border-color: var(--indigo); }
+.siglab .match-ledger > .lab-field { margin: 12px 0; max-width: 100%; }
+.siglab .match-ledger .pair-day header { flex-wrap: wrap; }
+.siglab .match-ledger .pair-day .lab-sub { margin: 6px 10px 0; }
+@container lab (max-width: 650px) {
+  .siglab .match-means small { display: block; margin: 4px 0 0; }
+  .siglab .match-means button { min-width: 0; padding: 5px; font-size: 12px; }
+  .siglab .match-ledger .lab-heading { flex-wrap: wrap; }
+}
+
 .siglab .pair-groups { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; }
 .siglab .pair-groups button[aria-pressed="true"] {
   background: var(--tint);

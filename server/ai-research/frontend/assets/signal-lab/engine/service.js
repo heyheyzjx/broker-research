@@ -5,7 +5,8 @@ import { inspectValue } from "./data.js";
 import { sessions } from "./sessions.js";
 import { compareCapital } from "./capital.js";
 import { compareTiming } from "./timing.js?v=vintages1";
-import { pairedStudy } from "./paired.js";
+import { pairedStudy } from "./paired.js?v=match1";
+import { matchedStudy } from "./matched.js";
 import { ruleTrace } from "./rule-trace.js?v=carry1";
 import { compareRevisions } from "./vintages.js?v=carry1";
 import { segments } from "./segments.js?v=groups1";
@@ -141,6 +142,8 @@ export class Workspace {
           };
         });
       }
+      case "matched":
+        return matchedStudy(lab, result, args);
       case "paired":
         return pairedStudy(lab, result, args);
       case "ruleTrace":
