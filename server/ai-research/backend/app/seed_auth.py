@@ -35,8 +35,6 @@ MENUS = [
      "parent_code": None, "sort_order": 20},
     {"code": "broker-about", "name": "功能简介", "path": "/broker-about.html",
      "parent_code": "broker", "sort_order": 21},
-    {"code": "broker-versions", "name": "版本记录", "path": "/broker-versions.html",
-     "parent_code": "broker", "sort_order": 22},
     {"code": "broker-feed", "name": "全部动态", "path": "/broker-feed.html",
      "parent_code": "broker", "sort_order": 23},
     {"code": "broker-margin", "name": "融资融券", "path": "/broker-margin.html",

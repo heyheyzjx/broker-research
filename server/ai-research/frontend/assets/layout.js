@@ -35,7 +35,6 @@
         {
             group: "券商动态", items: [
                 { href: "/broker-about.html", label: "功能简介", icon: ICON.about },
-                { href: "/broker-versions.html", label: "版本记录", icon: ICON.versions },
                 { href: "/broker-research.html", label: "同业工作台", icon: ICON.workbench },
                 { href: "/broker-feed.html", label: "全部动态", icon: ICON.feed },
                 { href: "/broker-margin.html", label: "融资融券", icon: ICON.broker },
@@ -48,6 +47,7 @@
             /* 管理后台：独立菜单组，仅 admin 角色可见（由 /auth/me 菜单权限控制） */
             group: "管理后台", items: [
                 { href: "/admin.html", label: "系统管理", icon: ICON.admin },
+                { href: "/admin-versions.html", label: "版本记录", icon: ICON.versions },
             ],
         },
     ];
@@ -92,9 +92,19 @@
             (state ? "#return=" + encodeURIComponent(state) : ""));
     }
 
+    function allowedPaths(me) {
+        const paths = new Set(me.menus.map(m => m.path).filter(p =>
+            /^\/[a-z0-9-]+\.html$/.test(p) && p !== "/login.html"));
+        // 保留已登录用户的旧书签，忽略仍留在历史角色中的版本菜单。
+        paths.delete("/broker-versions.html");
+        paths.delete("/admin-versions.html");
+        if (me.user.is_admin === true) paths.add("/admin-versions.html");
+        if (paths.has("/broker-feed.html")) paths.add("/broker-research.html");
+        return paths;
+    }
+
     function loginDestination(me) {
-        const paths = me.menus.map(m => m.path).filter(p => /^\/[a-z0-9-]+\.html$/.test(p) && p !== "/login.html");
-        if (paths.includes("/broker-feed.html")) paths.push("/broker-research.html");
+        const paths = [...allowedPaths(me)];
         const from = new URLSearchParams(location.search).get("from") || "";
         const path = from.split(/[?#]/, 1)[0];
         // 先按当前用户菜单精确匹配路径，不把外部地址或未经核准的路径交给浏览器。
@@ -267,8 +277,7 @@
             return;
         }
 
-        const allowed = new Set(me.menus.map(m => m.path));
-        if (allowed.has("/broker-feed.html")) allowed.add("/broker-research.html");
+        const allowed = allowedPaths(me);
         const visibleNav = NAV.map(g => ({
             group: g.group,
             items: g.items.filter(it => allowed.has(it.href)),

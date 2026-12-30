@@ -2,9 +2,11 @@
 from fastapi import HTTPException, Request
 
 PUBLIC_PATHS = {"/auth/login", "/health", "/docs", "/openapi.json"}
+# 系统版本记录只取决于管理员身份。旧角色绑定留作历史，不再提供可分配的版本菜单。
+RELEASE_MENU_CODES = frozenset({"broker-versions", "admin-versions"})
 BROKER_PAGES = {
     "broker-" + name: "/broker-" + name + ".html"
-    for name in ("about", "versions", "feed", "margin", "wealth", "orgs", "terminal")
+    for name in ("about", "feed", "margin", "wealth", "orgs", "terminal")
 }
 NEWS = {"broker-feed", "broker-margin", "broker-wealth", "broker-orgs"}
 READ_MENUS = {
@@ -39,7 +41,7 @@ READ_MENUS = {
 
 def visible_menus(user):
     if user["is_admin"]:
-        return user["menus"]
+        return [m for m in user["menus"] if m["code"] not in RELEASE_MENU_CODES]
     return [m for m in user["menus"] if m["code"] in BROKER_PAGES
             and m["path"] == BROKER_PAGES[m["code"]]]
 

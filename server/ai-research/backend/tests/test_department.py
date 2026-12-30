@@ -45,6 +45,32 @@ class DepartmentTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("Secure", r.headers["set-cookie"])
 
+    def test_release_log_requires_admin_even_with_an_old_menu_assignment(self):
+        path = "/admin/releases"
+        self.assertEqual(self.client.get(path).status_code, 401)
+        with self.session.begin() as db:
+            db.add_all([Menu(id=3, code="broker-versions", path="/broker-versions.html"),
+                        Menu(id=4, code="admin-versions", path="/admin-versions.html"),
+                        RoleMenu(role_id=1, menu_id=3), RoleMenu(role_id=1, menu_id=4)])
+        self.login()
+        menus = self.client.get("/auth/me").json()["menus"]
+        self.assertEqual([m["code"] for m in menus], ["broker-about"])
+        self.assertEqual(self.client.get(path).status_code, 403)
+        with self.session.begin() as db:
+            db.get(Role, 1).code = "admin"
+        with patch("app.routers.admin.SessionLocal", self.session):
+            for endpoint in ("/admin/menus", "/auth/me"):
+                data = self.client.get(endpoint).json()
+                items = data if isinstance(data, list) else data["menus"]
+                self.assertNotIn("broker-versions", [m["code"] for m in items])
+        result = self.client.get(path)
+        self.assertEqual(result.status_code, 200)
+        self.assertIn("no-store", result.headers["cache-control"])
+        self.assertTrue(result.json()[0]["version"])
+        with self.session.begin() as db:
+            db.get(Role, 1).code = "viewer"
+        self.assertEqual(self.client.get(path).status_code, 403)
+
     def test_app_channels_uses_the_existing_terminal_read_scope(self):
         path = "/broker/apps/channels?appKey=app-cc"
         self.assertEqual(self.client.get(path).status_code, 401)

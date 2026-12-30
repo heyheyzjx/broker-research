@@ -11,9 +11,10 @@ origin = "http://localhost"
 me = "/api/auth/me"
 brief = "/api/invest/brief"
 reader = {"user": {"is_admin": False, "username": "private-name", "id": 1},
-          "menus": [{"path": "/broker-feed.html"}, {"path": "/broker-versions.html"}]}
+          "menus": [{"path": "/broker-feed.html"}, {"path": "/broker-about.html"},
+                    {"path": "/broker-versions.html"}, {"path": "/admin-versions.html"}]}
 admin = {"user": {"is_admin": True, "username": "admin", "id": 2},
-         "menus": [{"path": "/briefdesk.html"}, {"path": "/broker-versions.html"}]}
+         "menus": [{"path": "/briefdesk.html"}, {"path": "/admin.html"}]}
 
 
 def serve(route):
@@ -78,8 +79,9 @@ with sync_playwright() as pw:
         page.wait_for_url("**/broker-feed.html")
         page.wait_for_function("performance.getEntriesByType('resource').filter(r=>r.name.includes('/api/broker/pool')).length >= 2")
         assert not calls[brief] and calls[me] == 3
+        assert not page.locator('a[href$="-versions.html"]').count()
         failures = {me:[504]}
-        page.click('a[href="/broker-versions.html"]')
+        page.click('a[href="/broker-about.html"]')
         page.wait_for_selector(".jump-trigger")
         assert calls[me] == 5
         page.reload()
@@ -140,15 +142,15 @@ with sync_playwright() as pw:
         page.wait_for_selector(".jump-trigger")
         assert calls["/api/auth/login"] == 2 and not calls[brief]
         calls.clear()
-        for link in ("broker-versions", "broker-feed") * 3:
+        for link in ("broker-about", "broker-feed") * 3:
             page.click(f'a[href="/{link}.html"]')
             page.wait_for_url(f"**/{link}.html")
             page.wait_for_selector(".jump-trigger")
         assert calls[me] == 6 and not calls[brief]
         # 已登录时在切换菜单的瞬间过期，不能循环跳转或重试未授权请求。
         failures = {me:[401,401]}
-        page.click('a[href="/broker-versions.html"]')
-        page.wait_for_url("**/login.html?from=%2Fbroker-versions.html")
+        page.click('a[href="/broker-about.html"]')
+        page.wait_for_url("**/login.html?from=%2Fbroker-about.html")
         page.wait_for_load_state("networkidle")
         assert calls[me] == 8 and not failures[me]
         # 首次从完整链接进入。登录请求不携带筛选词，刷新后仍能恢复原有的两款应用和功能。
