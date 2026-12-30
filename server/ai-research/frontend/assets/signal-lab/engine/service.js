@@ -8,7 +8,7 @@ import { pairedStudy } from "./paired.js";
 import { ruleTrace } from "./rule-trace.js?v=carry1";
 import { compareRevisions } from "./vintages.js?v=carry1";
 import { segments } from "./segments.js?v=groups1";
-import { Laboratory } from "./research.js?v=carry1";
+import { Laboratory } from "./research.js?v=fees1";
 import { template } from "./templates.js";
 import { demonstration } from "./demo.js";
 import { calibrate, stability, study } from "./analytics.js?v=groups1";

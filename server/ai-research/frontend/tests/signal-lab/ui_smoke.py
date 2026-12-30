@@ -1102,7 +1102,21 @@ class Lab:
         self.capture("sensitivity")
         self.click("experiment-kind", "cost")
         self.click("experiment", "cost")
+        pressure = self.root.locator(".cost-pressure")
+        expect(pressure).to_be_visible()
+        pressure.evaluate("e=>e.scrollIntoView({block:'start'})")
+        self.capture("cost-pressure")
+        assert pressure.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        costs = self.rows("export-experiment")
+        assert len(costs)==5 and costs[0]["方案"]=="当前方案"
+        assert len({r["研究编号"] for r in costs}) == 1
+        for row in costs:
+            parts = ("价格盈亏差(元)","分红差(元)","佣金影响(元)","滑点影响(元)")
+            assert not row["未执行原因"]
+            assert sum(round(100*float(row[k])) for k in parts)==round(100*float(row["期末权益差(元)"]))
+            assert bool(row["首次份额不同日"]) == (int(row["持仓份额不同天数"])>0)
         self.click("experiment-kind", "phase")
+        expect(pressure).to_have_count(0)
         self.click("experiment", "phase")
         self.capital()
         self.timing()

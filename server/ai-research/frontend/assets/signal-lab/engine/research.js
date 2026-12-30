@@ -19,6 +19,7 @@ import { historyId, manifest, normalize, tape, datesFor } from "./data.js";
 import { evaluate } from "./formulas.js";
 import { model, settings, signals, layers, layerKeys, ruleLabel, orderFields } from "./policy.js";
 import { simulate } from "./matching.js";
+import { pressureAccount, pressureDifference, pressureLimit, pressureTerms } from "./cost-pressure.js";
 import { tradeSummary, performance, funnel, signalSample } from "./analytics.js?v=groups1";
 import { accountWindow } from "./segments.js?v=groups1";
 
@@ -127,7 +128,8 @@ export function candidates(req, config) {
       const q = pick(req);
       for (const k of ["feeBps", "minimum", "slipTicks"]) {
         const precision = { feeBps: 10, minimum: 100, slipTicks: 1 }[k];
-        q.settings[k] = Math.round(q.settings[k] * mult * precision) / precision;
+        // Settings have already passed the step check. Scale integer units so half steps round up.
+        q.settings[k] = Math.round(Math.round(q.settings[k] * precision) * mult) / precision;
       }
       return { title: mult === 0 ? "零摩擦参考" : "费用与滑点 × " + mult, request: q, x: mult };
     });
@@ -242,13 +244,27 @@ export class Laboratory {
     const req = this.request(raw);
     const variants = [{ title: "当前方案", request: req }, ...candidates(req, config)];
     const results = [];
-    let first = null;
+    let first = null,
+      reference = null;
     for (const [i, v] of variants.entries()) {
+      const terms = config.kind === "cost" ? pressureTerms(v.request.settings) : null;
+      const skipped = terms && i ? pressureLimit(terms) : "";
+      if (skipped) {
+        results.push({ title: v.title, x: v.x, y: null, pressure: { terms }, skipped });
+        notify(i + 1, variants.length);
+        continue;
+      }
       try {
         const q = this.request(v.request);
         const sim = this.quick(q);
         first ??= sim;
         const s = sim.stats;
+        let pressure;
+        if (terms) {
+          const account = pressureAccount(sim, q.settings.capital);
+          reference ??= account;
+          pressure = { terms, ...pressureDifference(reference, account) };
+        }
         results.push({
           title: v.title,
           x: v.x ?? null,
@@ -257,6 +273,7 @@ export class Laboratory {
           stats: s,
           change: round(s.returnPct - first.stats.returnPct),
           difference: firstDifference(first, sim),
+          ...(pressure ? { pressure } : {}),
           // The scan should not re-simulate (and re-prepare evicted series for) every symbol.
           ...(config.kind === "universe"
             ? {
