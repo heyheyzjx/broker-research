@@ -1,4 +1,5 @@
-import { runSample, runsView } from "./trigger-runs.js";
+import { runSample, runsView } from "./trigger-runs.js?v=episodes1";
+import { episodesView } from "./episodes.js";
 import { balanceView } from "./calendar-balance.js";
 import { pathPanel } from "./trajectory.js";
 import { check } from "../engine/common.js";
@@ -292,6 +293,7 @@ function ledger(s, r, rows) {
 }
 
 export function cohortView(s) {
+  if (s.runs?.episodes) return episodesView(s);
   const { report: r, visible } = s.runs ? runSample(s) : sample(s);
   const phases = { 0: r.stride > 1 ? "全部起点（可能重叠）" : "全部复核日" };
   if (r.stride > 1)

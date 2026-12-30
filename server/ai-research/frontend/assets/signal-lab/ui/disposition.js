@@ -1,5 +1,5 @@
 import { check, own } from "../engine/common.js";
-import { disposition } from "../engine/disposition.js";
+import { disposition } from "../engine/disposition.js?v=episodes1";
 import { csv } from "../engine/csv.js";
 import { reasons } from "../engine/matching.js";
 import { observationLabels } from "./evidence.js?v=decisions1";
@@ -23,7 +23,7 @@ import {
 } from "./elements.js";
 
 export const eventModes = { all: "五层全部通过", raw: "仅入场层", edge: "首次转为通过" };
-const stages = {
+export const stages = {
   occupied: "已有持仓",
   cooldown: "冷却期",
   filters: "其他条件未通过",

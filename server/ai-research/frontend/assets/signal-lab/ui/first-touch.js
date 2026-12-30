@@ -2,7 +2,7 @@ import { check, own } from "../engine/common.js";
 import { firstTouch } from "../engine/first-touch.js";
 import { csv } from "../engine/csv.js";
 import { observationLabels } from "./evidence.js?v=decisions1";
-import { eventModes } from "./disposition.js?v=decisions1";
+import { eventModes } from "./disposition.js?v=episodes1";
 import {
   h,
   pct,
