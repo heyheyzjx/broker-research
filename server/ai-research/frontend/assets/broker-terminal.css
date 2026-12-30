@@ -604,6 +604,7 @@
 
 /* 每个自然季一行，第一列与应用表头在窄屏可独立定位。 */
 #reading-dialog {
+    margin: auto;
     color: var(--text);
     background: var(--panel);
     width: min(1260px, 96vw);
@@ -624,6 +625,7 @@
 }
 #reading-dialog > header, .reading-meta { justify-content: space-between; }
 #reading-dialog > header { padding: 14px 18px 10px; flex-wrap: nowrap; }
+#reading-dialog > header form { flex: none; white-space: nowrap; }
 #reading-title { margin: 0; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
 #reading-bar { padding: 0 18px 12px; flex: 0 1 auto; min-height: 0; max-height: 44%; overflow: auto; }
 #reading-search { flex: 1 1 164px; min-width: 90px; }
@@ -674,8 +676,12 @@
 .reading-record :is(strong,.reading-context) { display: block; padding-top: 4px; }
 .reading-record p { margin: 5px 0; line-height: 1.7; white-space: pre-wrap; }
 .reading-record a { font-size: 12px; }
+.reading-tools[hidden] { display: none; }
+.reading-start { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; line-height: 1.6; }
+.reading-record .terminal-button { display: block; margin-top: 8px; padding: 5px 10px; font-size: 12px; }
+.reading-anchor, .reading-gap { display: block; color: var(--accent); margin-bottom: 5px; }
 @media(max-width:680px) {
-    #reading-dialog { width: 98vw; max-width: 98vw; height: 94dvh; }
+    #reading-dialog { width: 98vw; max-width: calc(100% - 6px); height: 94dvh; }
     #reading-dialog > header { padding: 10px; }
     #reading-bar { padding: 0 10px 8px; }
     .reading-tools { gap: 6px; }
