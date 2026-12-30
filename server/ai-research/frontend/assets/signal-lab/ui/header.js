@@ -12,7 +12,9 @@ export function appHeader(s) {
     btn("data", "数据", { icon: "data", disabled: s.blind, title: "数据管理与导入" }) +
       btn("save", "保存", { icon: "save", disabled: s.blind, title: "保存当前规则" }) +
       btn("export-dialog", "导出", { icon: "down", disabled: s.blind, title: "导出研究资料" }) +
-      btn("help", "", { icon: "help", cls: "bare", title: "研究方法与口径" }),
+      (s.blind
+        ? btn("help", "", { icon: "help", cls: "bare", title: "研究方法与口径" })
+        : btn("help", "找工具", { icon: "help", cls: "subtle", title: "按问题找工具与研究方法" })),
     "top-actions",
   );
   const logo =

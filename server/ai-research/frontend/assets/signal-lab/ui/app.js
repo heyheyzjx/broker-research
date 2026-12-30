@@ -6,7 +6,8 @@ import { csv, fileNames } from "../engine/csv.js";
 
 import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=decisions1";
 import { h, num, compact, icon, flex, heading, note, table, jump, input, label, toggle, tag, btn } from "./elements.js";
-import { appHeader, innerTabs, helpPane } from "./header.js?v=sessions1";
+import { appHeader, innerTabs, helpPane } from "./header.js?v=guide1";
+import { focusTool, guidePane, question, showTools } from "./questions.js";
 import { holdingCSV, holdingLocation } from "./holdings.js";
 import { relativeView, relativeCSV } from "./relative.js?v=sessions1";
 import { sessionView, sessionCSV } from "./sessions.js";
@@ -403,7 +404,7 @@ export function launch(root, { worker, owner, offline = false }) {
       return readRecipe(row.recipe);
     });
   }
-  async function openTab(view, tab, move = false) {
+  async function openTab(view, tab, move = false, tool = null) {
     const previous = s.tab;
     if (view !== "review") check(!s.blind, "请先结束盲复盘");
     const mode = tab || { study: "editor", backtest: "overview", review: "trades", library: "plans" }[view];
@@ -426,7 +427,17 @@ export function launch(root, { worker, owner, offline = false }) {
     s.view = view;
     s.tab = mode;
     clearPage();
+    if (tool) {
+      focusTool(s, tool.key);
+      close();
+    }
     render(move);
+    if (tool) {
+      const dest = $(view === "review" ? ".review-sheet" : ".lab-view");
+      dest.tabIndex = -1;
+      dest.focus({ preventScroll: true });
+      dest.scrollIntoView({ block: "start" });
+    }
   }
   async function rerun(req) {
     const result = await compute("run", req);
@@ -1138,8 +1149,39 @@ export function launch(root, { worker, owner, offline = false }) {
     switch (act) {
       case "close":
         return close();
-      case "help":
-        return modal("研究方法", helpPane(), "help");
+      case "help": {
+        if (s.blind) return modal("研究方法", helpPane(), "help");
+        modal("按问题找工具", guidePane(s.dirty), "guide");
+        showTools(dialog);
+        $("[data-guide-query]").focus({ preventScroll: true });
+        return;
+      }
+      case "guide-methods":
+        if (!s.blind && currentModal === "guide") {
+          modal("研究方法", btn("help", "返回找工具", { icon: "back", cls: "text" }) + helpPane(), "help");
+          $('dialog [data-act="help"]').focus({ preventScroll: true });
+        }
+        return;
+      case "guide-all":
+        if (!s.blind && currentModal === "guide") {
+          const offset = dialog.querySelectorAll(".tool-route").length;
+          showTools(dialog, true);
+          dialog.querySelectorAll(".tool-route")[offset]?.focus();
+        }
+        return;
+      case "guide-reset":
+        if (!s.blind && currentModal === "guide") {
+          $("[data-guide-query]").value = $("[data-guide-scope]").value = "";
+          showTools(dialog);
+          $("[data-guide-query]").focus();
+        }
+        return;
+      case "guide-go": {
+        const target = question(arg);
+        if (!s.blind && currentModal === "guide" && dialog.open && target)
+          return openTab(target.view, target.tab, false, target);
+        return;
+      }
       case "data":
         s.dataTab = "source";
         return viewData();
@@ -2159,6 +2201,18 @@ export function launch(root, { worker, owner, offline = false }) {
     if (!node || node.disabled || !root.contains(node)) return;
     e.preventDefault();
     guard(() => action(node.dataset.act, node.dataset.arg || ""));
+  });
+  on(dialog, "input", (e) => {
+    if (!busy && currentModal === "guide" && e.target.matches("[data-guide-query],[data-guide-scope]"))
+      showTools(dialog);
+  });
+  on(dialog, "keydown", (e) => {
+    if (busy || e.key !== "Enter" || e.isComposing || currentModal !== "guide" || !e.target.matches("[data-guide-query]"))
+      return;
+    e.preventDefault();
+    const hits = dialog.querySelectorAll(".tool-route");
+    if (hits.length === 1) hits[0].click();
+    else hits[0]?.focus();
   });
   on(dialog, "cancel", (e) => {
     e.preventDefault();
