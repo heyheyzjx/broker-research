@@ -301,6 +301,7 @@ class Lab:
         self.capture("blind")
         assert not self.btn("tab", "outcomes").count()
         assert not self.btn("export-decisions").count() and not self.field("outcomes~view").count()
+        assert not self.btn("export-disagreement").count()
         assert not self.btn("test-tab", "relative").count() and not self.btn("export-relative").count()
         assert not self.btn("test-tab", "sessions").count() and not self.btn("session-csv").count()
         assert not self.btn("tab", "levels").count() and not self.btn("export-levels").count()
@@ -389,7 +390,36 @@ class Lab:
         revised = self.rows("export-decisions")[0]
         assert revised["信心(%)"] == "79.999" and revised["信心分组"] == "50% 至不足 80%"
         assert revised["方向分歧"] == ""
+        self.field("outcomes~view").select_option("disagreement")
+        self.ready()
+        assert "没有方向分歧" in journal.inner_text()
+        self.field("outcomes~view").select_option("compare")
+        # Take the opposite intention in the editable retrospective note. The
+        # locked blind note on the next day must never enter this population.
         self.click("outcome-note", here)
+        self.field("note~action").select_option("avoid" if revised["策略目标"] == "持有" else "hold")
+        self.root.locator("[data-form=note] button[type=submit]").click()
+        self.ready()
+        self.field("outcomes~view").select_option("disagreement")
+        self.ready()
+        gap = journal.get_by_role("region", name="分歧逐笔明细")
+        assert here in gap.inner_text() and "事后笔记可能" in journal.inner_text()
+        group = journal.get_by_role("region", name="持有和空仓分别核对")
+        if revised["计入统计"] == "是":
+            assert group.evaluate("e=>e.scrollWidth <= e.clientWidth + 1")
+            assert group.locator("thead th").count() == 3
+        self.field("filter").select_option("changes")
+        assert self.btn("export-disagreement").is_disabled()
+        self.field("filter").select_option("")
+        rows = self.rows("export-disagreement")
+        assert len(rows) == 1 and rows[0]["判断日"] == here and rows[0]["笔记类型"] == "事后笔记"
+        assert rows[0]["全组去掉本笔后均差(百分点)"] == rows[0]["偏向改变"] == ""
+        assert "复核后才知道" not in str(rows) and "开盘前保存" not in str(rows)
+        self.click("jump", here)
+        assert self.field("jump-date").input_value() == here
+        self.capture("disagreement")
+        self.click("outcome-note", here)
+        self.field("note~action").select_option("watch")
         assert self.field("note~confidence").input_value() == "79.999"
         self.root.locator("[data-form=note] button[type=submit]").click()
         self.ready()
