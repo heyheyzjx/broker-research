@@ -214,3 +214,65 @@ test("还款只按原句内核过的场景筛选，保留编号与天数的间�
         assert.throws(()=>reviewed(...fresh));
     }
 });
+
+test("强平分项同时披露卖出顺序和决定权，分开筛选、合并导出，旧表不增列",()=>{
+    const input=source(), d=input[0][0], packet=input[2].documents.find(x=>x.id===d.id);
+    const a="平仓卖出顺序原则上按照甲、乙的顺序进行", b="享有对平仓顺序的全权决定权";
+    const quote="（二）乙方实施平仓时，"+a+"；乙方基于不同状况"+b+"；";
+    d.conditionCount++;
+    packet.items.push({topic:"closeout",ordinal:9,label:"第九条",firstPage:1,lastPage:1,
+        quote,marks:[{role:"execution",unit:"assets",text:a},{role:"execution",unit:"discretion",text:b}]});
+    const rows=reviewed(...input);
+    const first=select(rows,"","assets","甲、乙");
+    assert.equal(first.length,1);
+    assert.deepEqual(select(rows,"","discretion",""),first);
+    assert.equal(select(rows,"","debts","").length,0);
+    assert.equal(first[0].parts.map(x=>x.text).join(""),quote);
+    const enc=(fields,lines)=>lines.map(line=>Object.fromEntries(fields.map((k,i)=>[k,line[i]])));
+    const [value]=csv(first,enc);
+    assert.equal(value["强平执行原话"],a+"　/　"+b);
+    assert.equal(value["条文摘录（已合并空白）"],quote);
+    assert.match(value["转写提示"],/调整权及例外/);
+    assert.equal(csv(rows.filter(x=>x.item.topic==="renewal"),enc)[0]["强平执行原话"],undefined);
+    for (const change of [
+        x=>x.marks.reverse(),x=>x.marks.pop(),x=>x.marks.shift(),
+        x=>x.marks[0].role="term",x=>x.marks[1].unit="funds",
+        x=>x.marks[0].unit="__proto__",x=>x.quote+="此为无效。",
+        x=>x.quote=x.quote.replace(a,a+a),x=>x.quote=x.quote.replace("乙方基于","乙方不同意基于"),
+        x=>x.quote=x.quote.replace("平仓","<平仓>"),
+        x=>{x.quote="客户平仓前，乙方说明常规顺序。";x.marks=[{role:"execution",unit:"discretion",text:"乙方说明常规顺序"}];}
+    ]) {
+        const altered=structuredClone(input);
+        change(altered[2].documents.find(t=>t.id===d.id).items.at(-1));
+        assert.throws(()=>reviewed(...altered));
+    }
+});
+
+test("强平同句可包含不同动作，负债顺序与卖出次序各自筛选，截断的双标记须拒绝",()=>{
+    const sale = "强制平仓顺序原则上按市值自大至小依次卖出";
+    const priority = "原则上按先偿还融资债务后偿还融券债务";
+    const first = "首先使用投资者信用资金账户内的现金直接还款";
+    const securities = "剔除停牌证券，原则上按甲、乙的先后顺序执行平仓";
+    const both = "先归还融资债务、后归还融券债务";
+    const methods = "原则上首先使用投资者信用账户内的现金直接还款，不足部分，再使用卖券还款";
+    for (const [a,b,p,q,quote] of [
+        ["debts","assets",priority,sale,"强制平仓时，不同种类的债务"+priority+"的先后顺序执行平仓；"+sale+"。"],
+        ["funds","assets",first,securities,"融资业务的强制平仓，"+first+"，不足部分，"+securities+"。"],
+        ["debts","funds",both,methods,"同时存在融资债务和融券债务的，按照"+both+"的顺序进行平仓；融资业务的强制平仓："+methods+"。"]
+    ]) {
+        const input=source(), d=input[0][0], packet=input[2].documents.find(x=>x.id===d.id);
+        const item={topic:"closeout",ordinal:9,label:"第九条",firstPage:1,lastPage:1,
+            quote, marks:[{role:"execution",unit:a,text:p},{role:"execution",unit:b,text:q}]};
+        packet.items.push(item);
+        d.conditionCount++;
+        const rows=reviewed(...input);
+        assert.equal(select(rows,"",a,"").length,1);
+        assert.equal(select(rows,"",b,"").length,1);
+        assert.equal(rows.filter(x=>x.item.topic==="closeout").length,1);
+        assert.deepEqual(select(rows,"",a,"")[0].parts.filter(x=>x.role).map(x=>x.text),[p,q]);
+        for (const mark of item.marks) {
+            packet.items[packet.items.length-1]={...item,marks:[mark]};
+            assert.throws(()=>reviewed(...input));
+        }
+    }
+});

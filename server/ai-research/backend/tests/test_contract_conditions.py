@@ -111,6 +111,83 @@ class Conditions(TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 marked(bad)
 
+    def test_closeout_quote_requires_execution_and_preserves_exceptions(self):
+        order = "平仓卖出顺序原则上按照甲、乙的顺序进行"
+        power = "享有对平仓顺序的全权决定权"
+        quote = "（二）乙方实施平仓时，" + order + "；乙方基于不同状况" + power + "；"
+        item = dict(topic="closeout", ordinal=4, quote=quote, firstPage=2, lastPage=2)
+
+        def add(packet, _):
+            packet["format"] = "contract-conditions/5"
+            packet["items"].append(item)
+
+        before = "强制平仓约定：（一）按约处理；"
+        after = "（三）其他约定。"
+        for line in (before.replace("强制平仓", "一般处置") + quote + after,
+                     before[:-1] + "，" + quote + after,
+                     before + quote + "仅在某日除外；" + after, before + quote + after.replace("三", "四"),
+                     before + quote + after + quote + after):
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                self.load(data(add, pages=[PAGES[0], PAGES[1] + line]))
+        pages = [PAGES[0], PAGES[1] + before + quote + after]
+        with self.assertRaises(ValueError):
+            data(lambda p, d: p["items"].append(item), pages=pages)
+        values = data(add, pages=pages)
+        self.load(values)
+        with self.engine.connect() as con:
+            row = store.condition_report(con, values[0])["documents"][0]["items"][-1]
+        self.assertEqual(row["quote"], quote)
+        self.assertEqual(row["marks"], [dict(role="execution", unit="assets", text=order),
+                                        dict(role="execution", unit="discretion", text=power)])
+
+    def test_closeout_action_not_voluntary_repayment_or_denied_power(self):
+        def tag(text):
+            return conditions.markers(dict(topic="closeout", quote=text))
+
+        paired = [
+            ("debts", "assets", "不同种类的债务原则上按先偿还融资债务后偿还融券债务的先后顺序执行平仓；本次强制平仓顺序原则上按市值自大至小依次卖出。"),
+            ("funds", "assets", "融资业务的强制平仓，首先使用投资者信用账户内的现金直接还款，不足部分，剔除停牌证券，原则上按甲、乙的先后顺序执行平仓。"),
+            ("debts", "funds", "同时存在融资债务和融券债务的，按照先归还融资债务、后归还融券债务的顺序进行平仓；融资业务的强制平仓：原则上首先使用投资者信用资金账户内的现金直接还款，不足部分，再使用卖券还款。"),
+        ]
+        for first, second, quote in paired:
+            a, b = tag(quote)
+            if "不足部分" in quote:
+                long_form = quote.replace("不足部分", "不足归还负债部分")
+                self.assertEqual([m["unit"] for m in tag(long_form)], [first, second])
+                for bad in ("不足部分，本约定不适用", "不足以证明", "不足归还负债，不得平仓"):
+                    with self.subTest(bad=bad), self.assertRaises(ValueError):
+                        tag(quote.replace("不足部分", bad))
+            self.assertEqual([a["unit"], b["unit"]], [first, second])
+            self.assertLess(quote.index(a["text"]), quote.index(b["text"]))
+        phrase = "乙方有权自主选择平仓的品种和顺序"
+        for unit, text in [
+            ("discretion", "出现强制平仓条件时，" + phrase + "，甲方不得就强制平仓执行时间提出异议。"),
+            ("discretion", "乙方基于不同状况享有对平仓顺序的全权决定权。"),
+            ("debts", "实施强制平仓时，不同种类的债务原则上按先偿还融资债务后偿还融券债务的先后顺序执行平仓。"),
+            ("debts", "同时存在融资债务和融券债务的，按照先归还融资债务、后归还融券债务的顺序进行平仓。"),
+            ("funds", "融资负债平仓时，采用以下顺序：原则上为先直接还款，再卖券还款；依约处理。"),
+            ("choice", "强制平仓时乙方有权自主选择券种、数量、申报价格、时间。"),
+        ]:
+            with self.subTest(quote=text):
+                mark, = tag(text)
+                self.assertEqual((mark["role"], mark["unit"]), ("execution", unit))
+                self.assertIn(mark["text"], text)
+        for text in (
+            "甲方不同意" + phrase + "。", phrase + "，但不得采取该措施。",
+            phrase + "，本条不适用。", phrase + "，本条已撤销。",
+            "不足归还负债部分，" + phrase + "。",
+            phrase + "，" + phrase + "。", phrase + "。附注。",
+            "乙方无权自主选择平仓的品种和顺序。", "强制平仓时，乙方说明常规顺序。",
+            "客户主动平仓时乙方有权自主选择券种、数量、申报价格、时间。",
+            "乙方执行平仓时，平仓卖出顺序原则上按照乙、甲的顺序进行。",
+            "不同种类的债务原则上按先归还融资债务后归还融券负债的先后顺序执行平仓。",
+            "不同种类的债务原则上按先归还融资债务后偿还融券债务的先后顺序执行平仓。",
+            "偿还融资负债时，先发生先偿还。", "强制平仓时，依约定的顺序进行平仓。",
+            "同时存在融资债务和融券债务的，按照先归还融资债务、后归还融券债务的顺序进行还款。",
+        ):
+            with self.subTest(quote=text), self.assertRaises(ValueError):
+                tag(text)
+
     def test_repayment_record_anchors_a_method_not_an_inferred_date(self):
         examples = [
             ("sale", "选择卖券还款方式",
