@@ -273,7 +273,7 @@
         }));
     }
 
-    function open({box,node,button,field,files,source,encodeTable,offer,message,back,compare,save},all,rows,params,revision) {
+    function open({box,node,button,field,files,source,encodeTable,offer,message,back,compare,save,preferred,questionState},all,rows,params,revision) {
         const valid = !params.get("name") || params.get("name") === revision;
         const available = {...topics};
         if (!rows.some(r=>r.item.topic==="repayment")) delete available.repayment;
@@ -304,6 +304,17 @@
             const trigger = button(tabs,"版本条件一览","cl-action",()=>{topic="versions"; render();});
             lists.set("versions",{trigger,params:new URLSearchParams()});
             if (requested==="versions") topic = requested;
+        }
+        if (site.ContractGrid?.build && site.ContractQuestions) {
+            const trigger = button(head,"按问题查合同","cl-action",()=>{
+                topic = "questions";
+                render();
+            });
+            lists.set("questions",{trigger,params:questionState || new URLSearchParams()});
+            if (requested === "questions") topic = requested;
+        } else if (requested === "questions") {
+            message(box,"按问题查合同暂时不可用，请刷新后重试。");
+            return;
         }
         if (valid) lists.get(topic).params = params;
         const total = all.filter(d=>!d.retained && d.kind === "contract" && d.verified === true).length;
@@ -390,6 +401,21 @@
             body.replaceChildren();
             const {group,trigger,params:p} = lists.get(topic);
             for (const t of lists.values()) t.trigger.setAttribute("aria-pressed",String(trigger === t.trigger));
+            if (topic === "questions") {
+                site.ContractQuestions.open({
+                    node,body,button,field,files,source,compare,topics,highlight,origin,stamp,special,offer,encodeTable,preferred,
+                    showTopic(key) {
+                        topic = key;
+                        render();
+                        lists.get(key).trigger.focus();
+                    },
+                    save(q) {
+                        lists.get("questions").params = q;
+                        save(q);
+                    }
+                },site.ContractGrid.build(all,rows),p,revision);
+                return;
+            }
             if (topic==="versions") {
                 site.ContractGrid.open({
                     node,body,button,field,files,source,compare,topics:available,highlight,stamp,special,offer,encodeTable,

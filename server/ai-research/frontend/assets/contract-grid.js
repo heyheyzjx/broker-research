@@ -266,5 +266,5 @@
         } else replace([]);
     }
     if (typeof module !== "undefined" && module.exports) module.exports = {build,pair,recover,previous,matrixCSV,overview};
-    else site.ContractGrid = {open};
+    else site.ContractGrid = {open,build};
 })(globalThis);

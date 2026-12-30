@@ -273,7 +273,7 @@
         let query = initial.get("category") === "compare" ? (initial.get("topic") || "").trim().slice(0, 48) : TOPICS[0];
         let columns = [], badLink = false;
         const incoming = initial.get("category");
-        let editionGroups, revisions, amendments, search, revision, changes, conditions;
+        let editionGroups, revisions, amendments, search, revision, changes, conditions, questionState;
         const size = bytes => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + " MB" : Math.ceil(bytes / 1024) + " KB";
         const valid = token => !signal.aborted && token === serial && root.isConnected;
         const dates = r => [r.published ? r.published + " 发布" : "发布日未注明", r.effective && r.effective + " 生效或适用",
@@ -926,7 +926,8 @@
             const row = opts.row || catalog;
             badLink = !!opts.record && !row;
             if (mode === "conditions") {
-                const state = (opts.first ? initial : conditions) || new URLSearchParams();
+                const state = opts.questions ? (questionState || new URLSearchParams({topic:"questions"})) :
+                    (opts.first ? initial : conditions) || new URLSearchParams();
                 if (!site.ContractConditions || !revision) {
                     message(box,"关键条件暂时不可用，可在条款对比中查看原件。");
                     return;
@@ -939,10 +940,12 @@
                     box.replaceChildren();
                     site.ContractConditions.open({
                         box, node, button, field, message, files, source, offer, encodeTable,
+                        preferred:selectedBroker(), questionState,
                         back: () => show("compare", {scroll:true}),
                         save(q) {
                             if (!valid(token)) return;
                             conditions = q;
+                            if (q.get("topic") === "questions") questionState = q;
                             history.replaceState(null,"","?"+q);
                         },
                         compare(selected) {
@@ -1066,7 +1069,10 @@
             // Measure the directory rail after the mode buttons have their final height.
             restore();
         } else show(incoming, {first: true});
-        return {open: (mode, record) => show(mode, {record, scroll: true})};
+        return {
+            open: (mode, record) => show(mode, {record, scroll:true}),
+            questions: () => show("conditions", {questions:true, scroll:true})
+        };
     }
 
     if (typeof module !== "undefined" && module.exports) {

@@ -410,3 +410,72 @@ test("还券摘录拒绝省略现金条件、倒置角色、强平、日序篡�
         assert.throws(()=>reviewed(...args));
     }
 });
+
+const questionView = require("../assets/contract-questions.js");
+function questionSet() {
+    const [all,rev,report] = source();
+    all[2].legal = "另一示例股份有限公司";
+    all[1].conditionCount--;
+    report.documents.find(x=>x.id===all[1].id).items.splice(0,1);
+    report.documents = report.documents.filter(x=>x.id!==all[4].id);
+    delete all[4].conditionCount;
+    all[4].state="scan";
+    const rows = reviewed(all,rev,report);
+    return [grid.build(all,rows), all];
+}
+
+test("按问题跨公司选版，同简称、同一公司多版和中间缺项分别占原列",()=>{
+    const [index, all] = questionSet();
+    const pick = [all[2],all[1],all[0],all[4]];
+    const groups = questionView.group(index,pick);
+    assert.equal(groups.length,8);
+    const entry = groups.find(g=>g.key==="renewal");
+    assert.equal(entry.count,2);
+    assert.deepEqual(entry.cells.map(r=>r?.doc||null),[all[2],null,all[0],null]);
+    const ctx = {
+        topics:Object.fromEntries(groups.map(g=>[g.key,g.text])),
+        encodeTable:(keys,rows)=>rows.map(row=>Object.fromEntries(keys.map((k,i)=>[k,row[i]]))),
+        special:()=>"转写提示",stamp:r=>r.label
+    };
+    const out = questionView.csv(index,pick,"",ctx);
+    assert.equal(out.length,32);
+    assert.deepEqual(out.slice(0,4).map(r=>r["核对状态"]),["已核摘录","本项尚无已核摘录","已核摘录","本版尚无条款索引"]);
+    assert.deepEqual(out.slice(0,4),questionView.csv(index,pick,"renewal",ctx));
+    for (const [i,row] of out.entries()) {
+        const col = i % 4;
+        assert.equal(row["公示全称"],pick[col].legal);
+        assert.equal(row["存档编号"],"d-"+pick[col].id);
+        assert.equal(row["列序"],col+1);
+        const original = groups[Math.floor(i/4)].cells[col];
+        assert.equal(row["原文摘录"],original?.item.quote);
+        assert.equal(row["转写提示"],original?"转写提示":"");
+    }
+    assert.throws(()=>questionView.csv(index,[],"",ctx));
+    assert.throws(()=>questionView.group(index,[...all]));
+    assert.throws(()=>questionView.group(index,[pick[0],pick[0]]));
+    assert.throws(()=>questionView.group(index,[{...pick[0]}]));
+    assert.throws(()=>questionView.group(index,pick,"constructor"));
+});
+
+test("问题链接只恢复同批次可核的完整选择，缺项、重复参数、旧原件、无效问题和超量整组取消",()=>{
+    const [index, all] = questionSet();
+    const ids = all.map(x=>x.id), tag = ids.slice(1,5).reverse().join(".");
+    const q = new URLSearchParams({name:key,tag,scope:"renewal"});
+    const load = p=>questionView.restore(index,p,key);
+    assert.deepEqual(load(q),{docs:all.slice(1,5).reverse(),focus:"renewal"});
+    assert.deepEqual(load(new URLSearchParams()),{docs:[],focus:""});
+    for (const id of ["",ids.join("."),ids[0]+".",ids[0]+"."+ids[0],ids[0]+".deadbeef","f".repeat(32)])
+        assert.equal(load(new URLSearchParams({name:key,tag:id})),null);
+    for (const field of ["tag","scope","name"]) {
+        const p = new URLSearchParams(q);
+        p.append(field,p.get(field));
+        assert.equal(load(p),null);
+    }
+    for (const data of [{name:key,tag,scope:"__proto__"},{tag},{tag,name:"b".repeat(64)}])
+        assert.equal(load(new URLSearchParams(data)),null);
+    const [docs] = source();
+    docs[1].retained=true;
+    docs[2].verified=false;
+    docs[3].kind="notice";
+    assert.equal(questionView.restore(grid.build(docs,[]),q,key),null);
+});
