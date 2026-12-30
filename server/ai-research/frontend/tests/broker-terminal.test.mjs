@@ -7,6 +7,7 @@ import "./contract-coverage.cases.mjs";
 import "./contract-editions.cases.mjs";
 import "./contract-chronology.cases.mjs";
 import "./contract-amendments.cases.mjs";
+import "./contract-locator.cases.mjs";
 import "./contract-search.cases.mjs";
 import "./contract-changes.cases.mjs";
 import "./contract-objections.cases.mjs";

@@ -211,7 +211,7 @@
             title.focus({preventScroll:true});
         }
 
-        function render(rows, docs) {
+        function render(rows, docs, all, valid) {
             const chosen = chosenRows(rows, state.picks);
             if (!chosen || state.compare && chosen.length < 2) {
                 message(box,"已选修订行有缺失、重复或版本变化。请回到当前存档重新选择。");
@@ -329,6 +329,8 @@
                     update();
                 });
                 pick.classList.add("ca-pick");
+                const locate = site.ContractLocator?.create(area,{...tools,position},all,matches,
+                    i => { index = i; update(); },valid);
                 const block = node(area, "article", "ca-item");
                 block.setAttribute("aria-live","polite");
                 let index = Math.max(0,matches.findIndex(x => x.key === state.key));
@@ -344,6 +346,7 @@
                     toggle.setAttribute("aria-pressed",String(diffMode));
                     block.replaceChildren();
                     detail(block, selected, diffMode);
+                    locate?.(selected);
                     save();
                 }
                 chooser.onchange = () => {index = chooser.selectedIndex; update();};
@@ -370,7 +373,7 @@
             pending.then(rows => {
                 if (!valid()) return;
                 waiting.remove();
-                render(rows, docs);
+                render(rows, docs, all, valid);
             }).catch(() => {
                 if (!valid()) return;
                 box.replaceChildren();
