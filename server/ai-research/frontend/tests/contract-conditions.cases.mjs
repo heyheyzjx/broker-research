@@ -336,3 +336,77 @@ test("拒绝错列、负义调额、半句与多余动作，原始资料和合�
         assert.throws(()=>reviewed(...args));
     }
 });
+
+function returnCases() {
+    const args=creditCases(), [docs,,report]=args;
+    const buy=["buyBack","买券还券"], direct=["deliver","直接还券"];
+    const timing=["nextSession","自次一交易日起"], cash=["cashTerms","现金偿还（经乙方同意）"];
+    const add=(i,quote,highlights)=>{
+        docs[i].conditionCount++;
+        report.documents.find(r=>r.id===docs[i].id).items.push({
+            topic:"shareReturn",ordinal:5,label:"第五条",firstPage:1,lastPage:2,quote,
+            marks:highlights.map(([unit,text])=>({role:"settlement",unit,text}))
+        });
+    };
+    add(0,"甲方融券卖出后，可以选择买券还券、直接还券或"+cash[1]+"的方式偿还融券负债。",[buy,direct,cash]);
+    add(1,"客户融券卖出后，"+timing[1]+"可以通过直接还券或买券还券的方式偿还融券负债。",[timing,direct,buy]);
+    return args;
+}
+
+test("还券分列与原文次序无关，未写起算日和现金约定的字段留空，旧专题不加列",()=>{
+    const rows=reviewed(...returnCases());
+    const group=rows.filter(r=>r.item.topic==="shareReturn");
+    assert.equal(group.length,2);
+    for (const key of ["deliver","buyBack"]) assert.deepEqual(select(rows,"",key,""),group);
+    assert.deepEqual(select(rows,"","nextSession",""),[group[1]]);
+    assert.deepEqual(select(rows,"","cashTerms","同意"),[group[0]]);
+    assert.deepEqual(select(rows,"","multiple",""),[]);
+    const encode=(head,values)=>values.map(r=>{
+        assert.equal(r.length,head.length);
+        assert.equal(new Set(head).size,head.length);
+        return Object.fromEntries(head.map((k,i)=>[k,r[i]]));
+    });
+    const [a,b]=csv(group,encode);
+    assert.equal(a["买券还券原话"],b["买券还券原话"]);
+    assert.equal(a["直接还券原话"],b["直接还券原话"]);
+    assert.equal(a["现金偿还条件原话"],"现金偿还（经乙方同意）");
+    assert.equal(a["次一交易日起原话"],"");
+    assert.equal(b["现金偿还条件原话"],"");
+    assert.equal(b["次一交易日起原话"],"自次一交易日起");
+    assert.equal(b["调额约定原话"],undefined);
+    assert.match(a["转写提示"],/不表示优先顺序/);
+    assert.match(b["条文摘录（已合并空白）"],/直接还券或买券还券/);
+    assert.equal(csv(rows.filter(r=>r.item.topic==="credit"),encode)[0]["直接还券原话"],undefined);
+    assert.equal(csv(rows,encode).filter(r=>r["直接还券原话"]).length,2);
+});
+
+test("多笔默认顺序和无法交易的原话完整保留，不接受未核的分号续句",()=>{
+    for (const [unit,text] of [
+        ["multiple","对于存在多笔融券交易时，按系统默认顺序还款，优先偿还先到期的债务"],
+        ["blocked","融券卖出的证券暂停交易或其他无法交易的状态的，另行约定偿还方式"],
+    ]) {
+        const args=returnCases();
+        const item=args[2].documents.find(r=>r.id===args[0][1].id).items.at(-1);
+        item.quote="（五）"+item.quote.slice(0,-1)+"，"+text+"。";
+        item.marks.push({role:"settlement",unit,text});
+        assert.equal(select(reviewed(...args),"",unit,"").length,1);
+        item.quote=item.quote.slice(0,-1)+"；";
+        assert.throws(()=>reviewed(...args));
+    }
+});
+
+test("还券摘录拒绝省略现金条件、倒置角色、强平、日序篡改与截短标记",()=>{
+    for (const mutate of [
+        x=>x.marks.reverse(), x=>x.marks.pop(), x=>x.marks[1].unit="cash", x=>x.marks[0].role="scenario",
+        x=>x.marks[2].text="现金偿还", x=>x.marks.push({...x.marks[0]}),
+        x=>x.quote=x.quote.replace("甲方","乙方"), x=>x.quote=x.quote.replace("融券卖出","融资买入"),
+        x=>x.quote=x.quote.replace("可以","不得"), x=>x.quote=x.quote.replace("经乙方","未经乙方"),
+        x=>x.quote=x.quote.replace("可以","自次一交易日起可以"), x=>x.quote=x.quote.replace("负债","负债但仅限强平"),
+        x=>x.quote="暂不适用："+x.quote, x=>x.quote=x.quote.replace("。","；")
+    ]) {
+        const args=returnCases();
+        const row=args[2].documents.find(r=>r.id===args[0][0].id);
+        mutate(row.items.at(-1));
+        assert.throws(()=>reviewed(...args));
+    }
+});
