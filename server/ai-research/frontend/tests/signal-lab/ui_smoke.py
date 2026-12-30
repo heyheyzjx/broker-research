@@ -1318,6 +1318,42 @@ class Lab:
             assert a["交易日"] == b["交易日"] and a["同日判断"] == b["同日判断"]
         self.click("page", "1")
         assert full_pair[24]["交易日"] in self.root.locator(".pair-day").first.inner_text()
+        self.click("match-run")
+        assert self.root.locator(".match-means").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+        self.capture("matched")
+        dates = [r for r in full_pair[::2] if r["同日判断"] in ("仅甲达标", "仅乙达标")]
+        summary = self.rows("match-summary")
+        assert len(summary) == 10 and {r["分歧日数"] for r in summary} == {str(len(dates))}
+        if dates:
+            items = self.rows("match-export")
+            assert [r["复核日"] for r in items] == [r["交易日"] for r in dates]
+            assert [r["达标侧"] for r in items] == [r["同日判断"][1] for r in dates]
+            for r in items:
+                if r["计入均值"] == "是":
+                    diff = float(r["甲含息涨跌%"]) - float(r["乙含息涨跌%"])
+                    assert abs(float(r["达标侧差百分点"]) - (diff if r["达标侧"] == "甲" else -diff)) < 1e-7
+                else:
+                    assert not r["达标侧差百分点"]
+            if len(items) > 12:
+                self.click("page", "1")
+                assert items[12]["复核日"] in self.root.locator(".pair-day").first.inner_text()
+        else:
+            assert self.btn("match-export").is_disabled()
+        self.field("match~sample").select_option("common")
+        self.click("match-days", "5")
+        self.field("match~outcome").select_option("used")
+        n = int(next(r["计入数"] for r in summary if r["样本"] == "五档共同样本" and r["交易日数"] == "5"))
+        if n:
+            common = self.rows("match-export")
+            assert len(common) == n and all(r["样本状态"] == "五档可比" for r in common)
+        else:
+            assert self.btn("match-export").is_disabled()
+        self.field("match~group").select_option("right")
+        assert self.field("match~outcome").input_value() == "all"
+        assert {r["分歧日数"] for r in self.rows("match-summary")} == {str(sum(r["同日判断"]=="仅乙达标" for r in dates))}
+        self.click("match-close")
+        assert full_pair[24]["交易日"] in self.root.locator(".pair-day").first.inner_text()
+        assert full_pair == self.rows("paired-export")
         self.click("paired-group", "left")
         chosen = [r for r in full_pair if r["同日判断"] == "仅甲达标"]
         if chosen:

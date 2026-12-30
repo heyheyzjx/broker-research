@@ -1,4 +1,5 @@
 import { check, own } from "../engine/common.js";
+import { matchedView } from "./matched.js";
 import { layers } from "../engine/policy.js";
 import { decisions, sides, orderStatus } from "../engine/archive.js?v=paths1";
 import { reasons } from "../engine/matching.js";
@@ -166,6 +167,7 @@ function dayCell(d) {
 }
 
 export function pairedView(s) {
+  if (s.paired?.match) return matchedView(s);
   const { data: t, rows, filter } = selected(s);
   const meta = t.totals,
     union = t.union;
@@ -214,7 +216,9 @@ export function pairedView(s) {
     )
     .join("");
   return (
-    panel(intro + summary + accountSummary(t) + note(rules), "pair-start") +
+    panel(intro + summary + flex(
+      btn("match-run", "分歧日对照", { after: "next" }) + "<span>仅一侧达标时，哪边后来涨得更多？</span>",
+    ) + accountSummary(t) + note(rules), "pair-start") +
     panel(
       ledger +
         label("对照范围", select("paired~filter", filters, filter, "选择对照日期")) +

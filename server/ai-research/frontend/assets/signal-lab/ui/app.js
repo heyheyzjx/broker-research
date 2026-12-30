@@ -7,7 +7,7 @@ import { csv, fileNames } from "../engine/csv.js";
 import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=decisions1";
 import { h, num, compact, icon, flex, heading, note, table, jump, input, label, toggle, tag, btn } from "./elements.js";
 import { appHeader, innerTabs, helpPane } from "./header.js?v=guide1";
-import { focusTool, guidePane, question, showTools } from "./questions.js";
+import { focusTool, guidePane, question, showTools } from "./questions.js?v=match1";
 import { holdingCSV, holdingLocation } from "./holdings.js";
 import { relativeView, relativeCSV } from "./relative.js?v=sessions1";
 import { sessionView, sessionCSV } from "./sessions.js";
@@ -23,9 +23,10 @@ import { drawdownCSV, pathCSV } from "./drawdowns.js?v=ratio1";
 import { riskView, ratioCSV } from "./relative-risk.js";
 import { draw, cursor, point } from "./chart.js";
 import { names, overview, dayPanel } from "./overview.js?v=rolling1";
-import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=paired1";
+import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=match1";
 import { carryCSV } from "./carry.js";
-import { pairedCSV } from "./paired.js";
+import { pairedCSV } from "./paired.js?v=match1";
+import { matchedCSV, matchChange } from "./matched.js";
 import { touchCSV } from "./first-touch.js";
 import { executionCSV } from "./disposition.js?v=episodes1";
 import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=fixed1";
@@ -709,8 +710,15 @@ export function launch(root, { worker, owner, offline = false }) {
           refreshPlot();
         }
         return;
+      case "match":
+        if (changed && scanActive() && s.paired?.match && !currentModal && matchChange(s.paired.match, k, v)) {
+          clearPage();
+          render();
+          $('[data-input="match~' + k + '"]').focus({ preventScroll: true });
+        }
+        return;
       case "paired":
-        if (changed && k === "filter" && scanActive() && s.paired) filterPair(v);
+        if (changed && k === "filter" && scanActive() && s.paired && !s.paired.match) filterPair(v);
         return;
       case "trace":
         if (changed && k === "filter" && traceActive() && s.trace) {
@@ -1732,6 +1740,46 @@ export function launch(root, { worker, owner, offline = false }) {
         s.paired = null;
         render();
         return;
+      case "match-run": {
+        const pair = s.paired;
+        if (!scanActive() || !pair || pair.match || currentModal) return;
+        const t = pair.data;
+        const report = await compute("matched", {
+          code: t.b.code, runId: t.activeRun, first: t.a.runId, second: t.b.runId,
+        });
+        if (!scanActive() || pair !== s.paired || currentModal || s.result.stamp.runId !== report.runId) return;
+        pair.match = { report, group: "all", days: 20, sample: "current", outcome: "all", back: s.page };
+        clearPage();
+        render();
+        $(".match-head").scrollIntoView({ block: "start" });
+        $('[data-act="match-close"]').focus({ preventScroll: true });
+        return;
+      }
+      case "match-close":
+        if (scanActive() && s.paired?.match && !currentModal) {
+          s.page = s.paired.match.back;
+          s.paired.match = null;
+          render();
+          $('[data-act="match-run"]').focus();
+        }
+        return;
+      case "match-days":
+        if (scanActive() && s.paired?.match && !currentModal && matchChange(s.paired.match, "days", arg)) {
+          clearPage();
+          render();
+          $('[data-act="match-days"][aria-pressed="true"]').focus({ preventScroll: true });
+          $(".match-ledger").scrollIntoView({ block: "start" });
+        }
+        return;
+      case "match-summary":
+      case "match-export": {
+        if (!scanActive() || !s.paired?.match || currentModal) return;
+        const full = act === "match-summary";
+        return download(
+          s.result.code + "-matched-" + s.paired.data.b.code + (full ? "-summary" : "-" + s.paired.match.days) + ".csv",
+          matchedCSV(s, full), "text/csv;charset=utf-8",
+        );
+      }
       case "paired-run": {
         cleanOnly();
         const list = s.scanned, slot = Number(arg);
@@ -1760,7 +1808,7 @@ export function launch(root, { worker, owner, offline = false }) {
         check(scanActive() && s.paired, "请先对照两个标的");
         return download(s.result.code + "-pair-" + s.paired.data.b.code + ".csv", pairedCSV(s), "text/csv;charset=utf-8");
       case "paired-group":
-        if (scanActive() && s.paired) filterPair(arg);
+        if (scanActive() && s.paired && !s.paired.match) filterPair(arg);
         return;
       case "scan-open":
         cleanOnly();
