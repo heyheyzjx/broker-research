@@ -333,6 +333,17 @@ class Lab:
         assert self.btn("save").is_disabled() and self.btn("export-dialog").is_disabled()
         assert self.field("jump-date").get_attribute("max") == here
         self.capture("blind")
+        self.click("help")
+        assert "三步完成一次研究" in self.root.locator("dialog").inner_text()
+        assert not self.root.locator(".tool-route,[data-guide-query]").count()
+        self.root.locator("dialog").evaluate("""d=>{
+            const el=d.appendChild(document.createElement('button'));
+            el.dataset.act='guide-go';el.dataset.arg='ratio';el.click();el.remove();
+        }""")
+        self.ready()
+        assert self.root.locator("dialog[open]").count() == 1
+        self.click("close")
+        assert self.field("jump-date").get_attribute("max") == here
         assert not self.btn("tab", "outcomes").count()
         assert not self.btn("export-decisions").count() and not self.field("outcomes~view").count()
         assert not self.btn("export-disagreement").count()
@@ -1212,8 +1223,55 @@ class Lab:
         assert self.field("jump-date").input_value() == bars[0]["可用交易日"]
         self.click("view", "backtest")
 
+    def find_tools(self):
+        root = self.root
+        search = root.locator("dialog [data-guide-query]")
+        self.click("help")
+        assert root.locator(".tool-route").count() == 8
+        assert root.evaluate("""r=>[...r.querySelectorAll('.brand,.top-actions,.lab-top,.tool-list,.tool-route,dialog[open]')]
+            .every(el=>el.scrollWidth <= el.clientWidth + 1)""")
+        self.capture("questions")
+        self.click("guide-all")
+        assert root.locator(".tool-route").count() == 40
+        search.fill("未成交")
+        assert root.locator(".tool-route").count() == 2
+        root.locator("[data-guide-scope]").select_option("backtest")
+        assert "没有匹配" in root.locator(".tool-count").inner_text()
+        self.click("guide-reset")
+        assert search.input_value() == ""
+        search.fill("信号为什么没成交")
+        assert root.locator(".tool-route").count() == 1
+        search.evaluate("""el=>el.dispatchEvent(new KeyboardEvent("keydown", {key:"Enter",isComposing:true,bubbles:true}))""")
+        assert search.is_visible()
+        search.press("Enter")
+        self.ready()
+        assert not search.count() and "信号触发后的成交去向" in root.inner_text()
+        assert root.locator(".lab-view").evaluate("el=>el===document.activeElement")
+        self.click("event-view")
+        assert self.btn("horizon", "5").is_visible()
+        self.click("help")
+        search.fill("多次触发是否重复")
+        self.click("guide-go", "episodes")
+        assert root.locator(".episodes-sheet").is_visible()
+        self.click("help")
+        self.click("guide-go", "impact")
+        assert root.locator(".impact-sheet").is_visible() and not root.locator(".episodes-sheet").count()
+        self.click("help")
+        self.click("guide-methods")
+        assert "三步完成一次研究" in root.locator("dialog").inner_text()
+        self.click("help")
+        search.fill("不匹配的词")
+        search.press("Escape")
+        self.ready()
+        if search.count():
+            # Some browsers first clear a non-empty search box on Escape.
+            search.press("Escape")
+        assert not root.locator("dialog[open]").count()
+        self.click("view", "backtest")
+
     def sections(self):
         self.ready()
+        self.find_tools()
         self.capture("overview")
         self.relative()
         self.rolling()
@@ -1221,6 +1279,12 @@ class Lab:
         self.click("view", "study")
         self.capture("study")
         self.field("metric~0~formula").fill("not_valid(close)")
+        self.click("help")
+        assert "保留未运行的修改" in self.root.locator("dialog").inner_text()
+        self.click("guide-go", "ratio")
+        assert self.btn("risk-mode", "ratio").get_attribute("aria-pressed") == "true"
+        self.click("view", "study")
+        assert self.field("metric~0~formula").input_value() == "not_valid(close)"
         self.click("run", expected="函数")
         self.click("reset")
         self.click("tab", "events")

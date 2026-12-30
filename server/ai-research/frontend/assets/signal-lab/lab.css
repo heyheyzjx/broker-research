@@ -1303,6 +1303,79 @@
 .siglab .lab-settings .lab-help + .lab-heading {
   margin-top: 12px;
 }
+.siglab .tool-intro,
+.siglab .tool-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+}
+.siglab .tool-intro {
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+.siglab .tool-fields :is(input, select) {
+  min-height: 42px;
+}
+.siglab .tool-fields input {
+  flex: 1 1 14rem;
+}
+.siglab .tool-fields select {
+  flex: 0 0 9rem;
+}
+.siglab .tool-count {
+  margin: 15px 0 9px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.siglab .tool-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.siglab .tool-list .lab-button {
+  grid-column: 1 / -1;
+  min-height: 40px;
+}
+.siglab .tool-route {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 4px 10px;
+  text-align: left;
+  border-radius: 12px;
+  background: var(--land);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  padding: 13px 14px;
+  scroll-margin-block: 72px 10px;
+}
+.siglab .tool-route:is(:hover, :focus-visible) {
+  border-color: var(--indigo);
+  background: var(--tint);
+}
+.siglab .tool-route svg {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: var(--indigo);
+}
+.siglab .tool-route span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.siglab .lab-view[tabindex="-1"],
+.siglab .review-sheet[tabindex="-1"] {
+  scroll-margin-block-start: 12px;
+}
+@container lab (max-width:700px) {
+  .siglab .tool-list {
+    grid-template-columns: 1fr;
+  }
+  .siglab .tool-fields select {
+    flex-grow: 1;
+  }
+}
 .siglab .lab-steps {
   margin: 12px 0;
   padding-left: 20px;
@@ -1955,6 +2028,13 @@
   }
 }
 @container lab (max-width:375px) {
+  .siglab .lab-top:has(.top-actions .subtle) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .siglab .top-actions:has(.subtle) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(68px, 1.25fr);
+  }
   .siglab .brand > svg,
   .siglab .lab-nav .lab-button svg {
     display: none;
