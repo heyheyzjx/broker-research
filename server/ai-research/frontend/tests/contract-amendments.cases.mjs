@@ -104,6 +104,41 @@ test("原表说明独立参与检索、混合导出保留空白，缺列和错�
     }
 });
 
+test("修订依据按原表与物理列定位，空白说明仍有列号，单侧空白不自动判定增删", () => {
+    for (const [fileType, sheet, beforeColumn, afterColumn, noteColumn] of
+        [["xls",1,5,6,7], ["xls",2,3,4,5], ["xlsx",1,5,7,9], ["xlsx",1,2,3,4]]) {
+        const {docs,data} = sample(), t = data.documents[1].table;
+        Object.assign(docs[0], {fileType, pages:0});
+        Object.assign(t, {format:"margin-amendments/3", beforeColumn, afterColumn, noteColumn,
+            beforeHeading:beforeColumn === 2 ? "现行条款" : "修订前",
+            afterHeading:beforeColumn === 2 ? "修订后条款" : "修订后", noteHeading:"修订依据或原因"});
+        Object.assign(t.rows[0], {page:0, table:sheet, before:"", action:"", note:"修订细节"});
+        Object.assign(t.rows[1], {page:0, table:sheet, action:"", note:""});
+        const rows = join(docs,data);
+        assert.equal(rows.length,4);
+        assert.deepEqual(select(rows,{query:"细节"}),[rows[0]]);
+        assert.equal(position(rows[1].r), "表 "+sheet+" · 行 6");
+        const [line] = csv([rows[1]], (cols,values) => [Object.fromEntries(cols.map((s,i)=>[s,values[0][i]]))]);
+        assert.equal(line["说明列号"],noteColumn);
+        assert.equal(line["修订说明"],"");
+        assert.equal(line["原表标注"],"");
+        assert.equal(line["修订后摘录"],"");
+        for (const breakTable of [
+            v => delete v.format, v => v.format="margin-amendments/4", v => v.noteColumn++,
+            v => delete v.noteHeading, v => v.beforeHeading="修订后", v => v.rows[1].action="删除",
+            v => v.rows[1].table=3-sheet, v => v.rows[0].row=3, v => v.rows[0].after="",
+            v => delete v.rows[1].note, v => v.rows[0].note=" ", v => v.rows[0].note=null,
+            v => v.rows[1].before=" ", v => v.rows.reverse(), v => v.rows[1].note="时间\u202e点"
+        ]) {
+            const copy = structuredClone(data);
+            breakTable(copy.documents[1].table);
+            assert.throws(() => join(docs,copy));
+        }
+        assert.throws(() => join([{...docs[0],fileType:fileType==="xls"?"xlsx":"xls"},docs[1]],data));
+        assert.throws(() => join([{...docs[0],kind:"notice"},docs[1]],data));
+    }
+});
+
 test("对读可跨原件和筛选，按加入顺序逐行绑定存档编号、位置与修订摘录版本", () => {
     const {docs,data} = sample();
     const rows = join(docs,data);
