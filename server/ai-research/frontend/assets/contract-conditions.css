@@ -9,7 +9,7 @@
 .cc-tag { font-weight: 600; font-size: 12px; padding: 3px 7px; border-radius: 5px; }
 .cc-quote { line-height: 1.95; margin: 8px 0; overflow-wrap: anywhere; color: var(--text); }
 .cc-quote mark { border-radius: 2px; font-weight: 600; }
-.cc-execution,.cc-scenario,.cc-principal,.cc-trigger,.cc-before,.cc-term { background: var(--accent-soft); color: var(--accent); }
+.cc-creditChange,.cc-execution,.cc-scenario,.cc-principal,.cc-trigger,.cc-before,.cc-term { background: var(--accent-soft); color: var(--accent); }
 .cc-rate,.cc-response,.cc-after { color: #076557; background: #ddf4ec; }
 .cc-view .co-key { overflow-wrap: anywhere; }
 @container (min-width: 943px) and (max-width: 1100px) { .cc-view .co-jumps { display: flex; } }

@@ -276,3 +276,63 @@ test("强平同句可包含不同动作，负债顺序与卖出次序各自筛�
         }
     }
 });
+
+function creditCases() {
+    const args=source(), [docs,,report]=args;
+    function add(i,quote,spans) {
+        const d=docs[i];
+        d.conditionCount++;
+        report.documents.find(r=>r.id===d.id).items.push({
+            topic:"credit",ordinal:5,label:"第五条",firstPage:1,lastPage:2,quote,
+            marks:spans.map(([unit,text])=>({role:"creditChange", unit,text}))
+        });
+    }
+    const reduce="乙方调整、取消甲方的授信额度";
+    const notice="应按照本合同约定的方式及时通知甲方";
+    const prior="调整、取消授信额度前已经发生的融资融券交易仍然有效";
+    const request="如客户要求调整其授信额度，应向乙方发起调整额度的申请，报乙方审批";
+    add(0,reduce+"，"+notice+"；"+prior+"，遇约定的提前到期情形依约处理。",
+        [["reduce",reduce],["notice",notice],["prior",prior]]);
+    add(1,"三、"+request+"。",[["request",request]]);
+    return args;
+}
+
+test("授信调额按动作分列，同一版的通知、额度变动和旧交易不互相代替，旧专题导出不增加列",()=>{
+    const rows=reviewed(...creditCases());
+    const group=rows.filter(r=>r.item.topic==="credit");
+    assert.equal(group.length,2);
+    const first=select(rows,"","notice","提前到期");
+    assert.equal(first.length,1);
+    assert.deepEqual(select(rows,"","prior",""),first);
+    assert.deepEqual(select(rows,"","reduce",""),first);
+    assert.deepEqual(select(rows,"","request","审批"),[group[1]]);
+    assert.equal(select(rows,"","adjust","").length,0);
+    const encode=(fields,entries)=>entries.map(a=>Object.fromEntries(fields.map((k,i)=>[k,a[i]])));
+    const [a,b]=csv(group,encode);
+    assert.equal(a["调额约定原话"],group[0].item.marks.map(m=>m.text).join("　/　"));
+    assert.equal(a["结果通知原话"],group[0].item.marks[1].text);
+    assert.equal(a["调整前的交易或合约原话"],group[0].item.marks[2].text);
+    assert.equal(a["客户申请原话"],"");
+    assert.match(a["条文摘录（已合并空白）"],/提前到期/);
+    assert.match(b["客户申请原话"],/报乙方审批$/);
+    assert.equal(b["结果通知原话"],"");
+    assert.equal(b["自行调增限制原话"],undefined);
+    assert.equal(csv(rows.filter(x=>x.item.topic==="withdrawal"),encode)[0]["客户申请原话"],undefined);
+});
+
+test("拒绝错列、负义调额、半句与多余动作，原始资料和合同仍按版本绑定",()=>{
+    for (const change of [
+        x=>x.marks.reverse(), x=>x.marks.pop(), x=>x.marks.shift(), x=>x.marks.splice(1,1),
+        x=>x.marks[0].unit="__proto__", x=>x.marks[1].role="execution", x=>x.marks[0].unit="request",
+        x=>x.quote=x.quote.replace("乙方","乙方不得"), x=>x.quote=x.quote.replace("甲方的","丙方的"),
+        x=>x.marks[0].text="乙方调整", x=>x.quote=x.quote.replace("，","，乙方取消授信，"),
+        x=>x.quote=x.quote.replace("，","，甲方也可调整授信额度，"),
+        x=>x.marks.push({role:"creditChange",unit:"prior",text:x.marks[2].text}),
+        x=>x.quote=x.quote.replace("，","，<注>"),
+        x=>x.quote=x.quote.replace("，","，未同意，"),
+    ]) {
+        const args=creditCases();
+        change(args[2].documents.find(d=>d.id===args[0][0].id).items.at(-1));
+        assert.throws(()=>reviewed(...args));
+    }
+});

@@ -245,6 +245,44 @@ def check(browser, width):
     expect(tray.locator("mark.cc-execution")).to_have_count(2)
     expect(page.get_by_label("条文口径")).to_have_value("debts")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    expect(page.get_by_role("button", name="授信调额 · 11 份")).to_have_count(0)
+    ask = "如甲方要求调整其授信额度，应向乙方提交授信额度的调整申请"
+    cut = "乙方有权随时调减授信额度"
+    notify = "并及时通知甲方"
+    cap = "除非甲方申请，乙方不得自行调增甲方授信额度"
+    for i, packet in enumerate(report["documents"]):
+        d = next(x for x in library["documents"] if x["id"] == packet["id"])
+        terms = [("request", ask)] if i % 2 else [("reduce", cut), ("notice", notify), ("increase", cap)]
+        quote = ("，".join(text for _, text in terms) + ("。" if i % 2 else "，按约办理。"))
+        packet["items"].append(dict(topic="credit", ordinal=1, label="第1条", firstPage=1, lastPage=1,
+                                    quote=quote, marks=[dict(text=text, role="creditChange", unit=key)
+                                                        for key, text in terms]))
+        d["conditionCount"] += 1
+        texts[d["id"]]["clauses"][0]["body"] += quote
+    page.goto(saved)
+    expect(matrix.locator("tbody tr")).to_have_count(8)
+    expect(matrix).to_contain_text("授信调额")
+    btn("授信调额 · 11 份").click()
+    if width < 500:
+        assert topics.evaluate_all("els=>els.length===8 && els.every(b=>b.offsetHeight<=60 && b.offsetWidth>=112)")
+    scope = page.get_by_label("条文口径")
+    for key in ("request", "notice"):
+        scope.select_option(key)
+        view.locator(".co-item button[aria-pressed=false]").first.click()
+    out = export(page, ".cc-view .cl-file-count button")
+    assert len(out) == 6 and all(r["结果通知原话"] == notify and r["自行调增限制原话"] == cap for r in out)
+    btn("并排对读").click()
+    page.reload()
+    expect(scope).to_have_value("notice")
+    expect(tray.locator("mark.cc-creditChange")).to_have_count(4)
+    for label, cells in [("客户申请", [ask, "摘录中未标出"]), ("结果通知", ["摘录中未标出", notify]),
+                         ("自行调增限制", ["摘录中未标出", cap])]:
+        row = tray.get_by_role("rowheader", name=label, exact=True).locator("..")
+        expect(row.locator("td")).to_have_text(cells)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    if width < 500:
+        tray.locator(".co-jumps button").last.click()
+        expect(tray.locator("thead th").last).to_be_in_viewport()
     report["searchKey"] = "b" * 64
     page.goto(link)
     expect(page.locator(".cl-pane")).to_contain_text("无法核对条件")

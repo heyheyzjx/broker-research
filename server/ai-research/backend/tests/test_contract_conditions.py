@@ -111,6 +111,77 @@ class Conditions(TestCase):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 marked(bad)
 
+    def test_credit_terms_in_one_numbered_part_retain_entire_notice_and_prior_debt(self):
+        action = "根据评级结果调减或取消甲方的授信额度"
+        record = "调整后的授信额度以乙方交易系统的记录为准"
+        prior = "调减或取消授信额度前已经发生的融资融券交易仍然有效"
+        proviso = "，约定的提前到期情形除外"
+        quote = "二、乙方有权根据甲方资信变化等因素对甲方重新进行信用评级，" + action + "，" + record + "；" + prior + proviso + "；"
+        item = dict(topic="credit", ordinal=4, quote=quote, firstPage=2, lastPage=2)
+
+        def add(packet, _):
+            packet["format"] = "contract-conditions/6"
+            packet["items"].append(item)
+
+        before, after = "授信约定：一、说明；", "三、其他。"
+        pages = [PAGES[0], PAGES[1] + before + quote + after]
+        for line in (before[:-1] + "，" + quote + after, before + quote + "但另有约定；" + after,
+                     before + quote + "四、例外。", before + quote + after + quote + after):
+            with self.subTest(line=line), self.assertRaises(ValueError):
+                self.load(data(add, pages=[PAGES[0], PAGES[1] + line]))
+        for change in (lambda p, d: p["items"].append(item),
+                       lambda p, d: (add(p, d), p["items"].append(dict(item)))):
+            with self.assertRaises(ValueError):
+                data(change, pages=pages)
+        values = data(add, pages=pages)
+        self.load(values)
+        with self.engine.connect() as con:
+            row = store.condition_report(con, values[0])["documents"][0]["items"][-1]
+        self.assertEqual(row["quote"], quote)
+        self.assertEqual(row["marks"], [dict(role="creditChange", unit=k, text=v)
+                                         for k, v in (("reduce", action), ("record", record), ("prior", prior))])
+
+    def test_credit_change_does_not_approve_requests_or_erase_exceptions(self):
+        def tag(text):
+            return [m["unit"] for m in conditions.markers(dict(topic="credit", quote=text))]
+
+        terms = "乙方有权根据甲方资信变化等因素，调整甲方的授信额度"
+        applications = "如客户要求调整其授信额度，应向乙方发起调整额度的申请，报乙方审批。"
+        before = "乙方调整、取消甲方的授信额度，应按照本合同约定的方式及时通知甲方；"
+        existing = "调整、取消授信额度前已经发生的融资融券交易仍然有效。"
+        limit = "乙方有权随时调减授信额度，并及时通知甲方，除非甲方申请，乙方不得自行调增甲方授信额度，按约办理。"
+        self.assertEqual(tag("第五条" + applications), ["request"])
+        self.assertEqual(tag(terms + "。"), ["adjust"])
+        self.assertEqual(tag("（七）" + before + existing), ["reduce", "notice", "prior"])
+        self.assertEqual(tag(limit), ["reduce", "notice", "increase"])
+        self.assertEqual(tag("乙方主动调整或甲方申请调整授信额度时，须确认最新数额。"), ["adjust", "request"])
+        self.assertEqual(tag("乙方有权随时根据甲方资信对甲方授信额度进行重新评估，根据评估情况适时调减或取消甲方已获得的授信额度，"
+                             "甲方应当随时通过交易系统自行查询授信额度变化情况，另按约办理。"), ["reduce", "lookup"])
+        for text in (
+            applications.replace("报乙方审批", "已自动批准"), applications.replace("客户", "乙方"),
+            limit.replace("不得", "可以"), limit.replace("除非甲方申请", "甲方无须申请"),
+            before + existing.replace("融资融券", "融资"), before + existing.replace("有效", "无效"),
+            terms + "，乙方将取消甲方的授信额度。", terms + "，甲方有权调整授信额度。",
+            terms + "，此规定作废。", terms.replace("调整", "不得调整") + "。", "旧版：" + applications,
+            before + existing + "新句。", terms + "，" + terms + "。", terms + "，无需通知甲方。",
+            "甲方违约的，乙方可以调低信用额度。", terms.replace("授信额度", "可用余额") + "。",
+        ):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                tag(text)
+
+    def test_issuer_actions_and_earlier_debts_keep_their_actors(self):
+        passage = ("乙方调整、取消甲方的授信额度，应按照本合同约定的方式及时通知甲方；"
+                   "调整、取消授信额度前已经发生的融资融券交易仍然有效，若乙方根据本合同约定要求提前到期的，甲方应提前了结该交易。")
+        proof = dict(topic="credit", quote=passage)
+        self.assertEqual([m["unit"] for m in conditions.markers(proof)], ["reduce", "notice", "prior"])
+        for actor, names in [("甲方", ("乙方", "丙方")), ("乙方", ("甲方", "丙方")), ("融资融券", ("期权",))]:
+            for pos in range(len(passage)):
+                if passage.startswith(actor, pos):
+                    for name in names:
+                        wrong = passage[:pos] + name + passage[pos + len(actor):]
+                        with self.subTest(pos=pos, name=name), self.assertRaises(ValueError):
+                            conditions.markers(dict(proof, quote=wrong))
+
     def test_closeout_quote_requires_execution_and_preserves_exceptions(self):
         order = "平仓卖出顺序原则上按照甲、乙的顺序进行"
         power = "享有对平仓顺序的全权决定权"
