@@ -1004,7 +1004,7 @@
                     return;
                 }
                 amendments ??= site.ContractAmendments.create({
-                    box, node, button, field, encodeTable, offer, initial, files, dates, difference, message,
+                    box, node, button, field, encodeTable, offer, initial, files, dates, difference, message, read, excerpt,
                     request: () => site.App.fetchJson(URL_BASE + "?amendments=true", {signal, cache: "no-store"}),
                     rerender: () => show("amendments"),
                     showHistory: doc => show("history", {row: doc})

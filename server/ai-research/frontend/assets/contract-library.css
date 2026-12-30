@@ -472,3 +472,18 @@ th:first-child .cl-pos { color: var(--accent); }
     .ca-across th:first-child { width: 51px; }
     .ca-across { min-width: calc(51px + var(--ca-count) * clamp(174px, 60vw, 288px)); }
 }
+
+.ca-locator { margin: 10px 0; padding: 10px 14px; background: var(--bg-soft); border-radius: 10px;
+    border: 1px solid var(--border); overflow-wrap: anywhere; }
+.ca-locator .cl-heading { margin: 0; }
+.ca-locations:not(:empty) { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 10px; }
+.ca-found { margin: 8px 0; padding: 10px 12px; background: var(--panel); border-radius: 8px; }
+.ca-found summary { scroll-margin-top: 72px; cursor: pointer; color: var(--accent); line-height: 1.8; }
+.ca-found summary span { margin-left: 12px; }
+.ca-found h4, .ca-found .cl-prose { margin: 10px 0; }
+.ca-found .cl-prose { max-height: min(44vh, 22rem); }
+.ca-locator .cl-actions { flex-wrap: wrap; }
+@media (max-width: 540px) {
+    .ca-locator, .ca-found { padding: 8px; }
+    .ca-found summary span { display: block; margin-left: 0; }
+}
