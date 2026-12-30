@@ -1,5 +1,6 @@
 import { runSample, runsView } from "./trigger-runs.js?v=episodes1";
 import { episodesView } from "./episodes.js";
+import { impactView } from "./window-impact.js";
 import { balanceView } from "./calendar-balance.js";
 import { pathPanel } from "./trajectory.js";
 import { check } from "../engine/common.js";
@@ -323,6 +324,7 @@ export function cohortView(s) {
     " 次，行情不足或期末停牌 " +
     counts.missing +
     " 次。";
+  if (s.impact) return impactView(s, r, controls, sampling);
   if (s.balance) return balanceView(s, r, controls, sampling);
   const byGroup = (title, g) => [title, pct(g.mean), g.n + " 次纳入", color(g.mean)];
   const logic = details(
@@ -338,6 +340,7 @@ export function cohortView(s) {
         flex(
           btn("cohort-runs", "首次与连续触发", { cls: "text" }) +
             btn("cohort-balance", "同期对照", { cls: "text" }) +
+            btn("cohort-impact", "核对窗口重叠", { cls: "text" }) +
             btn("export-cohorts", "导出汇总", { arg: "summary", icon: "down", disabled: !total }),
           "tight wrap",
         ),

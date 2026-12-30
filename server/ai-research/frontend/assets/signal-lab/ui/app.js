@@ -12,7 +12,8 @@ import { relativeView, relativeCSV } from "./relative.js?v=sessions1";
 import { sessionView, sessionCSV } from "./sessions.js";
 import { rollingView, rollingCSV, rollingSpec } from "./rolling.js";
 import { levelView, levelCSV } from "./levels.js?v=decisions1";
-import { cohortView, cohortCSV } from "./cohorts.js?v=episodes1";
+import { cohortView, cohortCSV } from "./cohorts.js?v=windows1";
+import { impactCSV } from "./window-impact.js";
 import { runCSV } from "./trigger-runs.js?v=episodes1";
 import { episodesCSV } from "./episodes.js";
 import { balanceCSV } from "./calendar-balance.js";
@@ -300,6 +301,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.pathDay = null;
     s.balance = null;
     s.runs = null;
+    s.impact = null;
     s.cohort = { mode: "all", horizon: 20, phase: 0, year: "", filter: "all" };
     s.events = null;
     s.eventExec = false;
@@ -418,6 +420,7 @@ export function launch(root, { worker, owner, offline = false }) {
     if (view !== "study" || mode !== "cohorts") {
       s.balance = null;
       s.runs = null;
+      s.impact = null;
     }
     s.paired = null;
     s.view = view;
@@ -908,12 +911,22 @@ export function launch(root, { worker, owner, offline = false }) {
           $('[data-input="' + input + '"]').focus({ preventScroll: true });
         }
         return;
+      case "impact-filter":
+        if (changed && !s.blind && s.view === "study" && s.tab === "cohorts" && s.impact) {
+          Object.assign(s.impact, { filter: v, selected: "", edge: "" });
+          clearPage();
+          render();
+          $('[data-input="impact-filter"]').focus({ preventScroll: true });
+          $(".cohort-ledger").scrollIntoView({ block: "start" });
+        }
+        return;
       case "cohort":
         if (changed && !s.blind && own(s.cohort, k)) {
           if (k === "horizon") s.cohort.phase = 0;
           if (k === "horizon" || k === "mode" || k === "phase") {
             s.pathDay = null;
             if (s.balance) s.balance.selected = "";
+            if (s.impact) Object.assign(s.impact, { filter: "all", selected: "", edge: "", back: 0, parent: 0 });
             if (s.runs) s.runs.kind = "all";
             s.cohort.year = "";
             s.cohort.filter = "all";
@@ -1422,8 +1435,36 @@ export function launch(root, { worker, owner, offline = false }) {
         if (s.tab === "attribution" && s.exitFilter) $(".exit-ledger")?.scrollIntoView({ block: "start" });
         if (s.tab === "forecast" && s.forecastRank) $(".rank-ledger")?.scrollIntoView({ block: "start" });
         return;
+      case "cohort-impact": {
+        check(!s.blind && s.view === "study" && s.tab === "cohorts" && !s.balance && !s.runs,
+          "请先打开触发与未触发");
+        const current = s.impact;
+        s.impact = current ? null : { filter: "all", selected: "", back: 0, parent: s.page };
+        s.page = current ? current.parent : 0;
+        render();
+        $('[data-act="cohort-impact"]').focus({ preventScroll: true });
+        if (s.impact) $(".impact-sheet").scrollIntoView({ block: "start" });
+        return;
+      }
+      case "impact-edge":
+      case "impact-span":
+        check(!s.blind && s.view === "study" && s.tab === "cohorts" && s.impact, "请先核对窗口重叠");
+        if (arg && !s.impact.selected && !s.impact.edge) s.impact.back = s.page;
+        s.impact.selected = act === "impact-span" ? arg : "";
+        s.impact.edge = act === "impact-edge" ? arg : "";
+        s.page = arg ? 0 : s.impact.back;
+        render();
+        $(".cohort-ledger").scrollIntoView({ block: "start" });
+        return;
+      case "impact-csv":
+        cleanOnly();
+        download(
+          s.result.code + "-" + s.cohort.horizon + "d-" + (s.impact?.edge || s.impact?.selected || "windows") + ".csv",
+          impactCSV(s), "text/csv;charset=utf-8",
+        );
+        return;
       case "cohort-runs":
-        check(!s.blind && s.view === "study" && s.tab === "cohorts" && !s.balance, "请先打开触发与未触发");
+        check(!s.blind && s.view === "study" && s.tab === "cohorts" && !s.balance && !s.impact, "请先打开触发与未触发");
         s.runs = s.runs ? null : { kind: "all" };
         clearPage();
         render();
@@ -1469,7 +1510,7 @@ export function launch(root, { worker, owner, offline = false }) {
         );
         return;
       case "cohort-balance":
-        check(!s.blind && s.view === "study" && s.tab === "cohorts" && !s.runs, "请先打开触发与未触发");
+        check(!s.blind && s.view === "study" && s.tab === "cohorts" && !s.runs && !s.impact, "请先打开触发与未触发");
         s.balance = s.balance ? null : { grain: "quarter", minimum: 1, weighting: "equal", selected: "" };
         clearPage();
         render();
