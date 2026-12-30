@@ -183,12 +183,21 @@
     function create(tools) {
         const {box, node, button, field, encodeTable, offer, initial, read, files, caption, dates,
             difference, message, rerender, compare, lookup, showHistory, types} = tools;
-        let position = null;
+        let position = null, sequence = null;
         let state = {ids: [], scope: "attention", query: "", key: ""};
-        const reset = docs => { state = {ids: docs.map(r => r.id), scope: "attention", query: "", key: ""}; };
+        const reset = docs => {
+            sequence = null;
+            state = {ids: docs.map(r => r.id), scope: "attention", query: "", key: ""};
+        };
         const change = docs => { reset(docs); rerender(); };
         const remember = () => {
             const params = new URLSearchParams({view: "contracts", category: "editions", tag: state.ids.join(".")});
+            if (sequence) {
+                params.set("mode", "sequence");
+                if (sequence.query) params.set("q", sequence.query);
+                history.replaceState(null, "", "?" + params);
+                return;
+            }
             if (state.scope !== "attention") params.set("scope", state.scope);
             if (state.query) params.set("q", state.query);
             if (state.key) params.set("name", state.key);
@@ -206,7 +215,22 @@
             const bar = node(box, "div", "cl-heading ce-tools");
             const firmsList = [...firms].map(([k, rows]) => [k, rows[0].broker + " · " + rows.length + " 份"]);
             const issuer = field(bar, "整版对照券商", firmsList, docs[0].legal);
-            issuer.onchange = () => change(choose(firms.get(issuer.value)));
+            issuer.onchange = () => {
+                const current = sequence;
+                reset(choose(firms.get(issuer.value)));
+                sequence = current;
+                rerender();
+            };
+            if (site.ContractChronology) {
+                button(bar, sequence ? "返回整版对照" : "历版变动", "cl-action ch-toggle", () => {
+                    // The active edit is normally held by the rendered pair.
+                    if (!sequence && position && position.key === state.key) state.segment = position.segment;
+                    sequence = sequence ? null : {query:state.query};
+                    rerender();
+                    box.querySelector(".ch-toggle")?.focus({preventScroll:true});
+                });
+            }
+            if (sequence) return;
             position = null;
             button(bar, "交换两版", "cl-action", () => {
                 // Same-number text comparisons are symmetric, even after filtering.
@@ -447,7 +471,7 @@
             node(box, "p", "cl-note ce-help", "优先核对包括同号差异、位置变化和待配对。不同条号只匹配两版中均唯一且不少于 8 个字符的相同正文。其余按同章同节同号查看。条号相同不代表含义相同，清单中一项可对应一条或两条原文。仅供定位，请以合同原件和修订公告为准。");
         }
 
-        function open({firms, first, row, prior, broker, valid}) {
+        function open({firms, first, row, prior, broker, valid, showSequence}) {
             if (!firms.size) {
                 message(box, "还没有同一法人可供对照的两份合同。可在版本演进查看原件。");
                 return;
@@ -457,12 +481,23 @@
                 state = {ids: initial.has("tag") ? initial.get("tag").split(".") : [],
                     scope: Object.hasOwn(labels, scope) ? scope : "attention",
                     query: (initial.get("q") || "").trim().slice(0,48), key: initial.get("name") || ""};
+                if (initial.get("mode") === "sequence") {
+                    if (!site.ContractChronology || !state.ids.length || state.key || initial.has("page")) {
+                        message(box, "历版变动入口不可用，请重新选择同一券商的两份合同。");
+                        button(box, "重新选择合同", "cl-action", () => change(choose([...firms.values()][0])));
+                        return;
+                    }
+                    sequence = {query: state.query};
+                }
                 if (state.key && initial.has("page")) {
                     const page = initial.get("page");
                     state.segment = /^[1-9]\d{0,5}$/.test(page) ? Number(page)-1 : -1;
                 }
             }
-            if (row && firms.get(row.legal)?.includes(row)) reset(choose(firms.get(row.legal), row, prior));
+            if (row && firms.get(row.legal)?.includes(row)) {
+                reset(choose(firms.get(row.legal), row, prior));
+                if (showSequence && site.ContractChronology) sequence = {query:""};
+            }
             if (!state.ids.length && !state.key) {
                 const lists = [...firms.values()];
                 reset(choose(lists.find(rows => rows[0].broker === broker) || lists[0]));
@@ -476,6 +511,21 @@
 
             chooser(firms, docs);
             remember();
+            if (sequence) {
+                site.ContractChronology.open({
+                    box, node, button, message, read, offer, encodeTable, caption, valid, labels, pairs, select,
+                    archive: tools.archive, legal: docs[0].legal, current: sequence, remember, retry: rerender,
+                    choose({older, newer}, scope) {
+                        const query = sequence.query;
+                        reset([older.doc, newer.doc]);
+                        state.scope = scope;
+                        state.query = query;
+                        rerender();
+                        box.querySelector(".ch-toggle")?.focus({preventScroll:true});
+                    }
+                });
+                return;
+            }
             const hint = node(box,"p","cl-hint","正在读取两份存档…");
             Promise.all(docs.map(read)).then(versions => {
                 if (!valid()) return;

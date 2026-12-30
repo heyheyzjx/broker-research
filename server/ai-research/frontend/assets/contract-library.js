@@ -427,6 +427,11 @@
             const indexedDates = visible.some(listingEvidence);
             const contracts = visible.filter(r => r.kind === "contract");
             if (contracts.length) {
+                const candidate = contracts.find(d => editionGroups.get(d.legal)?.includes(d));
+                if (candidate && site.ContractChronology && contracts.every(d => d.legal === candidate.legal)) {
+                    button(controls, "历版变动", "cl-action", () =>
+                        show("editions", {row:candidate, sequence:true, scroll:true}));
+                }
                 button(controls, "导出主合同日期", "cl-link",
                     () => offer(dateReview(contracts, byId, encodeTable), "主合同日期核对"));
             }
@@ -1015,7 +1020,7 @@
                 }
                 revisions ??= site.ContractEditions.create({
                     box, node, button, field, encodeTable, offer, initial, read, files, caption, dates,
-                    difference, message, types: TYPES, lookup: key => byId.get(key),
+                    difference, message, types: TYPES, archive: all, lookup: key => byId.get(key),
                     rerender: () => show("editions"),
                     showHistory: doc => show("history", {row: doc}),
                     compare(docs, left, right) {
@@ -1024,7 +1029,7 @@
                         show("compare", {scroll: true});
                     }
                 });
-                revisions.open({firms: editionGroups, first: opts.first, row, prior: opts.prior,
+                revisions.open({firms: editionGroups, first: opts.first, row, prior: opts.prior, showSequence:opts.sequence,
                     broker: broker || selectedBroker(), valid: () => valid(token)});
                 if (opts.scroll) nav.scrollIntoView({block: "start"});
                 return;
