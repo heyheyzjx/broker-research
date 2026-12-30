@@ -157,16 +157,20 @@ export function pathCSV(s) {
 // The final session may overshoot it. Keep both the high and the trough in range.
 function curve(r, p) {
   const values = r.days.slice(p.peak, p.end + 1).map((d) => (d.equity - r.days[p.peak].equity) / r.days[p.peak].equity);
-  const floor = values[p.descent],
+  return riskCurve(values, p.descent, "相对前高的逐日权益变化，谷底 " + date(r, p.trough) + "，深度 " + depthLabel(p.depth));
+}
+
+export function riskCurve(values, descent, description) {
+  const floor = values[descent],
     top = Math.max(0, values.at(-1));
   const x = (i) => round((1000 * i) / (values.length - 1), 2);
   const y = (value) => round(9 + (114 * (top - value)) / (top - floor), 2);
   const path = values.map((v, i) => x(i) + " " + y(v)).join(" L");
   const line = y(0),
-    bottom = x(p.descent);
+    bottom = x(descent);
   return (
     '<div class="dd-curve"><svg viewBox="0 0 1000 132" preserveAspectRatio="none" role="img" aria-label="' +
-    h("相对前高的逐日权益变化，谷底 " + date(r, p.trough) + "，深度 " + depthLabel(p.depth)) +
+    h(description) +
     '"><path fill="var(--tint)" d="M' +
     path +
     " L1000 " +
