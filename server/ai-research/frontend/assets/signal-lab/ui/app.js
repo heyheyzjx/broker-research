@@ -25,7 +25,8 @@ import { carryCSV } from "./carry.js";
 import { pairedCSV } from "./paired.js";
 import { touchCSV } from "./first-touch.js";
 import { executionCSV } from "./disposition.js?v=episodes1";
-import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=capital1";
+import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=fees1";
+import { pressureCSV } from "./cost-pressure.js";
 import { traceCSV } from "./rule-trace.js";
 import { revisionCSV } from "./vintages.js";
 import { capitalCSV, capitalsInput } from "./capital.js";
@@ -1059,6 +1060,11 @@ export function launch(root, { worker, owner, offline = false }) {
     if (focus) $('[data-input="' + focus + '"]')?.focus();
   }
   function exportExperiment() {
+    if (s.experiment?.kind === "cost") {
+      cleanOnly();
+      download(s.result.code + "-comparison.csv", pressureCSV(s), "text/csv;charset=utf-8");
+      return;
+    }
     const data = csv(
       [
         "研究编号",
@@ -1763,9 +1769,12 @@ export function launch(root, { worker, owner, offline = false }) {
       }
       case "export-experiment":
         return exportExperiment();
-      case "variant":
+      case "variant": {
         cleanOnly();
-        return rerun(s.experiment.results[+arg].request);
+        const selected = s.experiment.results[+arg];
+        check(selected?.request && !selected.skipped, "此档未执行，无法载入");
+        return rerun(selected.request);
+      }
       case "walk":
         cleanOnly();
         s.walk = await compute("walk", { ...s.gate, models: comparisonModels() });

@@ -22,7 +22,7 @@ export function contribution(gap, capital) {
   return sign + magnitude / scale + "." + String(magnitude % scale).padStart(8, "0");
 }
 
-function movement(previous, day, orders) {
+export function movement(previous, day, orders) {
   const id = day.execution;
   const order = id == null ? null : orders[id - 1];
   check(id === null || (id > 0 && order?.id === id && order.execution === day.date), "成交记录与交易日不符", day.date);

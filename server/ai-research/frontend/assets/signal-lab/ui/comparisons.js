@@ -1,6 +1,7 @@
 import { carryView } from "./carry.js";
 import { traceView } from "./rule-trace.js";
 import { capitalView } from "./capital.js";
+import { pressureView } from "./cost-pressure.js";
 import { revisionsView } from "./vintages.js";
 import { timingView, timingResults } from "./timing.js?v=vintages1";
 import {
@@ -138,6 +139,7 @@ function results(s) {
     : "";
   return (
     matrix(s) +
+    (x.kind === "cost" ? pressureView(s) : "") +
     panel(
       heading("与当前方案对比", btn("export-experiment", "导出 CSV", { icon: "down" }), subtitle) +
         table(
@@ -212,7 +214,7 @@ export function experiments(s) {
       capital: "按各档本金独立回测，查看整手约束、投入比例和最低佣金对实际成交的影响。",
       timing: "同一标的、区间、规则和成本，只改每天决策的时间。核对哪些资料晚到，信号与成交有何变化。",
       parameters: "一次调整一个或两个参数。用逗号分隔测试值，最多 60 个组合。",
-      cost: "对佣金、最低佣金和滑点施加 0、1.5、2、3 倍压力。滑点取整至最近一档。",
+      cost: "对佣金、最低佣金和滑点施加 0、1.5、2、3 倍压力。佣金取到 0.1 基点，最低佣金取到分，滑点取整档。半档向上取整。",
       phase: "复核间隔保持 " + s.result.request.settings.interval + " 日，依次平移首次复核日，比较启动时点的影响。",
     }[c.kind];
     const names = axisNames(s);
