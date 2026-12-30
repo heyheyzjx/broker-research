@@ -1,7 +1,13 @@
 """管理后台 RBAC API：用户 / 角色 / 菜单 / AIHOT 信源管理。所有端点均要求 admin 角色。"""
+import json
+from pathlib import Path
+
 from fastapi import APIRouter, Body, HTTPException, Query, Request, Response
 
+from fastapi.responses import JSONResponse
+
 from app import aihot_admin
+from app.access import RELEASE_MENU_CODES
 from app.aihot_admin import (AIHOTAdminConfigError, AIHOTAdminSecurityError,
                              AIHOTAdminUpstreamError)
 from app.deps import SessionLocal, require_admin
@@ -9,6 +15,21 @@ from app.models import Menu, Role, RoleMenu, User, UserRole
 from app.security import hash_password
 
 router = APIRouter()
+RELEASES = Path(__file__).resolve().parents[1] / "data" / "releases.json"
+
+
+@router.get("/admin/releases")
+def admin_releases(request: Request):
+    """完整站点更新记录，独立于券商的交易终端版本数据。"""
+    require_admin(request)
+    try:
+        releases = json.loads(RELEASES.read_bytes())
+        if not isinstance(releases, list) or not all(isinstance(r, dict) for r in releases):
+            raise ValueError()
+    except (OSError, ValueError):
+        raise HTTPException(status_code=503, detail="系统版本记录暂不可用") from None
+    return JSONResponse(releases, headers={"Cache-Control": "private, no-store",
+                                         "Vary": "Cookie", "X-Content-Type-Options": "nosniff"})
 
 
 def _ids(payload_value, label: str) -> list:
@@ -32,7 +53,7 @@ def _checked_roles(db, role_ids) -> list:
 
 def _checked_menus(db, menu_ids) -> list:
     ids = _ids(menu_ids, "menu_ids")
-    if ids and db.query(Menu).filter(Menu.id.in_(ids)).count() != len(ids):
+    if ids and db.query(Menu).filter(Menu.id.in_(ids), ~Menu.code.in_(RELEASE_MENU_CODES)).count() != len(ids):
         raise HTTPException(status_code=400, detail="menu_ids 含不存在的菜单")
     return ids
 
@@ -53,8 +74,9 @@ def _user_dict(db, user: User) -> dict:
 
 
 def _role_dict(db, role: Role) -> dict:
-    menu_ids = [r[0] for r in db.query(RoleMenu.menu_id)
-                .filter(RoleMenu.role_id == role.id).order_by(RoleMenu.menu_id).all()]
+    menu_ids = [r[0] for r in db.query(RoleMenu.menu_id).join(Menu, Menu.id == RoleMenu.menu_id)
+                .filter(RoleMenu.role_id == role.id, ~Menu.code.in_(RELEASE_MENU_CODES))
+                .order_by(RoleMenu.menu_id).all()]
     return {"id": role.id, "code": role.code, "name": role.name,
             "note": role.note, "menu_ids": menu_ids}
 
@@ -240,7 +262,7 @@ def admin_menus(request: Request):
     require_admin(request)
     db = SessionLocal()
     try:
-        menus = db.query(Menu).order_by(Menu.sort_order, Menu.id).all()
+        menus = db.query(Menu).filter(~Menu.code.in_(RELEASE_MENU_CODES)).order_by(Menu.sort_order, Menu.id).all()
         return [{"id": m.id, "parent_id": m.parent_id, "code": m.code,
                  "name": m.name, "path": m.path, "sort_order": m.sort_order}
                 for m in menus]

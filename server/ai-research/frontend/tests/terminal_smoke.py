@@ -248,7 +248,10 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
         assert sum("/apps/channels?" in u for u in calls) == 1
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.goto(base+"versions.html")
+        page.wait_for_url(demo_origin + "/admin-versions.html")
         page.wait_for_selector(".ver-change")
+        assert not any("/assets/releases.json" in url for url in calls)
+        assert any("/api/admin/releases" in url for url in calls)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert page.evaluate("""[...document.querySelectorAll('.ver-changes')].every(
             grid => Math.max(...[...grid.children].map(x=>x.getBoundingClientRect().right))

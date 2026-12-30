@@ -16,7 +16,8 @@ from fastapi.staticfiles import StaticFiles
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "frontend"
 PAGES = ["/broker-research.html", "/briefdesk.html", "/signals.html", "/admin.html", "/broker-terminal.html"]
-PAGES.extend(f"/broker-{name}.html" for name in ("feed","margin","wealth","orgs","versions"))
+PAGES.extend(f"/broker-{name}.html" for name in ("feed","margin","wealth","orgs"))
+PAGES.append("/admin-versions.html")
 CN = timezone(timedelta(hours=8))
 NAMES = ["云岫证券", "松屿证券", "晴湾证券", "星桥证券"]
 NEWS = [
@@ -72,7 +73,7 @@ def main():
 
     @app.get("/{page}.html")
     def render(page: str):
-        if f"/{page}.html" not in PAGES:
+        if f"/{page}.html" not in PAGES and page != "broker-versions":
             raise HTTPException(404)
         html = (WEB / f"{page}.html").read_text()
         banner = """<div data-preview style="background:#fff1cc;color:#724512;padding:8px 14px;
@@ -139,6 +140,17 @@ def main():
                     industry=dict(top5=ranks[:5], bottom5=ranks[:4:-1],
                                   stage_dist=[dict(stage="升温", count=4), dict(stage="降温", count=6)],
                                   stance=dict(ok=3, caution=4, avoid=3)))
+
+    @app.get("/api/admin/releases")
+    def releases():
+        # Only fictitious data, including when previewing an assembled site.
+        return [{"version": "v0.0.2", "title": "演示更新", "date": "2026-01-01",
+                 "status": "演示", "summary": "仅供检查布局。",
+                 "changes": [{"type": "新增", "items": ["示例变化 " + str(i) for i in range(1, 7)]},
+                             {"type": "优化", "items": ["示例界面"]}]},
+                {"version": "v0.0.1", "title": "演示开始", "date": "2025-12-31",
+                 "status": "演示", "summary": "示例首版。",
+                 "changes": [{"type": "优化", "items": ["示例记录"]}]}]
 
     @app.get("/api/admin/operations")
     def operations():
