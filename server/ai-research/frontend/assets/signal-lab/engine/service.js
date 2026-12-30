@@ -1,4 +1,5 @@
-import { check } from "./common.js";
+import { check, stable } from "./common.js";
+import { fixedReview } from "./fixed-review.js";
 import { fromCSV, parseCSV } from "./csv.js";
 import { inspectValue } from "./data.js";
 import { sessions } from "./sessions.js";
@@ -13,6 +14,10 @@ import { template } from "./templates.js";
 import { demonstration } from "./demo.js";
 import { calibrate, stability, study } from "./analytics.js?v=groups1";
 import { verifyReport, packageReport, sourceFiles, ledgerFiles, recipe, readRecipe } from "./archive.js?v=paths1";
+
+// One value per live account. A later walk replaces the earlier scorecard, and
+// a fresh account cannot reuse it even if both runs have identical settings.
+const latestWalk = new WeakMap();
 
 // A study is isolated to the current tab. A failed preview or backtest never overwrites the active run.
 export class Workspace {
@@ -150,8 +155,15 @@ export class Workspace {
         return compareRevisions(lab, result, args);
       case "experiment":
         return lab.experiment(result.request, args, progress);
-      case "walk":
-        return lab.walk(result.request, args, progress);
+      case "walk-fixed":
+        check(latestWalk.has(result) && latestWalk.get(result) === stable(args.walk),
+          "前推结果与本轮计算不符，请重新执行前推");
+        return fixedReview(lab, result, args);
+      case "walk": {
+        const walk = lab.walk(result.request, args, progress);
+        latestWalk.set(result, stable(walk));
+        return walk;
+      }
       case "freeze":
         return lab.freeze({ ...result.request, end: args.date || result.to });
       case "extend": {

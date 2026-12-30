@@ -32,6 +32,7 @@ import {
 } from "./elements.js";
 import { sampleSummary, accountTable, points } from "./evidence.js?v=decisions1";
 import { stabilityView } from "./stability.js";
+import { fixedView } from "./fixed-review.js";
 import { check, idFor } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
 import { orderStatus, sides } from "../engine/archive.js?v=paths1";
@@ -394,6 +395,7 @@ function walkMatrix(s) {
       (valid.length
         ? '<p class="lab-sub">触发按复核日五层通过计数，只在各段内观察随后 20 个交易日。超额按策略净收益减同期持有计算。</p>'
         : "") +
+      fixedView(s) +
       stabilityView(s) +
       cards.join(""),
   );
