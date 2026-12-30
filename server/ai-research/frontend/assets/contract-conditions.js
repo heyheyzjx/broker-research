@@ -2,18 +2,21 @@
  * not a derived threshold: two issuers can use the same percentage for different tests. */
 (function (site) {
     "use strict";
-    const topics = {renewal:"合约展期", withdrawal:"提取担保物", cure:"追保期限", interest:"融资计息", repayment:"融资还款", closeout:"强平执行"};
+    const topics = {renewal:"合约展期", withdrawal:"提取担保物", cure:"追保期限", interest:"融资计息", repayment:"融资还款", closeout:"强平执行", credit:"授信调额"};
     const roles = {term:"每次展期", before:"提取条件", after:"提取后", trigger:"触发情形", response:"补足或恢复期限",
-        principal:"融资金额依据", rate:"利率与折算", scenario:"还款场景", execution:"强平执行依据"};
+        principal:"融资金额依据", rate:"利率与折算", scenario:"还款场景", execution:"强平执行依据", creditChange:"调额约定"};
     const units = {months:"月", calendar:"自然日", days:"天（类型未注明）", rule:"引述规定",
         percent:"百分比", line:"约定比例或提取线", basis:"原文条件",
         specified:"按约定或通知", session:"交易日内", close:"收盘前", clock:"具体时刻",
         operand:"原文金额项", per360:"摘录中除以 360", per365:"摘录中除以 365", daily:"按日表述",
         sale:"卖券还款", cash:"现金直接还款", loans:"多笔或逐笔偿还", sold:"卖出未了结合约的证券",
         debts:"融资与融券负债的先后", funds:"融资平仓的还款步骤", assets:"证券卖出顺序原则",
-        discretion:"顺序决定权", choice:"品种和数量选择"};
-    const labels = topic => topic === "closeout" ? ["execution"] : topic === "repayment" ? ["scenario"] : topic === "interest" ? ["principal","rate"] : topic === "cure" ? ["trigger","response"] : topic === "renewal" ? ["term"] : ["before","after"];
-    const scales = topic => topic === "closeout" ? ["debts","funds","assets","discretion","choice"] :
+        discretion:"顺序决定权", choice:"品种和数量选择",
+        adjust:"券商调整", reduce:"调减或取消相关约定", request:"客户申请", increase:"自行调增限制",
+        notice:"结果通知", record:"系统记录", lookup:"自行查询", prior:"调整前的交易或合约"};
+    const labels = topic => topic === "credit" ? ["creditChange"] : topic === "closeout" ? ["execution"] : topic === "repayment" ? ["scenario"] : topic === "interest" ? ["principal","rate"] : topic === "cure" ? ["trigger","response"] : topic === "renewal" ? ["term"] : ["before","after"];
+    const scales = topic => topic === "credit" ? ["adjust","reduce","request","increase","notice","record","lookup","prior"] :
+        topic === "closeout" ? ["debts","funds","assets","discretion","choice"] :
         topic === "repayment" ? ["sale","cash","loans","sold"] : topic === "interest" ? ["per360","per365","daily"] : topic === "cure" ? ["session","close","clock","specified"] :
         topic === "renewal" ? ["months","calendar","days","rule"] : ["percent","line"];
     const title = doc => [doc.broker,doc.version || doc.published || doc.effective || doc.title].join(" · ");
@@ -21,12 +24,14 @@
     const stamp = r => r.firstPage ? "PDF 第 " + r.firstPage +
         (r.lastPage === r.firstPage ? "" : "–" + r.lastPage) + " 页" : "DOCX 无固定页码";
     const interestWarning = "仅核对计息片段。原件的求和符号、上下标或图形可能未转为文字，请打开原件核算。";
+    const creditNote = "每版选一处原句或完整分项，可对应多个口径。对读只列已选摘录涉及的口径，导出空白表示未标出。申请需看审批约定，通知与自行查询分开看。存量交易还要核对提前到期、展期及例外。未标记的内容可在整条或其他条款中查找。";
     const closeoutNote = "每版展示一处强平执行约定。同段有两种口径时可分别筛到，份数不宜相加。负债先后、卖出次序和选择权应分开看，请打开整条与原件核对触发条件、调整权及例外。";
     const repaymentNote = "只标出一处还款场景。请同时核对指定合约、剩余款项、公告和例外，勿将融券还券或卖出担保品的约定套用于卖券还款。";
     const transcription = ({doc,item}) => !doc.outline ? "" : doc.outline.marks.some(m=>m.ordinal === item.ordinal) ?
         "按 PDF 字形转写，本条含原件疑字，请核原件" : "按 PDF 字形转写，请核原件";
     const special = row => [transcription(row),row.item.topic==="interest" && interestWarning,
-        row.item.topic==="repayment" && repaymentNote,row.item.topic==="closeout" && closeoutNote].filter(Boolean).join("。");
+        row.item.topic==="repayment" && repaymentNote,row.item.topic==="closeout" && closeoutNote,
+        row.item.topic==="credit" && creditNote].filter(Boolean).join("。");
     const fold = s => s.normalize("NFKC").replace(/\s+/g,"").toLowerCase();
     const cn = new Intl.Collator("zh-CN",{numeric:true});
     const size = 8;
@@ -62,11 +67,41 @@
         }
     }
 
+    function credit({quote,marks}) {
+        const types = {
+            adjust:/^(?:乙方主动调整|调整甲方的授信额度|对甲方授信额度进行调整|综合确定或调整对甲方的授信额度)$/,
+            reduce:/^(?:(?:根据评级结果|乙方)?调减或取消甲方的(?:融资)?授信额度|乙方调整、取消甲方的授信额度|调整或取消对甲方的授信额度|乙方有权随时调减授信额度|根据评估情况适时调减或取消甲方已获得的授信额度|若乙方确认需要调整并降低甲方授信额度的，将在[1-9][0-9]?个交易日内对甲方授信额度进行重新评估)$/,
+            request:/^(?:如客户要求调整其授信额度，应向乙方[^，。；]{1,36}申请[^，。；]{0,16}，报乙方审批|如甲方要求调整其授信额度，应向乙方提交授信额度的调整申请|甲方申请调整授信额度|甲方也可要求提高其授信额度并向乙方申请，乙方同意后双方按新的授信额度执行|甲方申请变更授信额度应向乙方提交申请，乙方经审批同意后予以调整)$/,
+            increase:/^除非甲方申请，乙方不得自行调增甲方授信额度$/,
+            notice:/^(?:乙方应根据合同约定的通知送达方式|应及时按合同约定的通知送达方式|乙方将根据本合同约定及时|应按照本合同约定的方式及时|乙方将按照本合同第[一二三四五六七八九十]+节约定的方式|但应及时|并及时)通知甲方(?:授信额度调整结果|授信调整结果)?$/,
+            record:/^调整后的(?:授信|信用)额度以乙方(?:融资融券交易管理|交易)?系统(?:记录的|的记录)为准$/,
+            lookup:/^甲方应当随时通过交易系统自行查询授信额度变化情况$/,
+            prior:/^(?:(?:调减或取消|调整或取消|调整、取消)授信额度前已经发生的融资融券交易仍然有效|调减或取消融资授信额度前已经发生的融资交易仍然有效|调减或取消授信额度前已经发生的融资融券合约仍有效|调整授信额度前已发生的融资融券合约仍然有效)$/
+        };
+        check(!/[\s<>\p{C}]/u.test(quote) && quote.includes("授信额度") && /^[^。]+[。；]$/u.test(quote));
+        check(!/不适用|不同意|未同意|无效|失效|作废|撤销|乙方无权|不得调整|不得申请|不予|旧版|删除/.test(quote));
+        const keys = marks.map(m=>m.unit);
+        check(["request","request/record","adjust","adjust/notice","adjust/request","reduce/prior","reduce/record",
+            "reduce/record/prior","reduce/notice","reduce/notice/record/prior","reduce/notice/prior",
+            "reduce/notice/increase","reduce/lookup","notice/record/prior","prior"].includes(keys.join("/")));
+        for (const [cue,unit] of [[/仍然?有效/,"prior"],[/通知甲方/,"notice"],[/为准/,"record"],
+            [/调增/,"increase"],[/自行查询/,"lookup"]]) check(cue.test(quote) === keys.includes(unit));
+        let other = quote;
+        for (const {role,unit,text} of marks) {
+            check(role==="creditChange" && Object.hasOwn(types,unit) && typeof text==="string" &&
+                types[unit].test(text) && quote.split(text).length === 2);
+            other = other.replace(text," ");
+        }
+        const links = /授信额度(?:生效|下发)后，|甲方的授信额度调整后，|调整无需甲方同意；|甲方具体授信调整的原因|按调整后的标准执行|认可调整后的授信额度|授信额度使用情况|对甲方授信额度进行重新评估|未及时了解其授信额度变化/gu;
+        check(!/调整|取消|调减|调增|调低|调高|上调|下调|降低|提高|增加|减少|变更|通知|查询|申请|重新评估|授信额度|信用额度/.test(other.replace(links,"")));
+    }
+
     function spans(item) {
         check(typeof item.quote === "string" && item.quote.length <= 640 &&
-            (item.topic==="interest" || item.topic==="closeout" || item.quote.endsWith("。")));
+            (item.topic==="interest" || item.topic==="closeout" || item.topic==="credit" || item.quote.endsWith("。")));
         check(Array.isArray(item.marks) && item.marks.length && item.marks.length <= 6);
         if (item.topic === "closeout") execution(item);
+        if (item.topic === "credit") credit(item);
         if (item.topic === "repayment") {
             const a = item.marks[0], patterns = {
                 cash:/^选择“现金直接还款”方式$/,
@@ -136,7 +171,8 @@
             check(d && /^[a-f0-9]{32}$/.test(d.id) && !seen.has(d.id) && d.verified === true && d.retained === false &&
                 d.kind === "contract" && d.state === "indexed" && Number.isSafeInteger(d.count) &&
                 /^[a-f0-9]{64}$/.test(d.readingKey) && packet.readingKey === d.readingKey &&
-                Array.isArray(packet.items) && [1,2,3,4,5,6].includes(d.conditionCount) && packet.items.length === d.conditionCount);
+                Array.isArray(packet.items) && Number.isSafeInteger(d.conditionCount) && d.conditionCount > 0 &&
+                d.conditionCount <= Object.keys(topics).length && packet.items.length === d.conditionCount);
             seen.add(d.id);
             const kinds = new Set();
             for (const item of packet.items) {
@@ -170,23 +206,29 @@
         return ids.map(id=>index.get(id));
     }
 
+    // Keep like-for-like phrases on the same line regardless of their order in the contract.
+    const wording = (item,key) => item.marks.find(mark=>mark.unit === key)?.text || "";
+    const creditKeys = rows => scales("credit").filter(key=>rows.some(({item})=>item.topic==="credit" && wording(item,key)));
+
     function csv(rows,encode) {
         const extra = rows.some(r=>r.item.topic === "cure");
         const interest = rows.some(r=>r.item.topic === "interest");
         const repayment = rows.some(r=>r.item.topic === "repayment");
+        const creditFields = creditKeys(rows);
         const closeout = rows.some(r=>r.item.topic === "closeout");
         const keys = ["term","before","after",...(extra ? ["trigger","response"] : []),...(interest ? ["principal","rate"] : []),
-            ...(repayment ? ["scenario"] : []),...(closeout ? ["execution"] : [])];
+            ...(repayment ? ["scenario"] : []),...(closeout ? ["execution"] : []),...(creditFields.length ? ["creditChange"] : [])];
         const column = (item,k) => item.marks.filter(m=>m.role === k).map(m=>m.text).join("　/　");
         return encode(["主题","券商","公示全称","原件","版本","发布日","生效或适用日","所在条","页码",
             "每次展期原话","提取条件原话","提取后原话",...(extra ? ["追保触发原话","补足或恢复期限原话"] : []),
             ...(interest ? ["融资金额依据原文","利率与折算原文"] : []),
-            ...(repayment ? ["还款场景原话"] : []),...(closeout ? ["强平执行原话"] : []),"表述口径（依文序）","条文摘录（已合并空白）",
+            ...(repayment ? ["还款场景原话"] : []),...(closeout ? ["强平执行原话"] : []),
+            ...(creditFields.length ? ["调额约定原话"] : []),...creditFields.map(k=>units[k]+"原话"),"表述口径（依文序）","条文摘录（已合并空白）",
             "转写提示","入库日","存档编号","文字版本","官网原文","附件序号"],
         rows.map(r=>{
             const {doc:d,item:t} = r;
             return [topics[t.topic],d.broker,d.legal,d.title,d.version,d.published,d.effective,t.label,stamp(t),
-                ...keys.map(k=>column(t,k)),t.marks.map(m=>roles[m.role]+" · "+units[m.unit]).join("、"),
+                ...keys.map(k=>column(t,k)),...creditFields.map(k=>wording(t,k)),t.marks.map(m=>roles[m.role]+" · "+units[m.unit]).join("、"),
                 t.quote,special(r),d.archived,"d-"+d.id,"t-"+d.readingKey,d.url,d.attachmentNumber];
         }));
     }
@@ -195,6 +237,7 @@
         const valid = !params.get("name") || params.get("name") === revision;
         const available = {...topics};
         if (!rows.some(r=>r.item.topic==="repayment")) delete available.repayment;
+        if (!rows.some(r=>r.item.topic==="credit")) delete available.credit;
         if (!rows.some(r=>r.item.topic==="closeout")) delete available.closeout;
         const first = Object.keys(available).find(k=>rows.some(r=>r.item.topic === k));
         const requested = params.get("topic");
@@ -284,7 +327,13 @@
                 node(cell,"div","",doc.title);
                 editorial(cell,doc);
             });
-            for (const role of labels(topic)) line(roles[role],(cell,{item})=>{
+            if (topic === "credit") {
+                for (const key of creditKeys(picked)) line(units[key],(cell,{item})=>{
+                    const phrase = wording(item,key);
+                    if (phrase) node(cell,"strong","",phrase);
+                    else node(cell,"span","cl-date","摘录中未标出");
+                });
+            } else for (const role of labels(topic)) line(roles[role],(cell,{item})=>{
                 const hits = item.marks.filter(m=>m.role === role);
                 if (!hits.length) node(cell,"span","cl-date","摘录中未标出");
                 for (const m of hits) {
@@ -311,7 +360,7 @@
                 return;
             }
             node(body,"p","cl-note",total+" 份主合同中，本项已核 "+group.length+" 份，涉及 "+firms(group)+" 家券商。"+
-                (topic === "closeout" ? closeoutNote :
+                (topic === "credit" ? creditNote : topic === "closeout" ? closeoutNote :
                     topic === "repayment" ? "按标出的还款场景筛选，可搜索“先到期”“指定合约”等原话。"+repaymentNote :
                     topic === "interest" ? "按融资利息原文对读，不推断客户实际利率。“按日表述”仅指所摘片段未列出折算除数。"+interestWarning :
                     topic === "cure" ? "按客户补足或恢复的期限措辞筛选。留意起算日、到账条件、转账截止时间及紧急情形。通知日、平仓日另看原文。" :
