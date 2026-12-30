@@ -95,6 +95,53 @@ class AmendmentCatalog(TestCase):
         with self.assertRaises(ValueError):
             amendments.check_file(data, "pdf", 2)
 
+    def test_reason_layouts_keep_blank_cells_and_physical_worksheet_positions(self):
+        for media, sheet, before, after, columns in (
+            ("xls", 1, "修订前", "修订后", (5, 6, 7)),
+            ("xls", 2, "修订前", "修订后", (3, 4, 5)),
+            ("xlsx", 1, "修订前", "修订后", (5, 7, 9)),
+            ("xlsx", 1, "现行条款", "修订后条款", (2, 3, 4)),
+        ):
+            with self.subTest(media=media, sheet=sheet, columns=columns):
+                data = revised(fixture())
+                data.update(format="margin-amendments/3", beforeHeading=before, afterHeading=after,
+                            noteHeading="修订依据或原因", beforeColumn=columns[0], afterColumn=columns[1],
+                            noteColumn=columns[2], rows=[
+                                dict(page=0, table=sheet, row=4, label="一", action="", before="", after="旧例", note=""),
+                                dict(page=0, table=sheet, row=6, label="二", action="", before="条文", after="", note="甲"),
+                                dict(page=0, table=sheet, row=7, label="", action="", before="甲", after="乙", note="")])
+
+                def validate(candidate, kind="comparison"):
+                    return amendments.validate(candidate, FULL, "b"*64, kind)
+
+                self.assertEqual(validate(data), len("一旧例二条文甲甲乙"))
+                amendments.check_file(data, media, 0)
+                shown = amendments.public_table(data)
+                self.assertEqual(shown, {k: v for k, v in data.items() if k not in {"digest", "legal"}})
+                for wrong in {"pdf", "docx", "xls", "xlsx"} - {media}:
+                    with self.assertRaises(ValueError):
+                        amendments.check_file(data, wrong, 0)
+                with self.assertRaises(ValueError):
+                    amendments.check_file(data, media, 1)
+                with self.assertRaises(ValueError):
+                    validate(data, "notice")
+                for override in (dict(noteColumn=columns[2] + 1), dict(afterColumn=float(columns[1])),
+                                 dict(noteHeading="修订说明"), dict(beforeHeading=after, afterHeading=before),
+                                 dict(format="margin-amendments/2"), dict(format="margin-amendments/1")):
+                    with self.assertRaises(ValueError):
+                        validate({**data, **override})
+                for override in (dict(table=3-sheet), dict(row=3), dict(page=1), dict(action="新增"),
+                                 dict(after=""), dict(before="旧例"), dict(note=None), dict(note=" "),
+                                 dict(note="伪\u202e造"), dict(note="甲"*2001)):
+                    case = deepcopy(data)
+                    case["rows"][0].update(override)
+                    with self.assertRaises(ValueError):
+                        validate(case)
+                case = deepcopy(data)
+                del case["rows"][0]["note"]
+                with self.assertRaises(ValueError):
+                    validate(case)
+
     def test_separate_explanation_column_never_infers_a_change_type(self):
         data = revised(fixture())
         data.update(format="margin-amendments/2", beforeHeading="原合同条款", afterHeading="修改后合同条款",

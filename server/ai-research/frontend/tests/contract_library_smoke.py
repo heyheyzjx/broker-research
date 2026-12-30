@@ -858,6 +858,18 @@ def revisions(browser, width):
     expect(page.locator(".ca-area")).to_have_count(0)
     page.get_by_text("查看全部修订").click()
     expect(page.locator(".ca-result")).to_contain_text("4 行匹配")
+    # A separate basis column exists, even on rows where the source left it blank.
+    updated.update(format="margin-amendments/3", beforeHeading="修订前", afterHeading="修订后",
+                   noteHeading="修订依据或原因", beforeColumn=5, afterColumn=7, noteColumn=9)
+    updated["rows"][0].update(row=4, before="原条约定确认期限", after="", note="")
+    page.goto(PAGE + "?view=contracts&category=amendments&q=确认期限")
+    expect(page.locator(".ca-explanation strong")).to_have_text("修订依据或原因 · 原表第 9 列")
+    expect(page.locator(".ca-explanation p")).to_have_text("原表此格留空")
+    expect(page.locator(".ca-after")).to_contain_text("未单列变更类型")
+    expect(page.locator(".ca-item ins, .ca-item del")).to_have_count(0)
+    rows = export(page, ".ca-area button:has-text('导出匹配行')")
+    assert len(rows) == 1 and rows[0]["说明列号"] == "9" and rows[0]["修订说明"] == ""
+    assert rows[0]["修订后摘录"] == rows[0]["原表标注"] == ""
     assert not errors, errors
     page.close()
 
