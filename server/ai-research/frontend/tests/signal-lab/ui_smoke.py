@@ -7,13 +7,13 @@ import json
 import os
 import shutil
 import threading
-import time
 import traceback
 import zipfile
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
@@ -168,7 +168,7 @@ class Lab:
     def download(self, act, arg=None):
         # Chromium can drop the eleventh download in a one-second burst.
         # Pace only the test clicks, without replaying a missing download.
-        delay = getattr(self, "_next_export", 0) - time.monotonic()
+        delay = getattr(self, "_next_export", 0) - monotonic()
         if delay > 0:
             self.page.wait_for_timeout(delay * 1000)
         try:
@@ -176,7 +176,7 @@ class Lab:
                 self.click(act, arg)
         except Exception as exc:
             raise AssertionError(f"Download failed for {act} / {arg} at {self.page.viewport_size}") from exc
-        self._next_export = time.monotonic() + 0.13
+        self._next_export = monotonic() + 0.13
         assert not f.value.failure(), f.value.failure()
         return f.value.path().read_bytes()
 
