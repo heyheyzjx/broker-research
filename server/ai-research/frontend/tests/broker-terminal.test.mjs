@@ -11,6 +11,7 @@ import "./contract-locator.cases.mjs";
 import "./contract-search.cases.mjs";
 import "./contract-changes.cases.mjs";
 import "./contract-objections.cases.mjs";
+import "./contract-intervals.cases.mjs";
 import "./contract-conditions.cases.mjs";
 import "./practice-contracts.cases.mjs";
 

@@ -275,6 +275,7 @@
         paint();
         if (!initial) issuer.focus({preventScroll:true});
     }
-    if (typeof module !== "undefined" && module.exports) module.exports = {reviewed,select,restore,csv};
-    else site.ContractObjections = {open};
+    const excerpts = {reviewed,restore,roles,labels};
+    if (typeof module !== "undefined" && module.exports) module.exports = {...excerpts,select,csv};
+    else site.ContractObjections = {...excerpts,open};
 })(globalThis);

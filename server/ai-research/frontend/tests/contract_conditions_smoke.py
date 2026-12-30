@@ -122,6 +122,8 @@ def check(browser, width):
         tray.locator(".co-jumps button").last.click()
         expect(tray.locator("thead th").last).to_be_in_viewport()
         assert tray.locator("thead th").last.bounding_box()["y"] > 50
+        page.wait_for_function("() => {const e = document.querySelector('.cc-picked .co-scroll'); "
+                               "return e.scrollWidth - e.scrollLeft - e.clientWidth <= 2}")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     btn("合约展期 · 11 份").click()
     expect(tray).to_contain_text("已选 2")
@@ -174,7 +176,8 @@ def check(browser, width):
     if width < 500:
         btn("转到参照版本").click()
         expect(matrix).to_be_visible()
-        assert matrix.evaluate("e=>e.scrollLeft") > 0
+        page.wait_for_function("() => {const e = document.querySelector('.cm-pair .co-scroll'); "
+                               "return e.scrollLeft > 0 && e.scrollWidth - e.scrollLeft - e.clientWidth <= 2}")
         btn("转到主看版本").click()
     btn("追保期限整条对比").click()
     expect(page.locator(".cl-reading .cl-reading-head")).to_have_count(2)

@@ -410,6 +410,8 @@
                 if (site.ContractObjections)
                     button(controls,"异议对读","cl-action",()=>show("changes",{scroll:true,review:true}));
                 button(controls,"适用日历","cl-link",()=>show("changes",{scroll:true,dates:true}));
+                if (site.ContractIntervals)
+                    button(controls,"公告间隔","cl-link",()=>show("changes",{scroll:true,intervals:true}));
             }
             const visible = timeline(series.filter(r => !textsOnly || r.kind === "contract" || r.kind === "supplement"), oldest);
             const intro = node(box, "div", "cl-headline");
@@ -970,7 +972,7 @@
                     read: doc => openChapter(doc)
                 });
                 try {
-                    changes.open(all,opts.first,opts.dates,opts.review);
+                    changes.open(all,opts.first,opts.dates,opts.review,opts.intervals);
                 } catch {
                     box.replaceChildren();
                     message(box,"无法确认原件关联。请在版本演进中逐份核对。");
