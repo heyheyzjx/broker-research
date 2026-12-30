@@ -36,9 +36,10 @@ import { timingCSV } from "./timing.js?v=vintages1";
 import { stabilityCSV } from "./stability.js";
 import { fixedCSV, fixedSpec } from "./fixed-review.js";
 import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=decisions1";
-import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=disagreements1";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=order1";
 import { matches as currentEstimate } from "../engine/forecast.js";
 import { forecastCSV } from "./forecast.js";
+import { orderCSV } from "./forecast-order.js";
 import { exitsCSV, sameGroups } from "./exits.js";
 import { decisionsCSV } from "./decisions.js";
 import { disagreementCSV } from "./disagreement.js";
@@ -313,7 +314,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.fixed = s.walk = null;
     s.extension = null;
     s.groups = null;
-    s.calibration = null;
+    s.calibration = s.forecastRank = null;
     const metric = selectMetric(result);
     s.rolling = { span: 20, offset: -1, quality: "daily", year: "", outcome: "all", sort: "last" };
     s.sessionReport = null;
@@ -438,6 +439,7 @@ export function launch(root, { worker, owner, offline = false }) {
   }
   async function predict() {
     s.forecastPeriod = "all";
+    s.forecastRank = null;
     s.calibration = await compute("estimate", {
       ...s.predict,
       bounds: splitNumbers(s.predict.bounds, true),
@@ -789,12 +791,21 @@ export function launch(root, { worker, owner, offline = false }) {
       case "pred": {
         if (!own(s.predict, k) || s.predict[k] === v) return;
         s.predict[k] = v;
-        s.calibration = null;
+        s.calibration = s.forecastRank = null;
         s.page = 0;
         const prior = $("[data-prediction]");
         if (prior) prior.textContent = "参数已更改，按当前条件重新复核后显示结果。";
         return;
       }
+      case "rank-scope":
+        if (changed && s.forecastRank && !s.blind && s.view === "review" && s.tab === "forecast" &&
+            currentEstimate(s.predict, s.calibration)) {
+          Object.assign(s.forecastRank, { scope: v.replace(/^year-/, ""), focus: "", parent: 0 });
+          s.page = 0;
+          updateJournal();
+          $('[data-input="rank-scope"]').focus({ preventScroll: true });
+        }
+        return;
       case "forecast-period":
         if (changed && s.tab === "forecast" && currentEstimate(s.predict, s.calibration)) {
           s.forecastPeriod = v;
@@ -1409,6 +1420,7 @@ export function launch(root, { worker, owner, offline = false }) {
         s.page = +arg;
         updateJournal();
         if (s.tab === "attribution" && s.exitFilter) $(".exit-ledger")?.scrollIntoView({ block: "start" });
+        if (s.tab === "forecast" && s.forecastRank) $(".rank-ledger")?.scrollIntoView({ block: "start" });
         return;
       case "cohort-runs":
         check(!s.blind && s.view === "study" && s.tab === "cohorts" && !s.balance, "请先打开触发与未触发");
@@ -1987,6 +1999,32 @@ export function launch(root, { worker, owner, offline = false }) {
         s.page = 0;
         updateJournal();
         return;
+      case "rank-toggle":
+      case "rank-focus": {
+        check(!s.blind && s.view === "review" && s.tab === "forecast" && currentEstimate(s.predict, s.calibration),
+          "请按当前参数重新复核");
+        const rank = s.forecastRank;
+        if (act === "rank-toggle") {
+          s.forecastRank = rank ? null : { scope: "all", focus: "", page: s.page, parent: 0 };
+          s.page = rank ? rank.page : 0;
+        } else {
+          check(rank, "请先打开盈利排序复核");
+          if (arg) rank.parent = s.page;
+          rank.focus = arg;
+          s.page = arg ? 0 : rank.parent;
+        }
+        updateJournal();
+        const node = act === "rank-toggle" ? $('[data-act="rank-toggle"]') : $(".rank-ledger");
+        node.focus({ preventScroll: true });
+        node.scrollIntoView({ block: "start" });
+        return;
+      }
+      case "rank-csv": {
+        const content = orderCSV(s);
+        const suffix = s.forecastRank.focus ? "-pairs-" + s.forecastRank.focus : "-order";
+        download(s.result.code + "-forecast-" + s.predict.asOf + suffix + ".csv", content, "text/csv;charset=utf-8");
+        return;
+      }
       case "forecast-csv":
         download(s.result.code + "-forecast-" + s.predict.asOf + ".csv", forecastCSV(s), "text/csv;charset=utf-8");
         return;

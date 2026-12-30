@@ -2890,3 +2890,15 @@
   .siglab .fr-window,.siglab .fr-gap { grid-column: 1 / -1; text-align: start; }
   .siglab .fr-gap { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; }
 }
+
+.siglab .rank-toggle { margin: 10px 0 14px; }
+.siglab :is(.rank-toggle .lab-button, .rank-ledger) { scroll-margin-top: 86px; }
+.siglab .rank-ledger { padding-top: 12px; }
+.siglab :is(.rank-counts,.rank-groups) .lab-table { width: 100%; }
+@media (max-width: 680px) {
+  .siglab .rank-view .lab-table :is(th, td) { padding-inline: 7px; }
+  .siglab :is(.rank-counts,.rank-groups) .lab-table :is(th, td) { white-space: normal; overflow-wrap: anywhere; }
+  .siglab .rank-groups .lab-table { table-layout: fixed; }
+  .siglab .rank-groups .lab-table :is(th,td) { padding-inline: 3px; font-size: 12px; }
+  .siglab .rank-view .lab-stat strong { font-size: 16px; }
+}

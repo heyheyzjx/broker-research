@@ -284,6 +284,40 @@ class Lab:
         assert annual.evaluate("e => e.querySelector('tbody tr td:nth-child(3)').getBoundingClientRect().right <= e.getBoundingClientRect().right + 1")
         self.click("training")
         self.click("close")
+        self.click("rank-toggle")
+        wins = [r for r in scored if r["是否盈利"] == "1"]
+        others = [r for r in scored if r["是否盈利"] == "0"]
+        assert wins and others
+        self.root.locator(".rank-view").evaluate("e=>e.scrollIntoView({block:'start'})")
+        self.capture("forecast-order")
+        totals = self.rows("rank-csv")
+        assert len(totals) == len(wins)
+        assert sum(int(r["该笔配对数"]) for r in totals) == len(wins) * len(others)
+        for name in [".rank-counts", ".rank-groups"]:
+            assert self.root.locator(name).evaluate("e => e.scrollWidth <= e.clientWidth + 1")
+        assert totals[0]["参与盈利笔数"] == str(len(wins))
+        assert totals[0]["参与未盈利笔数"] == str(len(others))
+        self.click("rank-focus")
+        pairs = self.rows("rank-csv")
+        assert all(r["盈利信号日"] == totals[0]["盈利信号日"] for r in pairs)
+        assert {r["未盈利信号日"] for r in pairs} == {r["信号日"] for r in others}
+        assert sum(r["分组排序"] == "盈利较高" for r in pairs) == int(totals[0]["分组盈利较高"])
+        self.click("rank-focus", "")
+        self.field("rank-scope").select_option("within")
+        self.ready()
+        count = sum(w["平仓日"][:4] == t["平仓日"][:4] for w in wins for t in others)
+        if count:
+            assert sum(int(r["该笔配对数"]) for r in self.rows("rank-csv")) == count
+        else:
+            assert not self.btn("rank-csv").count()
+        self.click("rank-toggle")
+        assert self.field("forecast-period").input_value() == "scored"
+        self.click("rank-toggle")
+        self.field("pred~min").fill("2")
+        assert not self.btn("rank-csv").count() and "重新复核" in detail.inner_text()
+        self.field("pred~min").fill("1")
+        self.click("predict")
+        assert not self.btn("rank-csv").count()
         self.click("tab", "trades")
         plot = self.root.locator("[data-plot]")
         plot.press("PageDown")
