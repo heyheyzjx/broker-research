@@ -36,3 +36,50 @@
     background: var(--panel); border: 1px solid var(--border); border-radius: 12px; }
 .cm-preview .cl-actions { justify-content: space-between; }
 .cm-preview .cl-date { margin: 6px 0; }
+.mc-root .cq-open[hidden] { display:none; }
+.cc-view .cq-head { margin-top: 16px; }
+.cc-view .cq-fields {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,1.5fr) auto;
+    gap: 10px; align-items: end; margin: 12px 0;
+}
+.cc-view .cq-fields label { display: grid; gap: 4px; min-width: 0; }
+.cc-view .cq-fields select, .cc-view .cq-tools select { width: 100%; max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+.cc-view .cq-picks { margin-bottom: 12px; }
+.cc-view .cq-picks .co-remove { max-width: 100%; overflow-wrap:anywhere; white-space:normal; text-align:left; }
+.cc-view .cq-tools { border-top: 1px solid var(--border); padding-top: 12px; }
+.cc-view .cq-tools select { width: min(100%,26rem); }
+.cq-menu { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr)); gap: 10px; }
+.cq-menu > div { padding: 12px 14px; border: 1px solid var(--border); border-radius:10px; }
+.cq-menu .cl-actions { margin-top: 6px; justify-content:space-between; }
+.cq-result .co-cols-1 { --co-count: 1; }
+/* Fit a whole number of contract columns next to the sticky question. */
+.cq-result .co-scroll {
+    --co-label: 144px; --cq-visible: 2;
+    --co-column: calc((100% - var(--co-label)) / var(--cq-visible));
+}
+.cq-result .co-table th[scope=row] .cl-link { padding-inline:0; white-space:normal; }
+.cq-result .cc-quote { margin-top:0; }
+.cq-result .co-table th[scope=col] { padding-block: 9px; }
+.cq-result .co-jumps { display: none; }
+@container (width < 630px) {
+    .cq-result .co-scroll { --co-label: 88px; --cq-visible: 1; }
+    .cq-result .co-table :is(th,td) { padding: 8px; }
+    .cq-result .cq-jumps-2 { display: flex; }
+}
+@container (width < 810px) {
+    .cq-result .cq-jumps-3 { display: flex; }
+}
+@container (width >= 810px) {
+    .cq-result .co-scroll { --cq-visible: 3; }
+}
+@container (width < 1040px) {
+    .cq-result .cq-jumps-4 { display: flex; }
+}
+@container (width >= 1040px) {
+    .cq-result .co-scroll { --cq-visible: 4; }
+}
+@media (max-width:760px) {
+    .cc-view .cq-fields { grid-template-columns: minmax(0,1fr); }
+    .cc-view .cq-fields button { min-height: 39px; }
+}

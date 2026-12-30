@@ -332,9 +332,105 @@ def check(browser, width):
     page.close()
 
 
+def check_questions(browser, width):
+    page = browser.new_page(viewport={"width": width, "height": 820}, accept_downloads=True)
+    page.set_default_timeout(7500)
+    data, library, report, texts = sample()
+    errors, calls = [], []
+    docs = library["documents"][:11]
+    other = next(d for d in docs if d["legal"] != docs[0]["legal"])
+    selection = [docs[0], other, *[d for d in docs[1:] if d is not other][:2]]
+    absent = next(p for p in report["documents"] if p["id"] == other["id"])
+    absent["items"] = [item for item in absent["items"] if item["topic"] != "renewal"]
+    other["conditionCount"] -= 1
+    report["documents"].reverse()
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route(API, lambda r: r.fulfill(json=data))
+    page.route(INDEX, lambda r: r.fulfill(json=library))
+    page.route(INDEX + "/*", lambda r: r.fulfill(json=texts[r.request.url.rsplit("/", 1)[1]]))
+
+    def respond(r):
+        calls.append(r.request.url)
+        r.fulfill(json=report)
+
+    page.route(INDEX + "?conditions=true", respond)
+    btn = lambda name: page.get_by_role("button", name=name, exact=True)
+    page.goto(PAGE + "?view=contracts")
+    expect(btn("按问题查合同")).to_be_visible()
+    assert not calls
+    btn("按问题查合同").click()
+    view = page.locator(".cc-view")
+    expect(view.locator(".cq-menu strong")).to_have_count(8)
+    assert len(calls) == 1
+    btn("进入融资计息专题").click()
+    expect(view).to_contain_text("按融资利息原文对读")
+    btn("按问题查合同").click()
+    firm = page.get_by_label("问题对读券商")
+    version = page.get_by_label("问题对读版本")
+    scope = page.get_by_label("聚焦合同问题")
+    for doc in selection:
+        firm.select_option(doc["legal"])
+        version.select_option(doc["id"])
+        btn("加入对读").click()
+    expect(firm).to_be_disabled()
+    expect(view.locator(".cq-picks")).to_contain_text("已选 4 / 4")
+    matrix = page.get_by_role("region", name="各版合同按问题对读")
+    expect(matrix.locator("tbody tr")).to_have_count(9)
+    assert not matrix.locator("img").count()
+    row = matrix.locator("tbody tr").nth(1)
+    expect(row.locator("td").nth(1)).to_contain_text("本项尚无已核摘录")
+    expect(row.locator(".cc-quote")).to_have_count(3)
+    expect(btn("对比合约展期整条")).to_have_count(0)
+    expect(btn("对比融资计息整条")).to_be_visible()
+    jumps = page.locator(".cq-result .co-jumps button")
+    assert jumps.last.is_visible() == matrix.evaluate("el=>el.scrollWidth > el.clientWidth+1")
+    for i in [0, 1, 2, 3]:
+        if jumps.last.is_visible():
+            jumps.nth(i).click()
+        page.wait_for_function("""i=>{
+            const el=document.querySelector('.cq-result .co-scroll');
+            const [first,...cols]=[...el.querySelectorAll('thead th')].map(t=>t.getBoundingClientRect());
+            const left=first.right,right=el.getBoundingClientRect().left+el.clientWidth;
+            const whole=r=>r.left>=left-2 && r.right<=right+2;
+            return whole(cols[i]) && cols.every(r=>r.right<=left+2 || r.left>=right-2 || whole(r));
+        }""", arg=i)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    entries = export(page, ".cq-tools button:first-of-type")
+    assert len(entries) == 32
+    assert [r["存档编号"] for r in entries] == ["d-" + d["id"] for d in selection] * 8
+    assert entries[1]["核对状态"] == "本项尚无已核摘录" and not entries[1]["原文摘录"]
+    assert not entries[0]["主合同"].startswith("=")
+    scope.select_option("interest")
+    link = page.url
+    assert parse_qs(urlsplit(link).query)["scope"] == ["interest"]
+    page.reload()
+    expect(matrix.locator("tbody tr")).to_have_count(2)
+    assert export(page, ".cq-tools button:first-of-type") == entries[12:16]
+    btn("对比融资计息整条").click()
+    expect(page.locator(".cl-reading .cl-reading-head")).to_have_count(4)
+    btn("返回关键条件对读").click()
+    expect(scope).to_have_value("interest")
+    expect(view.locator(".cq-picks .co-remove")).to_have_count(4)
+    view.locator(".cq-picks .co-remove").nth(1).click()
+    expect(firm).to_be_enabled()
+    assert [r["存档编号"] for r in export(page, ".cq-tools button:first-of-type")] == [
+        "d-" + selection[i]["id"] for i in [0, 2, 3]]
+    btn("清空版本").click()
+    expect(btn("导出问题对读")).to_be_disabled()
+    page.goto(link.replace(selection[0]["id"], "f"*32))
+    expect(view).to_contain_text("已取消整组选择")
+    expect(view.locator(".cq-picks")).to_contain_text("已选 0")
+    page.goto(link.replace("c"*64, "a"*64))
+    expect(page.locator(".cl-pane")).to_contain_text("存档批次已变")
+    expect(view.locator(".cq-picks")).to_contain_text("已选 0")
+    assert not errors, errors
+    page.close()
+
+
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=which("chromium"), args=["--no-sandbox"])
         for width in (1440, 390, 320):
             check(browser, width)
+            check_questions(browser, width)
         browser.close()

@@ -376,7 +376,10 @@
         window.addEventListener("resize", revealBroker, {signal});
         info.addEventListener("toggle", revealBroker, {signal});
         const restore = () => { update(state.page); revealBroker(); };
-        const library = site.ContractLibrary.setup({root, nav, box, directory: [tools, layout], initial: route, sources: firms, asOf: data.asOf, catalog: data, address,
+        const directory = [tools, layout];
+        if (site.ContractGrid?.build && site.ContractQuestions && site.ContractConditions)
+            directory.push(button(title,"按问题查合同","cl-action cq-open",()=>library.questions()));
+        const library = site.ContractLibrary.setup({root, nav, box, directory, initial: route, sources: firms, asOf: data.asOf, catalog: data, address,
             selectedBroker: () => state.broker, restore, signal, node, button, field, external, TYPES, encodeTable, offer});
     }
     if (typeof module !== "undefined" && module.exports) module.exports = {address, select, csv};
