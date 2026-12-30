@@ -35,7 +35,7 @@ import { orderStatus, decisions } from "../engine/archive.js?v=paths1";
 import { flowPanel, names } from "./overview.js?v=rolling1";
 import { pairedView } from "./paired.js";
 import { touchPane } from "./first-touch.js";
-import { eventModes, executionPane } from "./disposition.js?v=decisions1";
+import { eventModes, executionPane } from "./disposition.js?v=episodes1";
 import { sampleSummary, observationLabels } from "./evidence.js?v=decisions1";
 
 export function assumptions(s) {

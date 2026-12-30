@@ -39,7 +39,7 @@ const lengthText = (r) => (!r.length ? "—" : (r.confirmed ? "" : "≥") + r.le
 const gap = (v) => (v == null ? "—" : plus(v) + num(v, v && Math.abs(v) < 0.0005 ? 6 : 3));
 
 export function runSample(s) {
-  check(!s.blind && s.view === "study" && s.tab === "cohorts" && s.runs && !s.balance, "请先打开首次与连续触发");
+  check(!s.blind && s.view === "study" && s.tab === "cohorts" && s.runs && !s.runs.episodes && !s.balance, "请先打开首次与连续触发");
   check(own(filters, s.runs.kind), "请选择复核日分组");
   const report = triggerRuns(s.result, s.cohort);
   const kind = s.runs.kind;
@@ -204,7 +204,8 @@ export function runsView(s, r, visible, controls, sampling) {
             "<p>全部与首次的差距按样本分解。每组用本组均值减首次均值，再乘本组在全部纳入触发中的占比。连续触发和起点不明两项合计为总变化，显示舍入可能存在尾差。没有纳入样本的分项不参与计算。</p><p>先按完整复核顺序分组，再按起点取样。上一复核日可在其他起点。次日不可买、行情不足或窗口未满只影响涨跌统计，不改变首次的位置。每次按次日可买开盘至窗口末含息涨跌计量，与实际成交、费用和持仓无关。</p>",
         ) +
         flex(
-          btn("export-runs", "导出分组汇总", { arg: "summary", icon: "down", disabled: !r.rows.length }),
+          btn("runs-episodes", "逐段核对成交") +
+            btn("export-runs", "导出分组汇总", { arg: "summary", icon: "down", disabled: !r.rows.length }),
           "tight wrap",
         ),
       "balance-sheet runs-sheet",

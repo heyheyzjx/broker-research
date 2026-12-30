@@ -47,20 +47,15 @@ function route(day, next, last, orders, closed) {
 }
 
 // Reconcile the full set of signal dates before applying any display filter. Overlap only affects price statistics.
-export function disposition({ days, orders, trades }, events) {
-  const focus = events.rows.find((r) => r.h === events.focus);
-  const byDate = new Map([...events.points, ...events.excluded].map((p) => [p.date, p]));
+export function signalRoutes({ days, orders, trades }, points, mode) {
+  const byDate = new Map(points.map((p) => [p.date, p]));
   const closed = new Map(trades.map((t) => [t.buyOrder, t]));
-  check(
-    focus && closed.size === trades.length && byDate.size === events.points.length + events.excluded.length,
-    "研究样本或成交记录重复",
-  );
+  check(closed.size === trades.length && byDate.size === points.length, "研究样本或成交记录重复");
   const rows = [];
   for (const [i, day] of days.entries()) {
     const point = byDate.get(day.date);
     if (!point) continue;
-    const hit =
-      events.mode === "raw" ? day.checks.entry.pass === true : events.mode === "edge" ? day.edge : day.qualified;
+    const hit = mode === "raw" ? day.checks.entry.pass === true : mode === "edge" ? day.edge : day.qualified;
     check(
       day.review && hit && day.status !== "suspended" && day.status !== "unavailable",
       "信号日期无法核对",
@@ -74,12 +69,20 @@ export function disposition({ days, orders, trades }, events) {
       ...route(day, days[i + 1], days.at(-1), orders, closed),
     });
   }
+  check(rows.length === byDate.size, "信号总数无法核对");
+  return rows;
+}
+
+export function disposition(result, events) {
+  const focus = events.rows.find((r) => r.h === events.focus);
+  check(focus, "研究样本或成交记录重复");
+  const rows = signalRoutes(result, [...events.points, ...events.excluded], events.mode);
   const counts = Object.create(null);
   for (const row of rows) counts[row.stage] = (counts[row.stage] ?? 0) + 1;
   const settled = counts.closed || 0;
   const filled = settled + (counts.open || 0);
   const submitted = filled + (counts.pending || 0) + (counts.failed || 0);
   const observed = rows.filter((r) => r.point.status === "mature").length;
-  check(rows.length === byDate.size && byDate.size === focus.triggered && observed === focus.n, "信号总数无法核对");
+  check(rows.length === focus.triggered && observed === focus.n, "信号总数无法核对");
   return { rows, counts, submitted, filled, settled, observed };
 }

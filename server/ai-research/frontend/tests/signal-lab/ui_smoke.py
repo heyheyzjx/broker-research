@@ -788,6 +788,32 @@ class Lab:
             triggered = self.rows("export-runs", "days")
             assert len(triggered) == int(grouping[0]["复核日数"])
             assert all(r["分组"] in ("首次触发", "连续触发", "起点不明") for r in triggered)
+            self.click("runs-episodes")
+            panel = self.root.locator(".episodes-sheet")
+            self.capture("episodes")
+            assert panel.evaluate("e=>e.getBoundingClientRect().top>=52 && e.scrollWidth<=e.clientWidth+1")
+            ledger = self.root.locator(".episodes-ledger")
+            account = self.rows("export-episodes")
+            assert [r["复核日"] for r in account] == [r["复核日"] for r in triggered]
+            assert [r["连续可见起日"] for r in account] == [r["连续可见起日"] for r in triggered]
+            starts = list(dict.fromkeys(r["连续可见起日"] for r in account))
+            offset = 12 if len(starts)>12 else 0
+            if offset:
+                self.click("page", "1")
+            self.click("episode-select", starts[offset])
+            assert self.rows("export-episodes") == [
+                {**r, "导出范围": "本段"} for r in account if r["连续可见起日"] == starts[offset]]
+            self.click("episode-select")
+            assert ledger.locator("tbody tr").first.inner_text().startswith(starts[offset])
+            self.field("episodes~filter").select_option("held")
+            self.ready()
+            held = [r for r in account if r["首日收盘持仓"] == "持仓"]
+            if held:
+                assert self.rows("export-episodes") == [{**r, "筛选": "首日已有持仓"} for r in held]
+            else:
+                assert ledger.locator("[data-act=export-episodes]").is_disabled()
+            self.click("runs-episodes")
+            assert self.field("runs~kind").input_value() == "on"
         self.field("runs~kind").select_option("first")
         self.ready()
         assert self.rows("export-runs", "summary") == grouping

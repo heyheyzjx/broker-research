@@ -12,8 +12,9 @@ import { relativeView, relativeCSV } from "./relative.js?v=sessions1";
 import { sessionView, sessionCSV } from "./sessions.js";
 import { rollingView, rollingCSV, rollingSpec } from "./rolling.js";
 import { levelView, levelCSV } from "./levels.js?v=decisions1";
-import { cohortView, cohortCSV } from "./cohorts.js?v=runs1";
-import { runCSV } from "./trigger-runs.js";
+import { cohortView, cohortCSV } from "./cohorts.js?v=episodes1";
+import { runCSV } from "./trigger-runs.js?v=episodes1";
+import { episodesCSV } from "./episodes.js";
 import { balanceCSV } from "./calendar-balance.js";
 import { trajectoryCSV, updateTrajectory } from "./trajectory.js";
 import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js?v=paths1";
@@ -23,7 +24,7 @@ import { assumptions, design, templatePane, events, eventsCSV, scan } from "./de
 import { carryCSV } from "./carry.js";
 import { pairedCSV } from "./paired.js";
 import { touchCSV } from "./first-touch.js";
-import { executionCSV } from "./disposition.js?v=decisions1";
+import { executionCSV } from "./disposition.js?v=episodes1";
 import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=capital1";
 import { traceCSV } from "./rule-trace.js";
 import { revisionCSV } from "./vintages.js";
@@ -247,8 +248,11 @@ export function launch(root, { worker, owner, offline = false }) {
   function touchActive() {
     return !s.blind && s.view === "study" && s.tab === "events" && s.eventTouch && !!s.events;
   }
+  function runsActive() {
+    return !s.blind && s.view === "study" && s.tab === "cohorts" && s.runs && !s.balance;
+  }
   function setRunFilter(kind) {
-    check(!s.blind && s.view === "study" && s.tab === "cohorts" && s.runs, "请先打开首次与连续触发");
+    check(runsActive() && !s.runs.episodes, "请先打开首次与连续触发");
     s.runs.kind = kind;
     clearPage();
     render();
@@ -856,6 +860,15 @@ export function launch(root, { worker, owner, offline = false }) {
           $('[data-input="' + input + '"]').focus({ preventScroll: true });
         }
         return;
+      case "episodes":
+        if (changed && k === "filter" && runsActive() && s.runs.episodes) {
+          s.runs.episodes.filter = v;
+          s.runs.episodes.selected = "";
+          clearPage();
+          render();
+          $('[data-input="episodes~filter"]').focus({ preventScroll: true });
+        }
+        return;
       case "runs":
         if (changed && k === "kind") setRunFilter(v);
         return;
@@ -1370,6 +1383,33 @@ export function launch(root, { worker, owner, offline = false }) {
         render();
         $('[data-act="cohort-runs"]').focus({ preventScroll: true });
         if (s.runs) $(".runs-sheet").scrollIntoView({ block: "start" });
+        return;
+      case "runs-episodes": {
+        check(runsActive(), "请先打开首次与连续触发");
+        const current = s.runs.episodes;
+        s.runs.episodes = current ? null : { filter: "all", selected: "", returnPage: s.page };
+        s.page = current?.returnPage || 0;
+        render();
+        $('[data-act="runs-episodes"]').focus({ preventScroll: true });
+        $(current ? ".runs-sheet" : ".episodes-sheet").scrollIntoView({ block: "start" });
+        return;
+      }
+      case "episode-select": {
+        check(runsActive() && s.runs.episodes, "请先打开逐段核对成交");
+        const current = s.runs.episodes;
+        const prior = current.selected;
+        if (arg) current.listPage = s.page;
+        current.selected = arg || "";
+        s.page = arg ? 0 : current.listPage || 0;
+        render();
+        const buttons = root.querySelectorAll('[data-act="episode-select"]');
+        Array.from(buttons).find((b) => b.dataset.arg === (arg ? "" : prior))?.focus({ preventScroll: true });
+        $(".episodes-ledger").scrollIntoView({ block: "start" });
+        return;
+      }
+      case "export-episodes":
+        cleanOnly();
+        download(s.result.code + "-episodes.csv", episodesCSV(s), "text/csv;charset=utf-8");
         return;
       case "runs-kind":
         setRunFilter(arg);
