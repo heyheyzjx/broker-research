@@ -35,6 +35,7 @@ import { exitsView, sameGroups } from "./exits.js";
 import { rows as probabilityRows, periodsView, resultLabel } from "./forecast.js";
 import { holdingsView } from "./holdings.js";
 import { decisionsView } from "./decisions.js";
+import { disagreementView } from "./disagreement.js";
 import { noteOutcomes } from "../engine/analytics.js?v=groups1";
 import { layerDetails, graphPanel, reviewModes } from "./overview.js?v=rolling1";
 import { observationLabels as outcomeLabels } from "./evidence.js?v=decisions1";
@@ -409,7 +410,7 @@ function outcomes(s) {
   check(!s.blind, "请先结束盲复盘");
   const r = s.outcomes;
   const controls = flex(
-    select("outcomes~view", { history: "判断表现", compare: "对照策略" }, r.view || "history", "判断复核视图") +
+    select("outcomes~view", { history: "判断表现", compare: "对照策略", disagreement: "分歧复核" }, r.view || "history", "判断复核视图") +
     select("outcomes~mode", { blind: "盲复盘", review: "事后笔记" }, r.mode, "复核笔记类型") +
       select(
         "outcomes~horizon",
@@ -421,6 +422,7 @@ function outcomes(s) {
     "wrap outcome-tools",
   );
   if (r.view === "compare") return decisionsView(s, controls);
+  if (r.view === "disagreement") return disagreementView(s, controls);
   return performanceReview(s, noteReport(s), controls);
 }
 function performanceReview(s, r, controls) {

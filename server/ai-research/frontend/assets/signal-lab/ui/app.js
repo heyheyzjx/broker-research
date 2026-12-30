@@ -34,11 +34,12 @@ import { suggestions } from "../engine/capital.js";
 import { timingCSV } from "./timing.js?v=vintages1";
 import { stabilityCSV } from "./stability.js";
 import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=decisions1";
-import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=exits1";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=disagreements1";
 import { matches as currentEstimate } from "../engine/forecast.js";
 import { forecastCSV } from "./forecast.js";
 import { exitsCSV, sameGroups } from "./exits.js";
 import { decisionsCSV } from "./decisions.js";
+import { disagreementCSV } from "./disagreement.js";
 
 export function launch(root, { worker, owner, offline = false }) {
   const book = localBook(owner);
@@ -1130,6 +1131,15 @@ export function launch(root, { worker, owner, offline = false }) {
       case "show-outcomes":
         await openTab("review", "outcomes");
         $(".review-sheet").scrollIntoView({ block: "start" });
+        return;
+      case "export-disagreement":
+        cleanOnly();
+        check(s.view === "review" && s.tab === "outcomes" && s.outcomes.view === "disagreement" && !s.blind, "请先打开分歧复核");
+        download(
+          s.result.code + "-分歧-" + s.outcomes.horizon + "d-" + s.outcomes.mode + ".csv",
+          disagreementCSV(s),
+          "text/csv;charset=utf-8",
+        );
         return;
       case "export-decisions":
         cleanOnly();
