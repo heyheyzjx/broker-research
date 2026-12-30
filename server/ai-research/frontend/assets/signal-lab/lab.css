@@ -2209,6 +2209,15 @@
   }
 }
 
+/* Relative highs can have a very large recovery on the final day. */
+.siglab .rr-path .dd-summary { min-width: 0; overflow-wrap: anywhere; }
+.siglab .rr-path .numeric { white-space: normal; }
+.siglab .rr-path .dd-points > div { flex: 1 1 0; }
+@container lab (max-width: 415px) {
+  .siglab .rr-path .dd-points { margin-inline: -5px; }
+  .siglab .rr-path .dd-points .lab-button { font-size: 11px; }
+}
+
 /* The common zero line stays fixed for every signal year. */
 .siglab .cohort-comparison {
   display: grid;

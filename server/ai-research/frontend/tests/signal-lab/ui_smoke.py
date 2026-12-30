@@ -698,6 +698,41 @@ class Lab:
         self.field("risk~state").select_option("closed")
         recovered = self.rows("risk-export")
         assert len(recovered) == sum(bool(x["收复日"]) for x in rows)
+        self.click("risk-mode", "ratio")
+        self.capture("relative-drawdowns")
+        ratios = self.rows("risk-export")
+        assert len(ratios) > 8 and all(r["口径"] == "相对持有回撤" for r in ratios)
+        assert self.field("risk~state").input_value() == "all"
+        assert self.field("risk~sort").input_value() == "depth"
+        trail = self.rows("risk-days")
+        top = ratios[0]
+        assert trail[0]["日期"] == top["前高日"] and trail[-1]["日期"] == top["统计至"]
+        a, b = float(trail[0]["策略权益"]), float(trail[0]["持有权益"])
+        for row in trail:
+            change = (float(row["策略权益"]) * b / (float(row["持有权益"]) * a) - 1) * 100
+            contributions = sum(float(row["自前高" + k + "贡献(百分点)"]) for k in ("价格", "分红", "佣金", "滑点"))
+            assert abs(change - contributions) < 1e-8
+            assert abs(change - float(row["自前高权益比变动(%)"])) < 1e-8
+        low = min(trail, key=lambda r: float(r["自前高权益比变动(%)"]))
+        assert low["日期"] == top["谷底日"]
+        assert abs(float(top["相对回撤深度(%)"]) + float(low["自前高权益比变动(%)"])) < 1e-8
+        self.root.locator(".dd-detail summary").click()
+        expect(self.root.get_by_role("region", name="相对回撤分段核对")).to_be_visible()
+        self.click("page", "1")
+        self.click("risk-select")
+        assert self.rows("risk-days")[0]["日期"] == ratios[8]["前高日"]
+        self.click("risk-mode", "account")
+        assert self.rows("risk-export") == recovered
+        self.click("risk-mode", "ratio")
+        assert self.rows("risk-days")[0]["日期"] == ratios[8]["前高日"]
+        self.field("risk~state").select_option("open")
+        open_periods = self.rows("risk-export")
+        assert len(open_periods) == 1 and not open_periods[0]["收复日"]
+        self.click("jump", open_periods[0]["谷底日"])
+        assert self.field("jump-date").input_value() == open_periods[0]["谷底日"]
+        self.click("view", "backtest")
+        self.click("tab", "drawdowns")
+        self.click("risk-mode", "account")
         self.click("jump", recovered[0]["谷底日"])
         assert self.field("jump-date").input_value() == recovered[0]["谷底日"]
         self.click("view", "backtest")

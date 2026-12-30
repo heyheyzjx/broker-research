@@ -17,7 +17,8 @@ import { runCSV } from "./trigger-runs.js?v=episodes1";
 import { episodesCSV } from "./episodes.js";
 import { balanceCSV } from "./calendar-balance.js";
 import { trajectoryCSV, updateTrajectory } from "./trajectory.js";
-import { drawdownView, drawdownCSV, pathCSV } from "./drawdowns.js?v=paths1";
+import { drawdownCSV, pathCSV } from "./drawdowns.js?v=ratio1";
+import { riskView, ratioCSV } from "./relative-risk.js";
 import { draw, cursor, point } from "./chart.js";
 import { names, overview, dayPanel } from "./overview.js?v=rolling1";
 import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=paired1";
@@ -184,7 +185,7 @@ export function launch(root, { worker, owner, offline = false }) {
     if (s.view === "study") return s.tab === "events" ? events(s) : s.tab === "scan" ? scan(s) : design(s);
     if (s.view === "review") return journal(s);
     if (s.view === "library") return library(s);
-    if (s.tab === "drawdowns") return drawdownView(s);
+    if (s.tab === "drawdowns") return riskView(s);
     if (s.tab === "walk") return walkForward(s);
     if (s.tab === "rolling") return rollingView(s);
     if (s.tab === "segments") return segmentView(s);
@@ -304,7 +305,9 @@ export function launch(root, { worker, owner, offline = false }) {
     s.eventTouch = false;
     s.touch = null;
     resetExecution();
+    s.riskMode = "account";
     s.risk = { sort: "depth", state: "all", selected: null, page: 0 };
+    s.ratioRisk = { ...s.risk };
     s.scanned = null;
     s.paired = null;
     s.fixed = s.walk = null;
@@ -358,6 +361,9 @@ export function launch(root, { worker, owner, offline = false }) {
     s.tab = "overview";
     s.preview = null;
     render();
+  }
+  function activeRisk() {
+    return s.riskMode === "ratio" ? s.ratioRisk : s.risk;
   }
   function cleanOnly() {
     check(!s.dirty, "当前有未运行的修改。请先运行回测，或撤回修改。");
@@ -806,8 +812,8 @@ export function launch(root, { worker, owner, offline = false }) {
         }
         return;
       case "risk":
-        if (changed && !s.blind && (k === "state" || k === "sort")) {
-          Object.assign(s.risk, { [k]: v, selected: null, page: 0 });
+        if (changed && !s.blind && s.tab === "drawdowns" && (k === "state" || k === "sort")) {
+          Object.assign(activeRisk(), { [k]: v, selected: null, page: 0 });
           render();
           $('[data-input="' + input + '"]').focus({ preventScroll: true });
         }
@@ -1284,18 +1290,26 @@ export function launch(root, { worker, owner, offline = false }) {
         return jumpDate(s.result.counts.layers.find((x) => x.key === arg).first, arg);
       case "explain":
         return modal(arg + " · 信号依据", dayExplanation(s, await compute("vintage", { date: arg })), "detail");
+      case "risk-mode":
+        if (s.blind || s.tab !== "drawdowns" || !["account", "ratio"].includes(arg)) return;
+        s.riskMode = arg;
+        render();
+        $('[data-act="risk-mode"][aria-pressed="true"]').focus({ preventScroll: true });
+        return;
       case "risk-select":
-        s.risk.selected = Number(arg);
+        if (s.blind || s.tab !== "drawdowns") return;
+        activeRisk().selected = Number(arg);
         render();
         $(".dd-detail").scrollIntoView({ block: "start" });
         return;
       case "risk-export":
       case "risk-days": {
         cleanOnly();
-        const daily = act === "risk-days";
+        if (s.blind || s.tab !== "drawdowns") return;
+        const daily = act === "risk-days", ratio = s.riskMode === "ratio";
         download(
-          s.result.code + (daily ? "-drawdown-days.csv" : "-drawdowns.csv"),
-          daily ? pathCSV(s) : drawdownCSV(s),
+          s.result.code + (ratio ? "-relative" : "") + (daily ? "-drawdown-days.csv" : "-drawdowns.csv"),
+          ratio ? ratioCSV(s, daily) : daily ? pathCSV(s) : drawdownCSV(s),
           "text/csv;charset=utf-8",
         );
         return;
@@ -1381,7 +1395,7 @@ export function launch(root, { worker, owner, offline = false }) {
           return;
         }
         if (s.view === "backtest" && s.tab === "drawdowns" && !currentModal) {
-          Object.assign(s.risk, { page: Number(arg), selected: null });
+          Object.assign(activeRisk(), { page: Number(arg), selected: null });
           render();
           $(".dd-list").scrollIntoView({ block: "start" });
           return;
