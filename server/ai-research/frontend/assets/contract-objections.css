@@ -41,7 +41,7 @@
 .co-jumps button { min-height: 32px; min-width: 34px; padding: 2px; }
 @container (min-width: 943px) { .co-jumps { display: none; } }
 @container (max-width: 538px) {
-    .co-scroll { --co-label: 70px; --co-column: calc(100cqi - var(--co-label)); }
+    .co-scroll { --co-label: 70px; --co-column: calc(100% - var(--co-label)); }
 }
 .co-table .co-time { display: block; margin-top: 6px; }
 .co-table td .cl-source { display: block; margin-top: 6px; }

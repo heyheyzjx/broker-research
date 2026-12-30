@@ -244,6 +244,7 @@
             const header = node(box,"div","cl-heading");
             node(header,"h3","","适用日历");
             button(header,"按材料组查看","cl-link",()=>grouped());
+            if (site.ContractIntervals) button(header,"公告间隔","cl-link",()=>supplement(records,false,true));
             if (!day(asOf)) {
                 message(box,"缺少有效核对日，暂时无法划分相对日期。请按材料组查看原件。");
                 return;
@@ -337,7 +338,7 @@
             paint();
         }
 
-        function objections(records, first) {
+        function supplement(records, first, intervals = false) {
             box.replaceChildren();
             const back = () => {
                 box.replaceChildren();
@@ -345,23 +346,26 @@
                 box.querySelector("button")?.focus({preventScroll:true});
             };
             try {
-                site.ContractObjections.open({box,node,button,field,message,encodeTable,offer,files,source,
+                const view = intervals ? site.ContractIntervals : site.ContractObjections;
+                view.open({box,node,button,field,message,encodeTable,offer,files,source,
                     historyFor,back,initial:first ? initial : null},records);
             } catch {
                 box.replaceChildren();
-                message(box,"异议摘录暂时无法核实。请返回变更追踪查看公告原件，或刷新重试。");
+                message(box,intervals ? "公告间隔暂时无法核对。请返回变更追踪查看原件，或刷新重试。" :
+                    "异议摘录暂时无法核实。请返回变更追踪查看公告原件，或刷新重试。");
                 button(box,"返回变更追踪","cl-link",back);
             }
         }
 
-        function open(records,first,dates = false,review = false) {
+        function open(records,first,dates = false,review = false,intervals = false) {
+            const measuring = first && initial.get("name") === "intervals";
             const reviewing = first && initial.get("name") === "objections";
             const dated = first && initial.get("name") === "dates";
             if (!groups) {
                 groups = compile(records);
                 retained = records.filter(d=>d.retained).length;
                 issuers = [...new Set(groups.map(g=>g.broker))].sort(cn.compare);
-                const value = key => first && !dated && !reviewing ? initial.get(key) || "" : "";
+                const value = key => first && !dated && !reviewing && !measuring ? initial.get(key) || "" : "";
                 state = {broker:value("mode"), scope:value("scope") || "notice", sort:value("sort") || "latest",
                     query:value("topic").trim().slice(0,64), page:Number(value("page")) || 1, open:value("tag")};
                 if (state.broker && !issuers.includes(state.broker)) {
@@ -372,12 +376,14 @@
                 if (!scopes.some(([v])=>v === state.scope)) state.scope = "notice";
                 if (!sorts.some(([v])=>v === state.sort)) state.sort = "latest";
             }
-            if (reviewing || review) return objections(records,first);
+            if (measuring || intervals) return supplement(records,first,true);
+            if (reviewing || review) return supplement(records,first);
             if (dated || dates) return calendarView(records,first);
             const title = node(box,"div","cl-heading");
             node(title,"h3","","变更追踪");
             const actions = node(title,"div","cl-actions");
-            if (site.ContractObjections) button(actions,"异议对读","cl-action",()=>objections(records,false));
+            if (site.ContractObjections) button(actions,"异议对读","cl-action",()=>supplement(records,false));
+            if (site.ContractIntervals) button(actions,"公告间隔","cl-action",()=>supplement(records,false,true));
             button(actions,"适用日历","cl-action",()=>{
                 box.replaceChildren();
                 calendarView(records,false);
