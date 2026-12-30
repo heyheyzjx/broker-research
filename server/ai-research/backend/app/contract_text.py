@@ -14,6 +14,8 @@ ARTICLE = re.compile(r"^" + NUMBER + "条")
 HEADING = re.compile(r"^(?:第[0-9零一二三四五六七八九十百〇]{1,6}章|[一二三四五六七八九十]{1,4}、)")
 TOC = re.compile(r"(?:\.{3,}|…{2,}|·{3,})\d{0,4}$")
 REFERENCE = re.compile(r"^(?:(?:第|\()[0-9零一二三四五六七八九十百〇]+\)?[款项]|之规定|所述|规定的|约定的|至第|[、,，及和或]第)")
+DATE_CONDITION = re.compile(r"^约定的[\u3400-\u9fff]{1,18}日为非交易日的,")
+SPACED_LABEL = re.compile(r"^[^条]+条\s+\S")
 SECTION = re.compile(r"^第[0-9零一二三四五六七八九十百〇]{1,6}节")
 END = re.compile(r"^(?:[（(]?(?:以下(?:无正文|为签字页)|(?:合同)?签署页)|此页为《|特别声明[:：]|"
                  r"甲方(?:签字\(|\([^)]{1,28}(?:签字|签名|盖章)|\(签[章字名]|为个人/机构:乙方)|附件[一二三四五六七八九十0-9:：]|"
@@ -83,6 +85,39 @@ def lines(pages):
     return out
 
 
+def _date_condition_starts(rows):
+    """Check one ambiguous date clause only when the normal index failed.
+
+    A wrapped reference can look like the missing number. Require the whole
+    document to have one literal sequence with no other reference lines.
+    """
+    starts, gap = [], None
+    for i, row in enumerate(rows):
+        match = ARTICLE.match(row.folded)
+        if not match:
+            continue
+        if number(match[1]) != len(starts) + 1 or len(starts) >= 999:
+            return []
+        rest = row.folded[match.end():]
+        if REFERENCE.match(rest):
+            if gap is not None or not DATE_CONDITION.match(rest):
+                return []
+            gap = len(starts)
+        starts.append(i)
+    if gap is None or not 0 < gap < len(starts) - 1:
+        return []
+    before, middle, after = starts[gap - 1:gap + 2]
+    if not all(SPACED_LABEL.match(rows[i].raw) for i in (before, middle, after)):
+        return []
+    if not all(rows[i - 1].folded.endswith("。") for i in (middle, after)):
+        return []
+    for i in range(starts[0], starts[-1] + 1):
+        s = rows[i].folded
+        if END.search(s) or TOC.search(s) or s in {"目录", "目次"}:
+            return []
+    return starts
+
+
 def article_starts(rows):
     """Use the longest run beginning at article 1. Ignore numbered cross-references."""
     places, candidates = {}, []
@@ -107,7 +142,7 @@ def article_starts(rows):
     # drop the start of a contract after a numbering restart.
     chosen = set(chain)
     if any(i not in chosen and i >= chain[-1] for i in candidates):
-        return []
+        return _date_condition_starts(rows)
     return chain[::-1]
 
 

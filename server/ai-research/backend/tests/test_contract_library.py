@@ -22,9 +22,14 @@ PAGES = [
     "第四条 卖券还款。\n（以下无正文）\n签署页\n风险揭示书",
 ]
 RAW = b"%PDF-1.7\nSynthetic version A\n%%EOF"
+DATE_PAGES = [
+    "第一条 适用范围。\n第二条 按申请日登记。",
+    "第 三 条　约定的核对日为非交易日的，",
+    "顺延一个交易日。\n第四条 送达。\n（以下无正文）",
+]
 
 
-def pack(original=RAW, pages=PAGES, state="indexed", count=4, modify=None):
+def pack(original=RAW, pages=PAGES, state="indexed", count=4, modify=None, page_count=2):
     notice = "变更公告\n新条款自发布之日起生效。".encode()
     doc = fixture()
     info = {}
@@ -35,7 +40,7 @@ def pack(original=RAW, pages=PAGES, state="indexed", count=4, modify=None):
         encoded = json.dumps(text, ensure_ascii=False).encode()
         info[digest] = dict(media=media, size=len(body), text=sha256(encoded).hexdigest(),
                             textSize=len(encoded), state=state if i else "original",
-                            pages=2 if i else 0, count=count if i else 0)
+                            pages=page_count if i else 0, count=count if i else 0)
         objects[digest] = body + encoded
     doc["records"][1]["published"] = "2025-01-08"
     if modify:
@@ -70,6 +75,42 @@ class NumberedText(TestCase):
         ])
         self.assertEqual([r["body"] for r in clauses], ["第一条客户。", "第二条资金。", "第三条交易。", "第四条期限。"])
         self.assertEqual(clauses[-1]["lastPage"], 3)
+
+    def test_date_condition_can_start_a_numbered_provision(self):
+        rows = contract_text.extract(DATE_PAGES)
+        self.assertEqual([r["label"] for r in rows], ["第一条", "第二条", "第三条", "第四条"])
+        self.assertEqual(rows[1]["body"], "第二条按申请日登记。")
+        self.assertEqual(rows[2]["body"], "第三条约定的核对日为非交易日的，顺延一个交易日。")
+        self.assertEqual((rows[2]["firstPage"], rows[2]["lastPage"]), (2, 3))
+
+    def test_date_condition_is_not_enough_to_infer_a_missing_heading(self):
+        text = "\n".join(DATE_PAGES)
+        for bad in (
+            text.replace("登记。", "登记，适用"),
+            text.replace("条　约定", "条约定"),
+            text.replace("第二条 ", "第二条"),
+            text.replace("交易日。", "交易日，参见"),
+            text.replace("第四条", "第五条"),
+            text.replace("第 三 条", "第二条"),
+            text.replace("核对日为非交易日的，", "核对程序仍适用，"),
+            text.replace("约定的", "规定的"),
+            text.replace("第四条 送达。", "第四条 约定的交割日为非交易日的，顺延。\n第五条 送达。"),
+        ):
+            with self.subTest(text=bad):
+                self.assertEqual(contract_text.extract([bad]), [])
+
+    def test_existing_full_chain_takes_precedence_over_apparent_date_heading(self):
+        rows = contract_text.extract([DATE_PAGES[0], DATE_PAGES[1],
+                                      "不另通知。\n第三条 凭证。\n第四条 送达。"])
+        self.assertEqual(len(rows), 4)
+        self.assertIn("核对日", rows[1]["body"])
+        self.assertEqual(rows[2]["body"], "第三条凭证。")
+
+    def test_date_condition_cannot_join_separate_documents(self):
+        text = "\n".join(DATE_PAGES)
+        for boundary in ("目录", "目 次", "签署页", "（以下无正文）", "附件一", "附表……5"):
+            with self.subTest(boundary=boundary):
+                self.assertFalse(contract_text.extract([text.replace("第二条", boundary + "\n第二条")]))
 
     def test_cross_references_and_gaps_do_not_create_clauses(self):
         self.assertFalse(contract_text.extract(["第一条 定义\n第三条 交收\n第四条 费用"]))
@@ -113,6 +154,18 @@ class Archive(TestCase):
             self.assertIn(doc["related"][0], {it["id"] for it in result["documents"]})
             self.assertEqual(store.read(con, active, doc["id"], True)[1], RAW)
             self.assertIn("卖券还款", store.read(con, active, doc["id"])["clauses"][3]["body"])
+
+    def test_date_heading_roundtrips_with_page_boundaries(self):
+        with self.assertRaises(ValueError):
+            self.load(*pack(pages=DATE_PAGES, page_count=2))
+        active, stream = pack(pages=DATE_PAGES, page_count=3)
+        self.assertEqual(self.load(active, stream)["clauses"], 4)
+        self.assertTrue(self.load(active, stream)["repeat"])
+        with self.engine.connect() as con:
+            doc = next(r for r in store.library(con, active)["documents"] if r["kind"] == "contract")
+            provision = store.read(con, active, doc["id"])["clauses"][2]
+            self.assertEqual((provision["label"], provision["firstPage"], provision["lastPage"]), ("第三条", 2, 3))
+            self.assertIn("顺延一个交易日。", provision["body"])
 
     def test_retained_edition_does_not_inherit_directory_dates_or_links(self):
         def pin(doc):
