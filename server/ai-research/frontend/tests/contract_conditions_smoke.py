@@ -217,6 +217,33 @@ def check(browser, width):
     page.reload()
     expect(tray.locator("mark.cc-scenario")).to_have_count(2)
     expect(page.get_by_label("条文口径")).to_have_value("sale")
+    expect(page.get_by_role("button", name="强平执行 · 11 份")).to_have_count(0)
+    for i, packet in enumerate(report["documents"]):
+        d = next(x for x in library["documents"] if x["id"] == packet["id"])
+        phrase = "先归还融资债务、后归还融券债务" if i < 3 else "乙方有权自主选择平仓的品种和顺序"
+        quote = ("同时存在融资债务和融券债务的，按照" + phrase + "的顺序进行平仓。" if i < 3 else
+                 "强制平仓时，" + phrase + "。")
+        packet["items"].append(dict(topic="closeout", ordinal=1, label="第1条", firstPage=1, lastPage=1,
+                                    quote=quote, marks=[dict(text=phrase, role="execution",
+                                                             unit="debts" if i < 3 else "discretion")]))
+        d["conditionCount"] += 1
+        texts[d["id"]]["clauses"][0]["body"] += quote
+    page.goto(saved)
+    expect(matrix.locator("tbody tr")).to_have_count(7)
+    expect(matrix).to_contain_text("强平执行")
+    btn("强平执行 · 11 份").click()
+    if width < 500:
+        assert topics.evaluate_all("els=>els.length===7 && els.every(b=>b.offsetHeight<=60 && b.offsetWidth>=112)")
+    page.get_by_label("条文口径").select_option("debts")
+    expect(view.locator(".cc-quote")).to_have_count(3)
+    out = export(page, ".cc-view .cl-file-count button")
+    assert len(out) == 3 and all(r["强平执行原话"] == "先归还融资债务、后归还融券债务" for r in out)
+    for _ in range(2):
+        view.locator(".co-item button[aria-pressed=false]").first.click()
+    btn("并排对读").click()
+    page.reload()
+    expect(tray.locator("mark.cc-execution")).to_have_count(2)
+    expect(page.get_by_label("条文口径")).to_have_value("debts")
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
     report["searchKey"] = "b" * 64
     page.goto(link)

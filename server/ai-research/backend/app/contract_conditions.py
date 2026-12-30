@@ -1,7 +1,7 @@
 """Verbatim, reviewed conditions on an approved edition. No inference of live limits."""
 import re
 
-from app import contract_interest, contract_repayment
+from app import contract_closeout, contract_interest, contract_repayment
 from app.contract_text import ARTICLE, article_starts, compact, lines, number
 
 # Only mark wording inside an independently selected, complete passage. In particular,
@@ -108,6 +108,8 @@ def cure_markers(item):
 
 
 def markers(item):
+    if item["topic"] == "closeout":
+        return contract_closeout.markers(item["quote"])
     if item["topic"] == "repayment":
         return contract_repayment.markers(item["quote"])
     if item["topic"] == "interest":
@@ -148,28 +150,29 @@ def validate(proof, legal, record):
     require(type(proof) is dict and set(proof) == {"format", "legal", "digest", "text", "items"})
     version = proof["format"]
     require(version in ("contract-conditions/1", "contract-conditions/2",
-                        "contract-conditions/3", "contract-conditions/4")
+                        "contract-conditions/3", "contract-conditions/4", "contract-conditions/5")
             and record["kind"] == "contract")
     require(legal == proof["legal"] and record["digest"] == proof["digest"])
     require(isinstance(proof["text"], str) and re.fullmatch("[0-9a-f]{64}", proof["text"]))
     items = proof["items"]
-    require(type(items) is list and 1 <= len(items) <= 5)
+    require(type(items) is list and 1 <= len(items) <= 6)
     seen = set()
     for r in items:
         require(type(r) is dict)
         extra = {"trigger", "response"} if r.get("topic") == "cure" else set()
         require(set(r) == {"topic", "ordinal", "quote", "firstPage", "lastPage"} | extra)
-        require(r["topic"] in ("renewal", "withdrawal", "cure", "interest", "repayment") and r["topic"] not in seen)
+        require(r["topic"] in ("renewal", "withdrawal", "cure", "interest", "repayment", "closeout") and r["topic"] not in seen)
         seen.add(r["topic"])
         require(type(r["ordinal"]) is int and 1 <= r["ordinal"] <= 999)
         start, end, quote = r["firstPage"], r["lastPage"], r["quote"]
         require(type(start) is type(end) is int and ((start == end == 0) or 1 <= start <= end <= 1000))
-        require(type(quote) is str and 12 <= len(quote) <= 640 and (r["topic"] == "interest" or quote.endswith("。")))
+        require(type(quote) is str and 12 <= len(quote) <= 640 and
+                (r["topic"] in ("interest", "closeout") or quote.endswith("。")))
         require(quote.isprintable() and not re.search(r"[<>]", quote))
         if r["topic"] != "repayment":
             require(not re.search(r"\s", quote))
         markers(r)
-    editions = {"renewal": 1, "withdrawal": 1, "cure": 2, "interest": 3, "repayment": 4}
+    editions = {"renewal": 1, "withdrawal": 1, "cure": 2, "interest": 3, "repayment": 4, "closeout": 5}
     expected = max(editions[topic] for topic in seen)
     require(version == f"contract-conditions/{expected}")
     return sum(len(r["quote"]) for r in items)
@@ -193,6 +196,8 @@ def match_clause(item, body, start, end, label):
     require(left >= 0 and text.count(quote) == 1)
     if item["topic"] == "interest":
         contract_interest.match_context(quote, text, left, body)
+    elif item["topic"] == "closeout":
+        contract_closeout.match_context(quote, text, left)
     else:
         require(not left or text[left - 1] == "。")
     require(start <= item["firstPage"] <= item["lastPage"] <= end)
