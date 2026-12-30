@@ -123,6 +123,66 @@
         return "\uFEFF"+[header,...lines].map(cells=>cells.map(cell).join(",")).join("\r\n")+"\r\n";
     }
 
+    const limits = [7,30,90,365];
+    const eligible = r => r.kind === "confirmed" && (r.store === "app_store" || r.store === "xiaomi");
+    const dated = r => eligible(r) && typeof r.day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.day) && Number.isFinite(Date.parse(r.day)) &&
+        new Date(r.day).toISOString().slice(0,10) === r.day;
+
+    // Start from the full, verified timeline. A keyword or quarter filter here could hide the nearest date.
+    function around(rows, count, anchor, span) {
+        requireMatch(Number.isInteger(count) && count >= 2 && count <= 4 &&
+            limits.includes(span) && rows.includes(anchor) && dated(anchor));
+        const time = Date.parse(anchor.day);
+        const list = ["同日","此前最近","此后最近"].map(label=>({
+            label, columns:Array.from({length:count},()=>[]), gaps:Array(count).fill(null),
+        }));
+        const missing = Array(count).fill(0);
+        for (const row of rows) {
+            if (!eligible(row) || row.store !== anchor.store) continue;
+            const app = row.column;
+            requireMatch(Number.isInteger(app) && app >= 0 && app < count);
+            if (!dated(row)) {
+                missing[app]++;
+                continue;
+            }
+            const days = (Date.parse(row.day)-time)/86400000;
+            const gap = Math.abs(days);
+            if (gap > span) continue;
+            const group = list[days === 0 ? 0 : days < 0 ? 1 : 2];
+            if (group.gaps[app] == null || gap < group.gaps[app]) {
+                group.columns[app] = [];
+                group.gaps[app] = gap;
+            }
+            if (group.gaps[app] === gap) group.columns[app].push(row);
+        }
+        // Preserve every release on a tied date, even different builds with identical notes.
+        const focus = list[0].columns[anchor.column];
+        focus.unshift(...focus.splice(focus.indexOf(anchor),1));
+        for (const item of list) item.active = item.columns.filter(col=>col.length).length;
+        return {anchor,span,list,missing,shown:list.flatMap(item=>item.columns.flat())};
+    }
+
+    function exportAround(result, apps, feature, label, cell, allowLinks) {
+        const {anchor,span,list,missing}=result;
+        const start=apps[anchor.column];
+        const header=["功能","功能标识","同一商店","参照券商","参照 APP","参照标识","参照日（北京时间）",
+            "参照版本","参照构建号","前后各（自然日）","相对参照日","应用序号","券商","APP","应用标识",
+            "收录情况","相隔自然日","发布日期（北京时间）","版本","构建号","是否参照记录","功能说明",
+            "证据摘录","原始链接","该应用日期待核数（各行重复）"];
+        const prefix=[label,feature,anchor.source,start.broker,start.app_name,start.app_key,anchor.day,
+            anchor.version,anchor.build,span];
+        const lines=[];
+        for (const item of list) item.columns.forEach((items,i)=>{
+            const app=apps[i];
+            for (const r of items.length ? items : [null]) {
+                lines.push([...prefix,item.label,i+1,app.broker,app.app_name,app.app_key,r ? "本版文字可核" : "范围内未见",
+                    item.gaps[i],r?.day,r?.version,r?.build,r ? r===anchor ? "是" : "否" : "",r?.context,r?.evidence,
+                    allowLinks ? r?.link : "",missing[i]]);
+            }
+        });
+        return "\uFEFF"+[header,...lines].map(cells=>cells.map(cell).join(",")).join("\r\n")+"\r\n";
+    }
+
     const messages = {
         confirmed:"可在该版更新文字中逐字找到证据。日期为商店发布日，不能据此推断功能首次上线或当前仍可用。",
         archive:"保留历史提取结论。未在同一版本的更新文字中逐字核对，可能来自图片或旧材料，不计作文字证据。",
@@ -134,7 +194,12 @@
         const content=$("content"), exportButton=$("export"), source=$("source"), kind=$("kind");
         const shared=$("shared"), search=$("search"), bar=$("bar"), counts=$("counts");
         const allowLinks=!document.querySelector("[data-preview]");
-        let serial=0, active=null;
+        const quarterTools=kind.closest(".reading-tools");
+        const nearTools=document.createElement("div");
+        nearTools.className="reading-tools";
+        nearTools.hidden=true;
+        quarterTools.after(nearTools);
+        let serial=0, active=null, nearby=null;
         const add=(parent,tag,text,cls)=>{
             const node=document.createElement(tag);
             if (cls) node.className=cls;
@@ -152,7 +217,14 @@
             kind:kind.value, store:kind.value==="wechat" ? "" : source.value,
             keyword:search.value, shared:shared.checked,
         });
+        function endAround() {
+            nearby=null;
+            quarterTools.hidden=false;
+            nearTools.hidden=true;
+            nearTools.replaceChildren();
+        }
         function clear() {
+            endAround();
             active=null;
             bar.hidden=true;
             exportButton.disabled=true;
@@ -161,9 +233,10 @@
             $("jumps").replaceChildren();
             $("help").textContent="";
         }
-        const link=(parent,row)=>{
+        const link=(parent,row,anchor)=>{
             const box=add(parent,"article","","reading-record");
             const time = row.day === unchecked ? unchecked : row.day.replaceAll("-","/");
+            if (row === anchor) add(box,"b","参照版","reading-anchor");
             add(box,"small",time+" · "+row.source);
             if (row.version || row.build) add(box,"strong",[row.version && "版本 "+row.version,
                 row.build && "构建 "+row.build].filter(Boolean).join(" · "));
@@ -176,9 +249,66 @@
                 el.rel="noopener noreferrer";
                 el.href=row.link;
             }
+            if (!anchor && dated(row)) {
+                const pick=button(box,"以此版对读",()=>inspect(row,pick));
+                pick.title="对读同一商店前后的披露";
+            }
         };
+        function inspect(anchor,trigger) {
+            if (!active || !dialog.open || nearby || !dated(anchor)) return;
+            const {apps,rows,feature,title}=active;
+            const jumps=$("jumps"), help=$("help");
+            const snapshot={content:content.firstElementChild,barTop:bar.scrollTop,top:content.scrollTop,left:content.scrollLeft,
+                buttons:[...jumps.children],help:help.textContent,count:counts.textContent};
+            nearby=snapshot;
+            quarterTools.hidden=true;
+            nearTools.hidden=false;
+            const firm=apps[anchor.column];
+            add(nearTools,"strong",[firm.broker,firm.app_name,anchor.source,anchor.day,anchor.version,
+                anchor.build && "构建 "+anchor.build].filter(Boolean).join(" · "),"reading-start");
+            const span=add(nearTools,"select","","bt-sel");
+            span.setAttribute("aria-label","参照日前后范围");
+            for (const n of limits) span.add(new Option("前后各 "+n+" 天",String(n)));
+            span.value="30";
+            function compare() {
+                if (!active || !dialog.open || nearby!==snapshot) return;
+                const result=around(rows,apps.length,anchor,Number(span.value));
+                const undecided=result.missing.reduce((n,v)=>n+v,0);
+                help.textContent="同一功能、同一商店。每款列同日及此前、此后各最近一个披露日，同日多版均保留。按北京时间算自然日，不限原关键词和季度。披露日不能证明上线先后，未见记录不能推断不支持。";
+                counts.textContent=result.shown.length+" 条 · "+new Set(result.shown.map(r=>r.column)).size+
+                    " 款 APP"+(undecided ? " · 日期待核 "+undecided+" 条" : "");
+                content.replaceChildren();
+                jumps.replaceChildren();
+                drawTable(result,apps,"相近日期",anchor);
+                content.scrollTo(0,0);
+                const table=content.querySelector("table");
+                const th=table.tHead.rows[0].cells[anchor.column+1];
+                if (th.offsetLeft+th.offsetWidth>content.clientWidth)
+                    content.scrollLeft=th.offsetLeft-table.tHead.rows[0].cells[0].offsetWidth;
+                exportNear.onclick=()=>{
+                    if (nearby===snapshot && active && dialog.open)
+                        save(exportAround(result,apps,feature,title,cell,allowLinks),"相近日期-"+title+"-"+anchor.day);
+                };
+            }
+            const exportNear=button(nearTools,"导出日期对读",null);
+            button(nearTools,"返回季度",()=>{
+                if (!active || !dialog.open || nearby!==snapshot) return;
+                endAround();
+                help.textContent=snapshot.help;
+                counts.textContent=snapshot.count;
+                content.replaceChildren(snapshot.content);
+                jumps.replaceChildren(...snapshot.buttons);
+                content.scrollTo(snapshot.left,snapshot.top);
+                bar.scrollTop=snapshot.barTop;
+                trigger.focus({preventScroll:true});
+            });
+            span.onchange=compare;
+            compare();
+            bar.scrollTop=0;
+            span.focus({preventScroll:true});
+        }
         function draw() {
-            if (!active || !dialog.open) return;
+            if (!active || !dialog.open || nearby) return;
             const {apps,rows,android}=active;
             const opt=draft();
             const result=group(rows,apps.length,opt);
@@ -196,15 +326,20 @@
                 add(content,"p","所选应用在此范围内没有匹配记录。可更换类别或清空筛选，缺少记录不能推断不支持。","empty");
                 return;
             }
+            drawTable(result,apps,kinds[opt.kind]);
+        }
+        function drawTable(result,apps,name,anchor=null) {
+            const jumps=$("jumps");
             const table=add(content,"table","","reading-table");
-            table.setAttribute("aria-label",$("title").textContent+" · "+kinds[opt.kind]);
+            table.setAttribute("aria-label",$("title").textContent+" · "+name);
             const header=table.createTHead().insertRow();
-            add(header,"th","季度").scope="col";
+            add(header,"th",anchor ? "相对日期" : "季度").scope="col";
             apps.forEach((app,i)=>{
                 const th=add(header,"th","");
                 th.scope="col";
                 add(th,"small",app.broker);
                 add(th,"div",(i+1)+" · "+app.app_name);
+                if (anchor && result.missing[i]) add(th,"small","日期待核 "+result.missing[i]+" 条");
                 const go=button(jumps,String(i+1),()=>{
                     content.scrollLeft=th.offsetLeft-header.cells[0].offsetWidth;
                 });
@@ -213,18 +348,19 @@
             const body=table.createTBody();
             for (const q of result.list) {
                 const row=body.insertRow();
-                const h=add(row,"th",q.quarter);
+                const h=add(row,"th",anchor ? q.label : q.quarter);
                 h.scope="row";
                 add(h,"small",q.active+" 款");
-                for (const records of q.columns) {
+                for (const [i,records] of q.columns.entries()) {
                     const td=row.insertCell();
-                    if (!records.length) add(td,"span","无记录","reading-none");
-                    records.slice(0,2).forEach(r=>link(td,r));
+                    if (!records.length) add(td,"span",anchor ? "范围内未见" : "无记录","reading-none");
+                    else if (anchor && q.gaps[i]) add(td,"b","相隔 "+q.gaps[i]+" 天","reading-gap");
+                    records.slice(0,2).forEach(r=>link(td,r,anchor));
                     if (records.length>2) {
                         const extra=add(td,"details","");
                         add(extra,"summary","另 "+(records.length-2)+" 条");
                         extra.addEventListener("toggle",()=>{
-                            if (extra.open && extra.childElementCount===1) records.slice(2).forEach(r=>link(extra,r));
+                            if (extra.open && extra.childElementCount===1) records.slice(2).forEach(r=>link(extra,r,anchor));
                         });
                     }
                 }
@@ -267,7 +403,7 @@
             if (!dialog.open) { ++serial; clear(); }
         });
         exportButton.onclick=()=>{
-            if (!dialog.open || !active) return;
+            if (!dialog.open || !active || nearby) return;
             const {apps,rows,feature,title}=active;
             const result=group(rows,apps.length,draft());
             if (result.shown.length)
@@ -278,5 +414,5 @@
         $("reset").onclick=reset;
         return open;
     }
-    return {create,records,group,exportData,stamp};
+    return {create,records,group,exportData,stamp,around,exportAround};
 });

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const req = createRequire(import.meta.url);
-const { records, group, stamp, exportData } = req("../assets/app-disclosure-history.js");
+const { records, group, stamp, exportData, around, exportAround } = req("../assets/app-disclosure-history.js");
 const { csvCell } = req("../assets/broker-terminal.js");
 const selected = [{ app_key:"a",app_name:"甲端",broker:"甲" },{ app_key:"b",app_name:"=乙端",broker:"乙" }];
 const key = "margin_credit";
@@ -96,4 +96,86 @@ test("缺页、错位、错原件标识或重复发布记录拒绝混入",()=>{
     assert.throws(()=>records(raw,key,[selected[0],selected[0]]));
     assert.throws(()=>records(raw,key,[selected[0]]));
     assert.throws(()=>group(read(raw),2,{kind:"constructor"}));
+});
+
+test("按北京时间跨季、分别选前后最近一日，与季度和检索不互相改写",()=>{
+    const rows=read(page([
+        release("a","2026-03-31T15:59:59Z"), release("b","2026-03-31T16:00:00Z"),
+        release("b","2026-03-30",{version:"0.9"}), release("b","2026-01-01",{version:"0.8"}),
+        release("b","2026-04-03",{version:"1.2"}), release("a","2026-04-30",{version:"1.5"}),
+        release("a","2026-05-01",{version:"1.6"}),
+    ]));
+    const anchor=rows.find(x=>x.column===0 && x.version==="1.0");
+    const before=structuredClone(rows);
+    const opt={kind:"confirmed",keyword:"2026-03-31"};
+    const original=exportData(group(rows,2,opt),selected,key,"额度",csvCell,false);
+    const r=around(rows,2,anchor,30);
+    assert.deepEqual(r.list.map(x=>x.gaps),[[0,null],[null,1],[30,1]]);
+    assert.deepEqual(r.shown.map(x=>x.version),["1.0","0.9","1.5","1.0"]);
+    assert.deepEqual(r.list.map(x=>x.active),[1,1,2]);
+    assert.deepEqual(around(rows,2,anchor,7).list[2].gaps,[null,1]);
+    assert.deepEqual(rows,before);
+    assert.equal(exportData(group(rows,2,opt),selected,key,"额度",csvCell,false),original);
+});
+test("参照版置顶，其他同日版本与前后并列构建全留，其他商店、未核旧摘录和线索不入选",()=>{
+    const build=(id,date="2024-02-29",who="b")=>release(who,date,{id,store:"xiaomi",version_code:String(400+id)});
+    const rows=read(page([
+        build(1),build(2),build(3),build(4,"2024-02-28","a"),build(5,"2024-02-28","a"),
+        build(6,"2024-03-01","a"),build(7,"2024-03-01","a"),
+        build(8,null),build(9,"2024-02-30"),release("a","2024-02-29"),
+        release("a",null,{version:"0.4"}),release("a","2024-02-29",{id:10,store:"appgallery"}),
+        {...build(11,"2024-02-29","a"),features:[{feature_key:key,evidence:"旧提取"}]},
+    ],[{...hint,id:12,store:"xiaomi",published_at:"2024-02-29"}],[article]));
+    const ref=rows.find(r=>r.build==="403");
+    const before=structuredClone(rows);
+    const result=around(rows,2,ref,90);
+    assert.deepEqual(result.shown.map(x=>x.build),["403","401","402","404","405","406","407"]);
+    assert.deepEqual(result.missing,[0,2]);
+    assert.deepEqual(rows,before);
+    for (const row of rows.filter(r=>!r.quarter.includes(" Q") || r.kind!=="confirmed"))
+        assert.throws(()=>around(rows,2,row,7));
+    for (const bad of [0,1,6,8,NaN,Infinity,"90",366]) assert.throws(()=>around(rows,2,ref,bad));
+    assert.throws(()=>around(rows,2,{...ref},7));
+    assert.throws(()=>around(rows,1,ref,30));
+    assert.throws(()=>around(rows,5,ref,30));
+});
+test("可独立核对 CSV 的列顺序、参照记录、空位和待核数，公式加保护，预览不带地址",()=>{
+    const rows=read(page([
+        release("b","2025-01-01",{version:"=x", features:[
+            {feature_key:key,text_verified:true,evidence:"- 新增额度查询",feature:"查询"},
+        ]}),release("a","2024-12-31",{version:"@foo"}),
+        release("a","2024-12-30",{version:"unused"}),release("b","2025-02-29",{version:"invalid"}),
+    ]));
+    const out=around(rows,2,rows[0],365);
+    const csv=exportAround(out,selected,key,"额度",csvCell,false);
+    const lines=csv.trimEnd().split("\r\n");
+    assert.equal(lines.length,7);
+    assert.ok(csv.startsWith("\uFEFF"));
+    assert.doesNotMatch(csv,/invalid|unused|example\.org/);
+    const cells=lines.slice(1).map(s=>s.slice(1,-1).split('","'));
+    for (const [i,c] of cells.entries()) {
+        assert.equal(c.length,25);
+        assert.equal(c[4],"'=乙端");
+        assert.equal(c[7],"'=x");
+        assert.equal(c[11],String(i%2+1));
+        assert.equal(c[24],String(i%2));
+    }
+    assert.deepEqual(cells.map(c=>c[16]),["","0","1","","",""]);
+    assert.deepEqual(cells.map(c=>c[20]),["","是","否","","",""]);
+    assert.equal(cells[2][18],"'@foo");
+    assert.equal(cells[1][22],"'- 新增额度查询");
+    assert.equal(rows[0].evidence,"- 新增额度查询");
+    assert.equal(exportAround(out,selected,key,"额度",csvCell,true).match(/example\.org/g).length,2);
+});
+test("同一款应用有邻版不计成第二款，闰年跨年 365 天也要检查边界",()=>{
+    const apps=selected.concat([{app_key:"c"},{app_key:"d"}]);
+    const rows=records(page([
+        release("d","2024-03-01"),release("a","2023-03-01"),release("d","2023-03-02",{version:"0.5"}),
+        release("b","2025-03-02"),release("c",null),
+    ]),key,apps);
+    const r=around(rows,4,rows[1],365);
+    assert.deepEqual(r.list.map(s=>s.active),[1,1,0]);
+    assert.deepEqual(r.shown.map(x=>x.column),[3,3]);
+    assert.deepEqual(r.missing,[0,0,1,0]);
+    assert.deepEqual(r.list[1].gaps,[null,null,null,365]);
 });
