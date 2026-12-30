@@ -894,6 +894,53 @@ class Lab:
         assert len(all_rows) == int(summary[0]["复核日数"]) > 12
         assert sum(int(row["复核日数"]) for row in summary if row["汇总口径"] == "逐起点独立核对") == len(all_rows)
         assert all(r["研究编号"] and r["研究截止日"] for r in all_rows)
+        self.click("cohort-impact")
+        sheet = self.root.locator(".impact-sheet")
+        sheet.evaluate("e=>e.scrollIntoView({block:'start'})")
+        self.capture("impact")
+        assert sheet.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        assert sheet.locator(".balance-stats strong").evaluate_all(
+            "els=>els.length===3 && els.every(e=>e.scrollWidth<=e.clientWidth+1)")
+        periods = self.rows("impact-csv")
+        populated = [r for r in all_rows if r["标的涨跌(%)"]]
+        assert sum(int(p["覆盖交易日数"])*(int(p["排除触发数"])+int(p["排除未触发数"])) for p in periods
+                   ) == len(populated)*int(periods[0]["观察天数"])
+        assert len(periods) > 12
+        self.click("page", "1")
+        selected = periods[12]
+        self.click("impact-span", selected["区间首日"])
+        removed = self.rows("impact-csv")
+        assert {r["排除的复核日"] for r in removed} == {
+            r["复核日"] for r in populated if r["观察自"] <= selected["区间首日"] <= r["观察至"]}
+        assert all(r["区间末日"] == selected["区间末日"] for r in removed)
+        self.click("impact-span", "")
+        assert self.btn("impact-span", selected["区间首日"]).count()
+        self.click("impact-edge", "min")
+        self.click("impact-edge", "max")
+        highest = self.rows("impact-csv")
+        assert highest[0]["区间筛选"] == "全部区间最高"
+        assert float(highest[0]["排除后差(百分点)"]) == max(
+            float(p["排除后差(百分点)"]) for p in periods if p["排除后差(百分点)"])
+        self.click("impact-span", "")
+        assert self.btn("impact-span", selected["区间首日"]).count()
+        self.field("impact-filter").select_option("overlap")
+        self.ready()
+        overlapping = [p for p in periods if int(p["排除触发数"])+int(p["排除未触发数"]) > 1]
+        if overlapping:
+            assert [p["区间首日"] for p in self.rows("impact-csv")] == [p["区间首日"] for p in overlapping]
+        self.field("cohort~horizon").select_option("1")
+        self.ready()
+        assert self.field("impact-filter").input_value() == "all"
+        self.field("impact-filter").select_option("overlap")
+        self.ready()
+        assert self.btn("impact-csv").is_disabled()
+        self.click("impact-edge", "min")
+        self.click("impact-span", "")
+        assert self.field("impact-filter").input_value() == "overlap"
+        assert self.btn("impact-csv").is_disabled()
+        self.field("cohort~horizon").select_option(periods[0]["观察天数"])
+        self.ready()
+        self.click("cohort-impact")
         self.click("cohort-runs")
         sheet = self.root.locator(".runs-sheet")
         sheet.evaluate("e=>e.scrollIntoView({block:'start'})")

@@ -2858,6 +2858,11 @@
   .siglab .carry-values .lab-table :is(th, td) { padding: 7px 6px; }
 }
 
+.siglab .impact-edges { margin: 12px 0 0; }
+.siglab .impact-edges button { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+@container lab (max-width: 480px) {
+  .siglab .impact-sheet > .lab-heading > div:first-child { flex-basis: 100%; }
+}
 .siglab .balance-sheet { scroll-margin-top: 70px; }
 .siglab .balance-sheet .lab-stats.balance-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .siglab .balance-stats strong { max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
