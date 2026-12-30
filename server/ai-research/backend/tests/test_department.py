@@ -45,6 +45,27 @@ class DepartmentTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("Secure", r.headers["set-cookie"])
 
+    def test_admin_feed_activity_does_not_probe_on_unauthorized_access(self):
+        from sqlalchemy.exc import SQLAlchemyError
+        path = "/admin/operations/feed"
+        with patch("app.feed_activity.snapshot", return_value={"sources": 6}) as read:
+            self.assertEqual(self.client.get(path).status_code, 401)
+            self.login()
+            self.assertEqual(self.client.get(path).status_code, 403)
+            read.assert_not_called()
+            with self.session.begin() as db:
+                db.get(Role, 1).code = "admin"
+            result = self.client.get(path)
+            self.assertEqual(result.status_code, 200)
+            self.assertIn("no-store", result.headers["cache-control"])
+            self.assertEqual(result.json(), {"sources": 6})
+            read.return_value = None
+            self.assertEqual(self.client.get(path).status_code, 503)
+            read.side_effect = SQLAlchemyError("private-failure")
+            failed = self.client.get(path)
+            self.assertEqual(failed.status_code, 503)
+            self.assertNotIn("private-failure", failed.text)
+
     def test_release_log_requires_admin_even_with_an_old_menu_assignment(self):
         path = "/admin/releases"
         self.assertEqual(self.client.get(path).status_code, 401)

@@ -317,5 +317,44 @@ window.Operations = (() => {
             button.disabled = false;
         }
     }
-    return {load};
+    async function checkFeed() {
+        const button = el("feed-check"), results = el("feed-snapshot"), stamp = el("feed-stamp");
+        if (button.disabled) return;
+        button.disabled = true;
+        results.replaceChildren();
+        stamp.textContent = "正在读取动态更新状态…";
+        try {
+            const d = await App.fetchJson("/api/admin/operations/feed", {cache:"no-store"});
+            if (!Array.isArray(d.notes) || !d.checked_at || time(d.checked_at) === "—") throw new Error();
+            const grid = add(results, "div", "", "feed-stages");
+            const stage = (title, last, detail, note) => {
+                const group = add(grid, "div");
+                add(group, "h4", title);
+                add(group, "strong", time(last));
+                add(group, "p", detail);
+                add(group, "p", note);
+            };
+            stage("采集调度成功", d.dispatch_ok, "最近执行 " + time(d.dispatch_at),
+                "近 1 小时失败 " + d.dispatch_failures + " 次 · 超期信源 " + d.overdue + " 个");
+            stage("抓取成功", d.fetched_ok, "最近尝试 " + time(d.fetch_at),
+                "成功 " + d.successes + " 次 · 失败 " + d.failures + " 次 · 成功信源 " + d.fetched_sources + " / " + d.sources);
+            stage("新稿入库", d.arrival_at, "待处理扫描成功 " + time(d.sweep_ok),
+                "新增 " + d.arrived + " 篇 · 待处理 " + d.waiting + " 篇 · 处理失败 " + d.failed + " 篇");
+            stage("全部动态首条显示日期", d.first_card_at, "首条排序时间 " + time(d.browse_at),
+                "新稿默认可见 " + d.browseable + " 篇 · 仅搜索可见 " + d.search_only + " 篇");
+            add(results, "p", "精选稿件最新时间（分组前） " + time(d.selected_at));
+            add(results, "p", "新稿去向 · 未生成发布记录 " + d.unpublished + " 篇 · 未公开、未入池或待展示 " +
+                d.outside_pool + " 篇。处理状态与展示状态分别统计。");
+            const list = add(results, "ul", "", "feed-notes");
+            d.notes.forEach(message => add(list, "li", message));
+            stamp.textContent = "检查于 " + time(d.checked_at) + "（北京时间） · “—” 表示无记录。次数和篇数默认统计近 24 小时。";
+            add(results, "p", "采集与新稿只统计已启用的资讯信源，排除 APP 版本。列表显示全站默认时间排序的稿件日期，补入早期文章时可能不变。");
+        } catch {
+            results.replaceChildren();
+            stamp.textContent = "未读到动态更新状态，请重新登录或检查采集库连接。";
+        } finally {
+            button.disabled = false;
+        }
+    }
+    return {load, checkFeed};
 })();

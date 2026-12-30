@@ -35,6 +35,7 @@ def check(browser, width):
     data = SAMPLE.copy()
     retries, reviews, searches, coverage, local = [], [], [], [], []
     series = []
+    feed_checks = []
     prompts = []
 
     def accept(dialog):
@@ -50,6 +51,18 @@ def check(browser, width):
         if url.path == "/api/auth/me":
             return route.fulfill(json={"user": {"is_admin": True, "username": "demo"},
                                        "menus": [{"path": "/admin.html"}]})
+        if url.path == "/api/admin/operations/feed":
+            assert route.request.method == "GET" and not url.query
+            feed_checks.append(url.path)
+            if len(feed_checks) > 1:
+                return route.fulfill(status=503, json={"detail": "hidden"})
+            stamp = "2026-01-01T01:02:03Z"
+            return route.fulfill(json=dict(
+                checked_at=stamp, dispatch_at=stamp, dispatch_ok=stamp, sweep_ok=None, fetch_at=stamp,
+                fetched_ok=stamp, arrival_at=stamp, first_card_at="2025-12-22T00:55:00Z", browse_at=stamp, selected_at=None,
+                dispatch_failures=0, sources=5, overdue=1, successes=22, failures=2, fetched_sources=4,
+                arrived=12, waiting=3, failed=1, unpublished=4, outside_pool=3, search_only=3,
+                browseable=2, notes=["示例提示 <img id=untrusted>"]))
         if url.path == "/api/admin/series-coverage":
             assert route.request.method=="GET" and not url.query
             series.append(url.path)
@@ -131,6 +144,18 @@ def check(browser, width):
     assert "超过 36 小时" in page.locator("#ops-cards").inner_text()
     assert "早于行情" in page.locator("#ops-dates").inner_text()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    assert not feed_checks
+    page.click("#feed-check")
+    page.wait_for_selector("#feed-snapshot li")
+    activity = page.locator("#ops-feed").inner_text()
+    assert "2025/12/22 08:55" in activity and "2026/01/01 09:02" in activity
+    assert "首条排序时间 2026/01/01 09:02" in activity
+    assert "成功信源 4 / 5" in activity and "新稿默认可见 2 篇" in activity
+    assert "undefined" not in activity and not page.locator("#untrusted").count()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.click("#feed-check")
+    page.get_by_text("未读到动态更新状态", exact=False).wait_for()
+    assert len(feed_checks) == 2 and not page.locator("#feed-snapshot li").count()
     stats = page.locator("#ops-wechat").inner_text()
     assert all(t in stats for t in ("18 篇", "归属不明 4", "3 条", "来自 2 篇", "复核已关闭"))
     panel = page.locator("#ops-model")

@@ -152,6 +152,16 @@ def main():
                  "status": "演示", "summary": "示例首版。",
                  "changes": [{"type": "优化", "items": ["示例记录"]}]}]
 
+    @app.get("/api/admin/operations/feed")
+    def feed_check():
+        stamp = datetime.now(CN).isoformat()
+        return dict(checked_at=stamp, dispatch_at=stamp, dispatch_ok=stamp, sweep_ok=stamp,
+                    fetch_at=stamp, fetched_ok=stamp, arrival_at=stamp, first_card_at=stamp, browse_at=stamp,
+                    selected_at=stamp, sources=5, overdue=0, dispatch_failures=0, successes=18,
+                    failures=1, fetched_sources=4, arrived=9, waiting=1, failed=0, unpublished=1,
+                    outside_pool=3, search_only=2, browseable=3,
+                    notes=["演示数据。新稿按可见性和当前处理状态分别统计。"])
+
     @app.get("/api/admin/operations")
     def operations():
         return dict(feedback=broker_feedback.review(), database=True, redis=True, release="demo", errors=[],

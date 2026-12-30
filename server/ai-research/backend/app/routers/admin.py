@@ -430,6 +430,22 @@ def operations(request: Request):
     return {**overview(), 'feedback': review()}
 
 
+@router.get("/admin/operations/feed")
+def feed_activity(request: Request, response: Response):
+    require_admin(request)
+    from sqlalchemy.exc import SQLAlchemyError
+    from app.feed_activity import snapshot
+
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        data = snapshot()
+        if data is not None:
+            return data
+    except (OSError, ValueError, SQLAlchemyError):
+        pass
+    raise HTTPException(503, "暂时无法读取动态更新状态，请检查采集库连接") from None
+
+
 @router.post("/admin/operations/features/retry")
 def retry_features(request: Request):
     """只登记下一轮重试意愿，不在 HTTP 进程中调用模型。"""
