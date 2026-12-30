@@ -25,7 +25,7 @@ import { carryCSV } from "./carry.js";
 import { pairedCSV } from "./paired.js";
 import { touchCSV } from "./first-touch.js";
 import { executionCSV } from "./disposition.js?v=episodes1";
-import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=fees1";
+import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=fixed1";
 import { pressureCSV } from "./cost-pressure.js";
 import { traceCSV } from "./rule-trace.js";
 import { revisionCSV } from "./vintages.js";
@@ -33,6 +33,7 @@ import { capitalCSV, capitalsInput } from "./capital.js";
 import { suggestions } from "../engine/capital.js";
 import { timingCSV } from "./timing.js?v=vintages1";
 import { stabilityCSV } from "./stability.js";
+import { fixedCSV, fixedSpec } from "./fixed-review.js";
 import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=decisions1";
 import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=disagreements1";
 import { matches as currentEstimate } from "../engine/forecast.js";
@@ -306,7 +307,7 @@ export function launch(root, { worker, owner, offline = false }) {
     s.risk = { sort: "depth", state: "all", selected: null, page: 0 };
     s.scanned = null;
     s.paired = null;
-    s.walk = null;
+    s.fixed = s.walk = null;
     s.extension = null;
     s.groups = null;
     s.calibration = null;
@@ -575,7 +576,7 @@ export function launch(root, { worker, owner, offline = false }) {
     // Saved choices use library indexes, which can change when a plan moves to the front.
     if (s.comparisons.some((k) => k.startsWith("saved."))) {
       s.comparisons = s.comparisons.filter((k) => k.startsWith("template."));
-      s.walk = null;
+      s.fixed = s.walk = null;
       if (s.experiment?.kind === "models") s.experiment = null;
     }
     if (s.view === "library" || s.tab === "walk" || s.tab === "compare") render();
@@ -755,12 +756,12 @@ export function launch(root, { worker, owner, offline = false }) {
         }
         s.comparisons = s.comparisons.filter((x) => x !== k);
         if (v) s.comparisons.push(k);
-        s.walk = s.experiment = null;
+        s.fixed = s.walk = s.experiment = null;
         removeOutput();
         return;
       case "gate":
         s.gate[k] = v;
-        s.walk = null;
+        s.fixed = s.walk = null;
         if (changed) removeOutput();
         return;
       case "attr": {
@@ -1236,9 +1237,12 @@ export function launch(root, { worker, owner, offline = false }) {
         }
         return toast(+arg > 0 ? "已到最后一条委托" : "前面没有委托了");
       }
+      case "fixed-open":
       case "window-open": {
         cleanOnly();
-        const spec = arg.startsWith("rolling~") ? rollingSpec(s, arg.slice(8)) : windowSpec(s, arg);
+        const spec = act === "fixed-open"
+          ? fixedSpec(s, arg)
+          : arg.startsWith("rolling~") ? rollingSpec(s, arg.slice(8)) : windowSpec(s, arg);
         const replay = arg === "restored" ? { result: s.result, ...s.restoredWindow } : await compute("window", spec);
         s.evidence = evidenceState(spec, replay);
         return showEvidence();
@@ -1788,6 +1792,7 @@ export function launch(root, { worker, owner, offline = false }) {
       case "walk":
         cleanOnly();
         s.walk = await compute("walk", { ...s.gate, models: comparisonModels() });
+        s.fixed = null;
         render();
         return;
       case "period-mode": {
@@ -1816,6 +1821,21 @@ export function launch(root, { worker, owner, offline = false }) {
           segmentsCSV(s),
           "text/csv;charset=utf-8",
         );
+        return;
+      case "check-fixed": {
+        cleanOnly();
+        const origin = s.walk;
+        check(!s.blind && origin?.evaluated, "请先检验样本外窗口");
+        const report = await compute("walk-fixed", { walk: origin, runId: s.result.stamp.runId });
+        check(!s.blind && !s.dirty && origin === s.walk, "前推设置已变化，请重新执行前推");
+        s.fixed = { origin, report };
+        render();
+        $(".lab-fixed")?.focus();
+        return;
+      }
+      case "export-fixed":
+        cleanOnly();
+        download(s.result.code + "-fixed.csv", fixedCSV(s), "text/csv;charset=utf-8");
         return;
       case "export-stability":
         cleanOnly();
@@ -1971,7 +1991,7 @@ export function launch(root, { worker, owner, offline = false }) {
         book.put(items);
         s.library = items;
         s.comparisons = s.comparisons.filter((k) => k.startsWith("template."));
-        s.walk = s.experiment = null;
+        s.fixed = s.walk = s.experiment = null;
         return render();
       }
       case "discard":

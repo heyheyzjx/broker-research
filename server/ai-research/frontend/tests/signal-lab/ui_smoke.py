@@ -507,6 +507,33 @@ class Lab:
         assert block.locator("table").count() == 2
         self.ready()
         block.locator("summary").click()
+        self.click("check-fixed")
+        fixed = self.rows("export-fixed")
+        assert len(fixed) == len(walk["windows"])
+        for row, window in zip(fixed, walk["windows"]):
+            assert row["检验起始"] == window["testFrom"] and row["检验截止"] == window["testUntil"]
+            assert row["固定规则"] == walk["models"][0]["policy"]["name"]
+            if window["skipped"]:
+                assert row["跳过原因"] and not row["净收益差(百分点)"]
+                continue
+            assert float(row["入选净收益%"]) == window["outcome"]["returnPct"]
+            delta = float(row["入选净收益%"]) - float(row["固定净收益%"])
+            assert abs(delta - float(row["净收益差(百分点)"])) < 1e-8
+            if not window["selected"]:
+                assert delta == 0 and row["状态"] == "原规则入选"
+        fixed_box = self.root.locator(".lab-fixed")
+        fixed_box.evaluate("el=>{el.scrollIntoView(); window.scrollBy(0,-70)}")
+        self.capture("fixed")
+        self.click("fixed-open", "fixed~0")
+        dialog.get_by_text("成本、分母与版本", exact=True).click()
+        control = json.loads(self.download("window-report"))
+        assert control["result"]["request"]["policy"] == walk["models"][0]["policy"]
+        assert control["result"]["request"]["start"] == first["testFrom"]
+        assert control["result"]["request"]["end"] == first["testUntil"]
+        assert not control["notes"]
+        assert control["result"]["stats"]["returnPct"] == float(fixed[0]["固定净收益%"])
+        self.click("close")
+        assert json.loads(self.download("export-walk")) == walk
         self.click("window-open", "test~0")
         self.field("window-filter").select_option("signal")
         self.click("page", "1")
