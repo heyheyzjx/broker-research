@@ -33,6 +33,7 @@ import { csv } from "../engine/csv.js";
 import { matches } from "../engine/forecast.js";
 import { exitsView, sameGroups } from "./exits.js";
 import { rows as probabilityRows, periodsView, resultLabel } from "./forecast.js";
+import { orderView } from "./forecast-order.js";
 import { holdingsView } from "./holdings.js";
 import { decisionsView } from "./decisions.js";
 import { disagreementView } from "./disagreement.js";
@@ -290,12 +291,19 @@ function forecast(s) {
   if (!matches(conf, a))
     return head + controls + note("参数已更改，按当前条件重新复核后显示结果。");
   const history = probabilityRows(s);
+  const rank = !s.blind && s.forecastRank;
+  const toggle = s.blind ? "" : flex(
+    btn("rank-toggle", rank ? "返回预测误差" : "复核盈利排序", { selected: !!rank }),
+    "rank-toggle",
+  );
+  if (rank) return head + controls + '<div data-prediction>' + toggle + orderView(s, history) + "</div>";
   const unstable = a.leaveOne && a.leaveOne[0] <= 0 && a.leaveOne[1] >= 0;
   const data = history.visible;
   return (
     head +
     controls +
     '<div data-prediction aria-live="polite">' +
+    toggle +
     stats(
       [
         ["可评分", a.scored + " 笔", "样本不足 " + a.insufficient + " 笔"],
