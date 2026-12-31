@@ -4,7 +4,6 @@ import {
   flex,
   heading,
   panel,
-  stats,
   num,
   compact,
   pct,
@@ -89,7 +88,6 @@ export function assumptions(s) {
 }
 export function design(s) {
   const body = s.draft.policy;
-  const values = namesOf(s.result);
   const selects = Object.fromEntries([
     ...Object.entries(inputs),
     ...s.info.factors.map((n) => [n, n]),

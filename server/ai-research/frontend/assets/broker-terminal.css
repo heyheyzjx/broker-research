@@ -58,7 +58,6 @@
 }
 .terminal-check input { accent-color: var(--accent); }
 .terminal-note { margin-left: auto; color: var(--text-faint); font-size: 11.5px; }
-.terminal-label { margin-bottom: 8px; color: var(--text-faint); font-size: 11.5px; }
 .terminal-button {
     border: 1px solid var(--border);
     border-radius: 99px;

@@ -1,4 +1,4 @@
-import { h, compact, pct, icon, btn, tabs, flex, select, namesOf, money } from "./elements.js";
+import { h, compact, pct, btn, tabs, flex, select, namesOf, money } from "./elements.js";
 
 const palette = {
   equity: "#4e4ccd",
@@ -234,7 +234,7 @@ export function cursor(plot, s) {
     s.zoomStart = null;
     return draw(plot, s);
   }
-  const { x, y, samples, bench, first, price, left, right, ht, mode } = graph;
+  const { x, y, samples, bench, first, price, ht, mode } = graph;
   const j = s.index - first,
     d = s.result.days[s.index],
     pos = x(j);

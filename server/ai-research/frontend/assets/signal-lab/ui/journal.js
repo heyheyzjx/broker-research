@@ -16,7 +16,6 @@ import {
   table,
   jump,
   details,
-  icon,
   ci,
   input,
   select,

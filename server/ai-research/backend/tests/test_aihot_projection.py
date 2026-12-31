@@ -1,9 +1,11 @@
+import hashlib
 import unittest
 from unittest.mock import patch
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
+from app.dedup import make_fingerprint
 from app.models import Base, InfoItem
 from app.tasks_aihot import project_aihot_page, project_aihot_selected
 
@@ -18,6 +20,17 @@ def raw_item(title="投顾工作台", url="https://example.com/a1", source="AIHO
 
 
 class AIHOTProjectionTests(unittest.TestCase):
+    def test_normalized_fingerprint_matches_stored_identity(self):
+        cases = [
+            (" 【融 资】ETF（A-1）! ", "https://example.invalid/a", "融资etfa1"),
+            ("…【】", "HTTPS://Example.invalid/Path/?key=1#section", "https://example.invalid/path"),
+            (None, "https://EXAMPLE.invalid/Path/#note", "https://example.invalid/path"),
+            ("", "", ""),
+        ]
+        for title, url, stored in cases:
+            with self.subTest(title=title):
+                self.assertEqual(make_fingerprint(title, url), hashlib.sha256(stored.encode()).hexdigest())
+
     def make_db(self, all_tables=False):
         engine = create_engine("sqlite:///:memory:")
         if all_tables:
@@ -93,7 +106,6 @@ class AIHOTProjectionTests(unittest.TestCase):
         self.assertEqual((db.query(InfoItem).one().id, row.user_note, row.is_featured), (initial, "保留原笔记", 1))
 
     def test_projection_batch_preserves_unmanaged_rows_and_matches_exact_app(self):
-        from app.dedup import make_fingerprint
         engine, db = self.make_db()
         self.addCleanup(engine.dispose)
         self.addCleanup(db.close)
@@ -147,7 +159,6 @@ class AIHOTProjectionTests(unittest.TestCase):
         engine.dispose()
 
     def test_wechat_identity_is_independent_of_score_date_and_generated_title(self):
-        from app.dedup import make_fingerprint
         engine, db = self.make_db()
         self.addCleanup(engine.dispose)
         self.addCleanup(db.close)
