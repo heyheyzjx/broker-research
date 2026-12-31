@@ -1,0 +1,88 @@
+"""The daily breakdown is an optional, admin-only aggregation. Never send a raw record."""
+from datetime import date, datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import patch
+
+from fastapi import HTTPException, Response
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+
+from app import feed_days as feed
+from app.routers.admin import feed_days as endpoint
+
+
+# A UTC evening is already the next calendar day in China.
+NOW = datetime(2026, 1, 31, 16, 1, tzinfo=timezone.utc)
+TODAY = date(2026, 2, 1)
+
+
+def sample(**overrides):
+    for offset in range(31):
+        row = dict.fromkeys(feed.COLUMNS, 0)
+        row.update(day=TODAY - timedelta(days=offset), checked_at=NOW,
+                   processing_error="private", source_id="private", url="private")
+        if not offset:
+            row.update(arrived=5, browseable=1, search_only=1, outside_pool=1, unpublished=2,
+                       failed_unpublished=1, unresolved=1, fetch_ok=9, fetch_failed=1, not_feed=1,
+                       calls=7, received=2, request_failed=3, request_unknown=1, in_progress=1)
+            row.update(overrides)
+        yield SimpleNamespace(_mapping=row)
+
+
+class FeedDaysTest(TestCase):
+    def read(self, it):
+        with patch.object(feed.wechat_pool, "enabled", return_value=True), \
+                patch.object(feed.wechat_pool, "ledger_rows", return_value=it) as query:
+            body = feed.report()
+            query.assert_called_once_with(feed.SQL)
+            return body
+
+    def test_only_dates_and_counts_leave_ledger(self):
+        body = self.read(sample())
+        self.assertEqual(set(body), {"checked_at", "days"})
+        self.assertEqual(body["days"][0]["day"], "2026-02-01")
+        self.assertEqual(body["days"][-1]["day"], "2026-01-02")
+        for row in body["days"]:
+            self.assertEqual(set(row), {"day", *feed.COLUMNS})
+        self.assertNotIn("private", repr(body))
+        self.assertEqual(text(feed.SQL).compile().params, {})
+        self.assertNotRegex(feed.SQL, r"(?i)\b(update|insert|delete|create|alter|drop|grant|copy|call)\b")
+
+    def test_groups_and_calendar_must_reconcile(self):
+        for why in ({"day": TODAY - timedelta(days=1)}, {"checked_at": NOW.replace(tzinfo=None)},
+                    {"auth_error": 1}, {"unpublished": 3}, {"fetch_ok": True}, {"not_feed": -5},
+                    {"request_failed": None}, {"calls": 1}, {"received": 4}, {"feed_syntax": 2},
+                    {"failed_unpublished": 3, "unresolved": 3}):
+            with self.subTest(why=why), self.assertRaises(ValueError):
+                self.read(sample(**why))
+        rows = list(sample())
+        for wrong in ([], rows[1:], rows[:-1], [rows[0], *rows], list(reversed(rows))):
+            with self.assertRaises(ValueError):
+                self.read((row for row in wrong))
+
+    def test_disabled_does_not_connect(self):
+        with patch.object(feed.wechat_pool, "enabled", return_value=False), \
+                patch.object(feed.wechat_pool, "ledger_rows") as read:
+            self.assertIsNone(feed.report())
+            read.assert_not_called()
+
+    def test_user_scope_cache_and_failures(self):
+        with patch("app.deps.current_user") as identity, patch.object(feed, "report") as report:
+            for user, status in [(None, 401), ({"is_admin": False}, 403)]:
+                identity.return_value = user
+                with self.assertRaises(HTTPException) as err:
+                    endpoint(None, Response())
+                self.assertEqual(err.exception.status_code, status)
+                report.assert_not_called()
+            identity.return_value = {"is_admin": True}
+            response = Response()
+            report.return_value = {"days": []}
+            self.assertEqual(endpoint(None, response), {"days": []})
+            self.assertIn("no-store", response.headers["Cache-Control"])
+            for failure in (None, ValueError("private"), SQLAlchemyError("private")):
+                report.side_effect = [failure]
+                with self.assertRaises(HTTPException) as err:
+                    endpoint(None, Response())
+                self.assertEqual(err.exception.status_code, 503)
+                self.assertNotIn("private", str(err.exception.detail))
