@@ -21,7 +21,8 @@ def sample():
         if n == 12:
             row.update(arrived=800, browseable=45, search_only=14, outside_pool=30, unpublished=711,
                        failed_unpublished=711, unresolved=50, not_found=661, fetch_ok=1, fetch_failed=9,
-                       not_feed=5, feed_syntax=4, calls=1201, received=10, request_failed=1191)
+                       not_feed=5, feed_syntax=4, calls=1201, received=10, request_failed=1191,
+                       recovered_visible=7, recovered_search=5, recovered_outside=2)
         row["error"] = "private sample"
         days.append(row)
     return dict(checked_at="2026-01-04T16:15:00Z", days=days)
@@ -61,6 +62,8 @@ def exercise(page, base):
     expect(root.locator("#fd-detail")).to_contain_text("2025-12-24")
     expect(root.locator("#fd-detail")).to_contain_text("HTTP 404")
     expect(root.locator("#fd-detail")).to_contain_text("1,201")
+    expect(root.locator("[data-totals] .fd-recovered")).to_contain_text("入库稿件中的补稿 14 篇")
+    expect(root.locator("#fd-detail .fd-recovered")).to_contain_text("默认可见 7 篇")
     expect(root).not_to_contain_text("private")
     assert root.locator("[data-days-list]").evaluate("""list => {
         const box = list.getBoundingClientRect();
@@ -72,17 +75,20 @@ def exercise(page, base):
         assert root.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), width
         root.locator('[data-day="2026-01-05"]').click()
         expect(root.locator("#fd-detail")).to_contain_text("当日没有此类失败稿")
+        expect(root.locator("#fd-detail")).to_contain_text("未查到匹配的补稿")
         root.locator('[data-day="2025-12-24"]').click()
         expect(root.locator("#fd-detail")).to_contain_text("结果未决")
     root.locator("[data-days]").select_option("7")
     expect(root.locator("[data-day]")).to_have_count(7)
     expect(root).not_to_contain_text("HTTP 404")
+    expect(root.locator(".fd-recovered")).to_have_count(0)
     root.locator("[data-days]").select_option("31")
     with page.expect_download() as out:
         root.locator("[data-export]").click()
     rows = list(csv.reader(out.value.path().read_text(encoding="utf-8-sig").splitlines()))
     assert len(rows) == 32 and len(rows[0]) == len(COLUMNS) + 1
     assert rows[13][0] == "2025-12-24" and rows[13][rows[0].index("入库")] == "800"
+    assert rows[13][-3:] == ["7", "5", "2"]
     assert all(n.isdigit() for row in rows[1:] for n in row[1:])
     assert "private" not in repr(rows) and len(calls) == 1 and len(scripts) == 2
     open_days.click()
@@ -94,11 +100,16 @@ def exercise(page, base):
     expect(open_days).to_be_enabled()
     expect(root).to_be_hidden()
     payload["days"][0]["day"] = "2026-01-05"
+    payload["days"][0]["recovered_visible"] = 1
+    open_days.click()
+    expect(open_days).to_be_enabled()
+    expect(root).to_be_hidden()
+    payload["days"][0]["recovered_visible"] = 0
     open_days.click()
     expect(root).to_be_visible()
     root.locator("[data-close]").click()
     expect(open_days).to_be_focused()
-    assert not root.inner_text() and len(calls) == 4 and len(scripts) == 2
+    assert not root.inner_text() and len(calls) == 5 and len(scripts) == 2
     assert not errors, errors
 
 

@@ -49,6 +49,15 @@ class FeedDaysTest(TestCase):
         self.assertEqual(text(feed.SQL).compile().params, {})
         self.assertNotRegex(feed.SQL, r"(?i)\b(update|insert|delete|create|alter|drop|grant|copy|call)\b")
 
+    def test_current_recovery_subsets_never_add_arrivals(self):
+        row = self.read(sample(**dict.fromkeys(feed.RECOVERY, 1)))["days"][0]
+        self.assertEqual(row["arrived"], 5)
+        self.assertEqual(row["browseable"], 1)
+        self.assertEqual(sum(row[k] for k in feed.RECOVERY), 3)
+        for key in feed.RECOVERY:
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "subset"):
+                self.read(sample(**{key: 2}))
+
     def test_groups_and_calendar_must_reconcile(self):
         for why in ({"day": TODAY - timedelta(days=1)}, {"checked_at": NOW.replace(tzinfo=None)},
                     {"auth_error": 1}, {"unpublished": 3}, {"fetch_ok": True}, {"not_feed": -5},

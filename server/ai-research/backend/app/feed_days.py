@@ -11,8 +11,10 @@ PUBLICATION = ("browseable", "search_only", "outside_pool", "unpublished")
 BLOCKERS = ("unresolved", "not_found", "auth_error", "throttled", "connection", "bad_output", "other")
 FETCH = ("not_feed", "feed_syntax", "fetch_denied", "fetch_network", "fetch_other")
 ATTEMPTS = ("received", "request_failed", "request_unknown", "in_progress")
+RECOVERY = {"recovered_visible": "browseable", "recovered_search": "search_only",
+            "recovered_outside": "outside_pool"}
 COLUMNS = ("arrived", *PUBLICATION, "failed_unpublished", *BLOCKERS, "fetch_ok", "fetch_failed",
-           *FETCH, "calls", *ATTEMPTS)
+           *FETCH, "calls", *ATTEMPTS, *RECOVERY)
 
 
 def counts(values):
@@ -22,6 +24,7 @@ def counts(values):
 
 # 分别聚合发起日和入库日，再按日历连接。任何一次模型重试或多次抓取都不会增加文章数。
 # 错误原文只在数据库内部判断。看当前修订的未决回执，以免将曾出现 404 的未决稿误认为可重发。
+# 补稿和普通请求都可能标为 live。只沿发布记录引用的分析编号核对正文修订和补稿标记。
 SQL = f"""
 WITH active AS (
 {ACTIVE_SQL}), scope AS (
@@ -34,6 +37,7 @@ WITH active AS (
 ), articles_in_window AS (
   SELECT (a.created_at AT TIME ZONE 'Asia/Shanghai')::date AS day,
          p.article_id IS NULL AS missing, p.listed, p.browse_ok,
+         n.output->'history'->>'scope'='daily-recovery' AS recovered,
          CASE
            WHEN a.processing_state IS DISTINCT FROM 'failed' OR p.article_id IS NOT NULL THEN NULL
            WHEN a.processing_error ~* 'outcome unknown|unknown outcome' OR EXISTS (
@@ -47,6 +51,8 @@ WITH active AS (
            ELSE 'other' END AS issue
   FROM articles a JOIN active s ON a.source_id=s.id
     LEFT JOIN scope p ON p.article_id=a.id
+    LEFT JOIN analyses n ON n.id=p.analysis_id AND n.article_id=a.id
+                         AND n.input_revision=a.revision AND n.origin='model'
   WHERE a.created_at BETWEEN (SELECT cutoff FROM window_start) AND now()
 ), arrival_day AS (
   SELECT day, count(*) AS arrived,
@@ -54,6 +60,9 @@ WITH active AS (
          count(*) FILTER (WHERE listed AND NOT browse_ok) AS search_only,
          count(*) FILTER (WHERE NOT missing AND listed IS NOT TRUE) AS outside_pool,
          count(*) FILTER (WHERE missing) AS unpublished,
+         count(*) FILTER (WHERE recovered AND listed AND browse_ok) AS recovered_visible,
+         count(*) FILTER (WHERE recovered AND listed AND NOT browse_ok) AS recovered_search,
+         count(*) FILTER (WHERE recovered AND listed IS NOT TRUE) AS recovered_outside,
          count(issue) AS failed_unpublished, {counts(BLOCKERS)}
   FROM articles_in_window GROUP BY day
 ), fetch_window AS (
@@ -111,6 +120,8 @@ def report():
                     raise ValueError("inconsistent feed split")
             if values["failed_unpublished"] > values["unpublished"]:
                 raise ValueError("inconsistent feed backlog")
+            if any(values[key] > values[total] for key, total in RECOVERY.items()):
+                raise ValueError("inconsistent recovery subset")
             out.append({"day": day.isoformat(), **values})
     if len(out) != SPAN:
         raise ValueError("incomplete calendar")
