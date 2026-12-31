@@ -4,10 +4,10 @@ import { fromCSV, parseCSV } from "./csv.js?v=d7caccf4bccc";
 import { appendDays, verifyAppend } from "./append.js?v=f28340263537";
 import { inspectValue } from "./data.js?v=651ec9bc4559";
 import { sessions } from "./sessions.js?v=4a0d4bae4d7d";
-import { screen, screenDetail } from "./screen.js?v=4fced0d1acc9";
-import { portfolio } from "./portfolio.js?v=da1e210fdf46";
-import { saveScreen, extendScreen } from "./forward-screen.js?v=c16ca70901f8";
-import { savePool, extendPool } from "./forward-pool.js?v=ca729023b88d";
+import { screen, screenDetail } from "./screen.js?v=8a7f906ae56e";
+import { portfolio } from "./portfolio.js?v=45a3c046f245";
+import { saveScreen, extendScreen } from "./forward-screen.js?v=57810bad8387";
+import { savePool, extendPool } from "./forward-pool.js?v=61d13823f321";
 import { compareCapital } from "./capital.js?v=31a5413c5d31";
 import { compareTiming } from "./timing.js?v=738df89a0206";
 import { pairedStudy } from "./paired.js?v=b84f48252d2b";
@@ -145,8 +145,9 @@ export class Workspace {
         return savePool(lab, result, args, progress);
       case "extendPool":
         return extendPool(lab, result, args, progress);
+      case "closingDetail":
       case "screenDetail":
-        return screenDetail(lab, result, args);
+        return screenDetail(lab, result, args, type === "closingDetail");
       case "saveScreen":
         return saveScreen(lab, result, args);
       case "extendScreen":

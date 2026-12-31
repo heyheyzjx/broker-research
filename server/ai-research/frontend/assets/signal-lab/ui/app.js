@@ -424,7 +424,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
   async function runScreen(rule) {
     cleanOnly();
     check(!s.blind, "请先结束盲复盘");
-    screenUI ??= await import("./screen.js?v=4557f1849b02");
+    screenUI ??= await import("./screen.js?v=9a37ec1483fb");
     const pooled = s.screen?.pooled;
     const report = await compute("closingScreen", rule);
     s.screen = report;
@@ -435,7 +435,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     if (pooled) await openPortfolio();
   }
   async function openPortfolio() {
-    portfolioUI ??= await import("./portfolio.js?v=7ce51fd1229a");
+    portfolioUI ??= await import("./portfolio.js?v=53561923b12c");
     const screen = s.screen;
     screen.portfolio ??= await compute("portfolio", { key: screen.key });
     screen.pooled = true;
@@ -1249,9 +1249,10 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
       case "etf-settings":
       case "etf-defaults":
         return modal("低频入场条件",screenUI.screenSettings(act === "etf-defaults" ? undefined : screenRule),"etf");
-      case "etf-export":
-        return download((arg === "log" ? focus.code + "-逐次复核" : arg === "changes" ? "ETF收盘对照" : "ETF观察池") + "-" + key + ".csv",
-          screenUI.screenCSV(s,arg), "text/csv;charset=utf-8");
+      case "etf-export": {
+        const names = { log: focus.code + "-逐次复核", entries: focus.code + "-原策略平仓对照", changes: "ETF收盘对照" };
+        return download((names[arg] || "ETF观察池") + "-" + key + ".csv", screenUI.screenCSV(s,arg), "text/csv;charset=utf-8");
+      }
       case "etf-save": {
         const file = await compute("saveScreen", {key, code: focus.code});
         return download(focus.code + "-" + file.cutoff + "-低频冻结-" + file.id + ".json", file);
@@ -1265,7 +1266,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
       }
       case "etf-choose":
         if (focus.code !== arg) {
-          s.screen.focus = await compute("screenDetail", { key, code:arg });
+          s.screen.focus = await compute("closingDetail", { key, code:arg });
           delete s.screen.follow;
         }
         break;
@@ -2342,7 +2343,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
           if (screen.pooled) await openPortfolio();
           const code = screen.focus.code;
           if (code !== s.screen.focus.code && s.screen.rows.some(r => r.code === code && !r.skipped))
-            s.screen.focus = await compute("screenDetail", {key:s.screen.key, code});
+            s.screen.focus = await compute("closingDetail", {key:s.screen.key, code});
           await openTab("screen", null, true);
         }
         if (change) toast("已追加 " + change.days + " 个交易日。请下载更新后的快照。");
