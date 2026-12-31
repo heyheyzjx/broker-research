@@ -1,5 +1,6 @@
 """Exercise the admin-only ETF view on the existing synthetic preview."""
 import csv
+import json
 import os
 from pathlib import Path
 from shutil import which
@@ -93,6 +94,54 @@ def exercise(page, base):
     expect(board).to_contain_text("2024-12-31")
     act("etf-choose", "SAMPLE-2").click()
     expect(board.locator(".etf-right")).to_contain_text("SAMPLE-2")
+    act("etf-pane", "forward").click()
+    with page.expect_download() as saved:
+        act("etf-save").click()
+    checkpoint = json.loads(Path(saved.value.path()).read_bytes())
+    assert checkpoint["request"]["code"] == "SAMPLE-2" and checkpoint["cutoff"] == "2024-12-31"
+    assert checkpoint["rule"]["minimum"] == 8 and checkpoint["simulated"] is True
+
+    def load_checkpoint(data):
+        with page.expect_file_chooser() as chooser:
+            act("etf-open").click()
+        chooser.value.set_files({"name": "frozen.json", "mimeType": "application/json",
+                                 "buffer": json.dumps(data).encode()})
+
+    load_checkpoint(checkpoint)
+    error = lab.locator("[data-error]")
+    expect(error).to_contain_text("冻结日之后")
+    error.locator("button").click()
+    cutoff.fill("2025-04-09")
+    act("run").first.click()
+    expect(board).to_contain_text("2025-04-09")
+    act("etf-pane", "forward").click()
+    load_checkpoint(checkpoint)
+    expect(error).to_contain_text("选择冻结标的")
+    error.locator("button").click()
+    act("etf-choose", "SAMPLE-2").click()
+    load_checkpoint(checkpoint)
+    expect(board.locator("[data-etf-follow]")).to_contain_text("冻结于 2024-12-31")
+    with page.expect_download() as checked:
+        act("etf-report").click()
+    report = json.loads(Path(checked.value.path()).read_bytes())
+    assert report["checkpoint"] == checkpoint and report["end"] == "2025-04-09"
+    for account in ("base", "filtered"):
+        assert report[account]["window"]["opening"] == checkpoint[account]["equity"]
+        assert all(row["signal"] > checkpoint["cutoff"] for row in report[account]["closed"])
+    for width in (320, 390, 820, 1280):
+        page.set_viewport_size({"width": width, "height": 840})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        assert board.locator(".etf-right").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    load_checkpoint(dict(checkpoint, id="changed"))
+    expect(error).to_contain_text("不完整")
+    expect(act("etf-report")).to_have_count(0)
+    error.locator("button").click()
+    load_checkpoint(checkpoint)
+    expect(act("etf-report")).to_be_visible()
+    act("etf-choose", "SAMPLE-3").click()
+    expect(act("etf-report")).to_have_count(0)
+    act("etf-choose", "SAMPLE-2").click()
+    act("etf-pane", "proof").click()
     act("etf-review").first.click()
     expect(lab.locator('[data-input="code"]')).to_have_value("SAMPLE-2")
     assert page.url.endswith("#research")

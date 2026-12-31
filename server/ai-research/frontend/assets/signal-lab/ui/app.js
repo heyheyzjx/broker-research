@@ -421,7 +421,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
   async function runScreen(rule) {
     cleanOnly();
     check(!s.blind, "请先结束盲复盘");
-    screenUI ??= await import("./screen.js?v=screen1");
+    screenUI ??= await import("./screen.js?v=forward1");
     const report = await compute("screen", rule);
     s.screen = report;
     screenRule = report.rule;
@@ -560,7 +560,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     s.preview = await compute("preview", args);
     viewData();
   }
-  function chooseFile(type) {
+  function chooseFile(type, target = null) {
     const el = document.createElement("input");
     el.type = "file";
     el.accept = ".json,application/json";
@@ -572,6 +572,23 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
         const file = el.files?.[0];
         el.remove();
         if (!file) return;
+        if (type === "etf") {
+          cleanOnly();
+          const screen = s.screen;
+          check(
+            !s.blind && s.view === "screen" && s.screenPane === "forward" &&
+            screen?.key === target.key && screen.focus.code === target.code,
+            "请重新选择要续验的标的",
+          );
+          if (screen.follow) {
+            delete screen.follow;
+            render();
+          }
+          const report = await compute("extendScreen", {...target, file: await readJSON(file, 2)});
+          screen.follow = report;
+          render();
+          return;
+        }
         const raw = await readJSON(file, type === "report" ? 120 : 2);
         if (type === "report") await preview(raw);
         else if (type === "recipe") await loadPlan(raw);
@@ -1195,8 +1212,22 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
       case "etf-export":
         return download((arg === "log" ? focus.code + "-逐次复核" : "ETF观察池") + "-" + key + ".csv",
           screenUI.screenCSV(s,arg), "text/csv;charset=utf-8");
+      case "etf-save": {
+        const file = await compute("saveScreen", {key, code: focus.code});
+        return download(focus.code + "-" + file.cutoff + "-低频冻结-" + file.id + ".json", file);
+      }
+      case "etf-open":
+        return chooseFile("etf", {key, code:focus.code});
+      case "etf-report": {
+        const report = s.screen.follow;
+        check(s.screenPane === "forward" && report?.checkpoint.request.code === focus.code, "请先导入当前标的的冻结文件");
+        return download(focus.code + "-" + report.end + "-低频续验-" + report.checkpoint.id + ".json", report);
+      }
       case "etf-choose":
-        if (focus.code !== arg) s.screen.focus = await compute("screenDetail", { key, code:arg });
+        if (focus.code !== arg) {
+          s.screen.focus = await compute("screenDetail", { key, code:arg });
+          delete s.screen.follow;
+        }
         break;
       case "etf-pane":
         s.screenPane = arg;
