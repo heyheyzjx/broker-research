@@ -43,10 +43,10 @@ def identify(name, sample, firms):
                 re.escape(short) + r"(?!交易所|交易中心|交易规则|业协会|报)", text)):
             matches.add(legal)
     legal = matches.pop() if len(matches) == 1 else ""
-    title = text[:145]
+    title = re.split("甲方[:：]|乙方[:：]|合同签署页", text[:145], maxsplit=1)[0]
     if re.search("对照|修订说明|变更说明|条款变更通知书|修订前.{0,24}修订后|修订.{0,13}修订融资融券合同", text):
         kind = "comparison"
-    elif re.search("公告|通知|公示", title):
+    elif re.search("公告|通知(?!地址|方式|送达)|公示", title):
         kind = "notice"
     elif "补充协议" in title:
         kind = "supplement"

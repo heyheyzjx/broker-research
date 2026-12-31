@@ -22,7 +22,10 @@ def parse(data, ext):
     if ext == "pdf":
         from pypdf import PdfReader
         reader = PdfReader(io.BytesIO(data))
-        if reader.is_encrypted or not 1 <= len(reader.pages) <= 300:
+        if reader.is_encrypted:
+            # Preserve only the original. Do not attempt to open protected pages.
+            return ext, []
+        if not 1 <= len(reader.pages) <= 300:
             raise ValueError()
         return ext, [p.extract_text() for p in reader.pages]
     if data.startswith(b"PK"):

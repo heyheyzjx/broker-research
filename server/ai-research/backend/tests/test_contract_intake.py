@@ -125,6 +125,8 @@ class IntakeTests(unittest.TestCase):
             ("1\n2026-1 版\n松屿证券融资融券业务合同", (FIRM, "contract", "2026-1版")),
             ("松屿证券融资融券合同\n合同版本：202604", (FIRM, "contract", "202604")),
             ("融资融券合同条款变更通知书\n原9.0版", ("", "comparison", "")),
+            ("松屿证券融资融券合同 甲方：客户 通知地址：", (FIRM, "contract", "")),
+            ("关于启用松屿证券融资融券合同的通知", (FIRM, "notice", "")),
             ("松屿证券与星河证券有限公司", ("", "other", "")),
         ]
         for sample, expected in cases:
@@ -137,3 +139,15 @@ class IntakeTests(unittest.TestCase):
         self.assertIn("无法读取", first["status"])
         self.assertEqual(second["status"], "待复核")
         self.assertEqual(self.client.get(URL).json()["total"], 1)
+
+    def test_protected_pdf_is_archive_only(self):
+        writer = PdfWriter()
+        writer.add_blank_page(300, 200)
+        writer.encrypt("synthetic")
+        doc = BytesIO()
+        writer.write(doc)
+        original = doc.getvalue()
+        self.assertIn("仅存原件", self.send("old.pdf", original).json()[0]["status"])
+        path = URL + "/" + sha256(original).hexdigest()
+        self.assertEqual(self.client.get(path).json()["analysis"]["characters"], 0)
+        self.assertEqual(self.client.get(path + "/file").content, original)
