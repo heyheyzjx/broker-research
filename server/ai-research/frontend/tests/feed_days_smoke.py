@@ -18,11 +18,15 @@ def sample():
     for n in range(31):
         row = dict.fromkeys(COLUMNS, 0)
         row["day"] = (date(2026, 1, 5) - timedelta(days=n)).isoformat()
+        # Thirteen articles from day 12 received responses on the next day.
+        if n == 11:
+            row.update(calls=13, received=13)
         if n == 12:
             row.update(arrived=800, browseable=45, search_only=14, outside_pool=30, unpublished=711,
                        failed_unpublished=711, unresolved=50, not_found=661, fetch_ok=1, fetch_failed=9,
                        not_feed=5, feed_syntax=4, calls=1201, received=10, request_failed=1191,
-                       recovered_visible=7, recovered_search=5, recovered_outside=2)
+                       recovered_visible=7, recovered_search=5, recovered_outside=2,
+                       regular_verified=23, regular_visible=19)
         row["error"] = "private sample"
         days.append(row)
     return dict(checked_at="2026-01-04T16:15:00Z", days=days)
@@ -103,6 +107,9 @@ def exercise(page, base):
     expect(root.locator("#fd-detail")).to_contain_text("1,201")
     expect(root.locator("[data-totals] .fd-recovered")).to_contain_text("入库稿件中的补稿 14 篇")
     expect(root.locator("#fd-detail .fd-recovered")).to_contain_text("默认可见 7 篇")
+    expect(root.locator("#fd-detail .fd-regular")).to_contain_text("常规分析有回执 23 篇")
+    expect(root.locator("#fd-detail .fd-regular")).to_contain_text("其中默认可见 19 篇")
+    expect(root.locator("[data-totals] .fd-regular")).to_contain_text("最近入库日 2025-12-24")
     expect(root).not_to_contain_text("private")
     assert root.locator("[data-days-list]").evaluate("""list => {
         const box = list.getBoundingClientRect();
@@ -121,13 +128,16 @@ def exercise(page, base):
     expect(root.locator("[data-day]")).to_have_count(7)
     expect(root).not_to_contain_text("HTTP 404")
     expect(root.locator(".fd-recovered")).to_have_count(0)
+    expect(root.locator("[data-totals] .fd-regular")).to_contain_text("没有入库稿件")
+    expect(root.locator("[data-totals] .fd-regular")).not_to_contain_text("2025-12-24")
     root.locator("[data-days]").select_option("31")
     with page.expect_download() as out:
         root.locator("[data-export]").click()
     rows = list(csv.reader(out.value.path().read_text(encoding="utf-8-sig").splitlines()))
     assert len(rows) == 32 and len(rows[0]) == len(COLUMNS) + 1
     assert rows[13][0] == "2025-12-24" and rows[13][rows[0].index("入库")] == "800"
-    assert rows[13][-3:] == ["7", "5", "2"]
+    assert rows[13][-5:] == ["7", "5", "2", "23", "19"]
+    assert rows[0][-2:] == ["常规分析有回执", "其中常规分析默认可见"]
     assert all(n.isdigit() for row in rows[1:] for n in row[1:])
     assert "private" not in repr(rows) and len(calls) == 1 and len(scripts) == 2
     open_days.click()
@@ -144,11 +154,18 @@ def exercise(page, base):
     expect(open_days).to_be_enabled()
     expect(root).to_be_hidden()
     payload["days"][0]["recovered_visible"] = 0
+    payload["days"][12]["regular_visible"] = 23
+    payload["days"][12]["recovered_visible"] = 23
+    open_days.click()
+    expect(open_days).to_be_enabled()
+    expect(root).to_be_hidden()
+    payload["days"][12]["regular_visible"] = 19
+    payload["days"][12]["recovered_visible"] = 7
     open_days.click()
     expect(root).to_be_visible()
     root.locator("[data-close]").click()
     expect(open_days).to_be_focused()
-    assert not root.inner_text() and len(calls) == 5 and len(scripts) == 2
+    assert not root.inner_text() and len(calls) == 6 and len(scripts) == 2
     assert not sources and not searches
     button = page.locator("#feed-by-source")
     button.click()

@@ -14,7 +14,7 @@ ATTEMPTS = ("received", "request_failed", "request_unknown", "in_progress")
 RECOVERY = {"recovered_visible": "browseable", "recovered_search": "search_only",
             "recovered_outside": "outside_pool"}
 COMMON = ("arrived", *PUBLICATION, "failed_unpublished", *BLOCKERS, "fetch_ok", "fetch_failed", *FETCH)
-COLUMNS = (*COMMON, "calls", *ATTEMPTS, *RECOVERY)
+COLUMNS = (*COMMON, "calls", *ATTEMPTS, *RECOVERY, "regular_verified", "regular_visible")
 SOURCE_COLUMNS = (*COMMON, *RECOVERY)
 
 
@@ -26,7 +26,21 @@ def counts(values):
 # 分别聚合发起日和入库日，再按日历连接。任何一次模型重试或多次抓取都不会增加文章数。
 # 错误原文只在数据库内部判断。看当前修订的未决回执，以免将曾出现 404 的未决稿误认为可重发。
 # 补稿和普通请求都可能标为 live。只沿发布记录引用的分析编号核对正文修订和补稿标记。
-def _window(span):
+_ANALYSIS = """r.service='llm' AND strpos(r.logical_key, ':' || 'history-d-v1')=0
+    AND r.purpose IN ('prefilter_article','understand_article','structure_article','score_article','summarize_article')"""
+# 同一篇的多个步骤只提供一份证据。没有历史标记也不够，须核对回执、实际末次请求和修订。
+_REGULAR = f"""jsonb_typeof(n.output)='object' AND n.output->'history' IS NULL
+         AND n.created_at<=now() AND EXISTS (
+           SELECT 1 FROM receipts r JOIN receipt_attempts w
+             ON w.receipt_id=r.id AND w.attempt=r.attempts
+           WHERE r.id=ANY(n.receipt_ids) AND r.subject='article:'||a.id||'@'||a.revision
+             AND r.status='completed' AND {_ANALYSIS}
+             AND w.origin='live' AND w.service='llm' AND w.status='received'
+             AND w.started_at>=a.created_at AND w.finished_at BETWEEN w.started_at AND n.created_at
+         ) AS verified,"""
+
+
+def _window(span, *, daily=False):
     """入库和抓取各自聚合。按日和按来源共享范围与分类，避免多次抓取放大入库数。"""
     return f"""
 WITH active AS (
@@ -34,10 +48,11 @@ WITH active AS (
 {SCOPE_SQL}), window_start AS (
   SELECT ((now() AT TIME ZONE 'Asia/Shanghai')::date - {span - 1})::timestamp
           AT TIME ZONE 'Asia/Shanghai' AS cutoff
-), articles_in_window AS (
+), articles_in_window AS {'MATERIALIZED' if daily else ''} (
   SELECT a.source_id, (a.created_at AT TIME ZONE 'Asia/Shanghai')::date AS day,
          p.article_id IS NULL AS missing, p.listed, p.browse_ok,
          n.output->'history'->>'scope'='daily-recovery' AS recovered,
+         {_REGULAR if daily else ''}
          CASE
            WHEN a.processing_state IS DISTINCT FROM 'failed' OR p.article_id IS NOT NULL THEN NULL
            WHEN a.processing_error ~* 'outcome unknown|unknown outcome' OR EXISTS (
@@ -80,11 +95,14 @@ _ARRIVALS = f"""count(*) AS arrived,
 _FETCHES = f"""count(*) FILTER (WHERE issue IS NULL) AS fetch_ok, count(issue) AS fetch_failed,
          {counts(FETCH)}"""
 
-SQL = _window(SPAN) + f""", days AS (
+SQL = _window(SPAN, daily=True) + f""", days AS (
   SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date - i AS day
   FROM generate_series(0, {SPAN - 1}) i
 ), arrival_day AS (
-  SELECT day, {_ARRIVALS} FROM articles_in_window GROUP BY day
+  SELECT day, {_ARRIVALS},
+         count(*) FILTER (WHERE verified) AS regular_verified,
+         count(*) FILTER (WHERE verified AND listed AND browse_ok) AS regular_visible
+  FROM articles_in_window GROUP BY day
 ), fetch_day AS (
   SELECT day, {_FETCHES}
   FROM fetch_window GROUP BY day
@@ -96,9 +114,7 @@ SQL = _window(SPAN) + f""", days AS (
          count(*) FILTER (WHERE a.status='pending') AS in_progress
   FROM receipt_attempts a JOIN receipts r ON r.id=a.receipt_id
   WHERE a.started_at BETWEEN (SELECT cutoff FROM window_start) AND now()
-    AND a.origin='live' AND a.service='llm' AND r.service='llm'
-    AND strpos(r.logical_key, ':' || 'history-d-v1')=0
-    AND r.purpose IN ('prefilter_article','understand_article','structure_article','score_article','summarize_article')
+    AND a.origin='live' AND a.service='llm' AND {_ANALYSIS}
   GROUP BY 1
 )
 SELECT now() AS checked_at, day, {', '.join(f'coalesce({k},0) AS {k}' for k in COLUMNS)}
@@ -139,6 +155,13 @@ def _metrics(raw, columns):
         raise ValueError("inconsistent feed backlog")
     if any(values[key] > values[total] for key, total in RECOVERY.items()):
         raise ValueError("inconsistent recovery subset")
+    if "regular_verified" in values:
+        visible = values["regular_visible"]
+        other = values["regular_verified"] - visible
+        if (visible + values["recovered_visible"] > values["browseable"] or other < 0
+                or other + values["recovered_search"] + values["recovered_outside"]
+                > values["search_only"] + values["outside_pool"]):
+            raise ValueError("inconsistent regular subset")
     return values
 
 
@@ -182,6 +205,7 @@ def report():
     if not wechat_pool.enabled():
         return None
     checked, out = None, []
+    available = 0
     with closing(wechat_pool.ledger_rows(SQL)) as rows:
         for record in rows:
             raw = record._mapping
@@ -190,7 +214,12 @@ def report():
             if (not isinstance(checked, datetime) or checked.utcoffset() is None or raw["checked_at"] != checked
                     or type(day) is not date or day != checked.astimezone(CN).date() - timedelta(days=len(out))):
                 raise ValueError("inconsistent feed calendar")
-            out.append({"day": day.isoformat(), **_metrics(raw, COLUMNS)})
+            values = _metrics(raw, COLUMNS)
+            # 结果按入库日倒序。入库后的请求可跨日，只有同日或之后的返回能支持该日的稿件。
+            available += values["received"] - values["regular_verified"]
+            if available < 0:
+                raise ValueError("insufficient live responses")
+            out.append({"day": day.isoformat(), **values})
     if len(out) != SPAN:
         raise ValueError("incomplete calendar")
     return {"checked_at": checked, "days": out}
