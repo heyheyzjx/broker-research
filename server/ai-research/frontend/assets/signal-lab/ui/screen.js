@@ -1,6 +1,6 @@
 import { check } from "../engine/common.js?v=028d5d23d73b";
 import { csv } from "../engine/csv.js?v=d7caccf4bccc";
-import { criteria, defaults, sampleSize } from "../engine/screen.js?v=8a7f906ae56e";
+import { criteria, defaults, sampleSize } from "../engine/screen.js?v=16d1419ceb36";
 import { reasons } from "../engine/matching.js?v=48eec8d683e9";
 import { layers } from "../engine/policy.js?v=9b6bbd1b296a";
 import {
@@ -318,7 +318,39 @@ function entryReview({ entryReview: review }) {
   );
 }
 
-function compare(f) {
+const shortCriteria = { minimum: "最少平仓", rate: "胜率", floor: "区间下限", drawdown: "回撤上限", entries: "开仓上限" };
+
+function neighbors(f, rule) {
+  const description = "一次只改一项。笔数、次数增减 1，百分比增减 1 个百分点。各组从同日起独立回测，不改当前设置。";
+  if (!f.neighbors) return flex(btn("etf-neighbors", "检查门槛敏感性")) + note(description);
+  const { rows } = f.neighbors;
+  const differences = rows.filter((r) => r.first).length;
+  const changed = rows.filter((r) => r.status !== rows[0].status).length;
+  function setting({ field, value }) {
+    if (!field) return "当前设置";
+    const suffix = field === "minimum" ? "笔" : field === "entries" ? "次" : "%";
+    return h(shortCriteria[field]) + " <span>" + h(rule[field] + "→" + value + suffix) + "</span>";
+  }
+  return details(
+    `门槛敏感性 · ${rows.length - 1} 种微调，${differences} 种改变入场判断，${changed} 种改变截止日状态`,
+    note(description) +
+      table(
+        ["调整项", "首次分歧", "截止日状态", "开仓 / 平仓", "胜率与 95% 区间", "累计收益", "最大回撤"],
+        rows.map((r) => [
+          setting(r), h(r.first ?? (r.field ? "无分歧" : "—")), badge(r.status),
+          r.entries + " / " + r.closed, r.closed ? rate(r.winRate) + " <small>" + ci(r.interval) + "</small>" : "暂无平仓",
+          paint(r.returnPct), rate(r.drawdown),
+        ]),
+        "筛选门槛逐项调整后的独立账户", "", 0,
+      ) +
+      note("首次分歧指收盘时一组放行、一组未通过的第一天。放行仍可能无法成交。胜率只看扣费后平仓，样本越少，区间通常越宽。各组共用一段历史，不能当作独立样本挑选最优参数。") +
+      btn("etf-export", "导出门槛对照", { arg: "neighbors", icon: "down" }),
+    true,
+    "etf-neighbors",
+  );
+}
+
+function compare(f, rule) {
   const { base: b, filtered: a, tail } = f;
   return (
     accountCurve(f.curve, "筛选后", f.filtered.returnPct, "原策略", f.base.returnPct) +
@@ -346,6 +378,7 @@ function compare(f) {
         pct(b.benchmark) +
         "。",
     ) +
+    neighbors(f, rule) +
     entryReview(f) +
     (tail
       ? details(
@@ -625,7 +658,7 @@ export function screenView(s) {
         (s.screenPane === "forward"
           ? followUp(s.screen)
           : s.screenPane === "compare"
-            ? compare(f)
+            ? compare(f, rule)
             : s.screenPane === "log"
               ? logbook(s, f)
               : proof(f, rule)),
@@ -711,6 +744,20 @@ export function screenCSV(s, kind) {
           ...snapshot(r.current, r.latest),
         ];
       }),
+    );
+  }
+  if (kind === "neighbors") {
+    const report = focus.neighbors;
+    check(!s.screen.pooled && report?.key === key && report.code === focus.code, "请先检查当前标的的门槛敏感性");
+    const first = series(rows.find((r) => r.code === focus.code));
+    return csv(
+      [...headers, "调整项", "原值", "新值", "首次分歧", "截止日状态", "入场判断次数", "放行次数",
+        "开仓次数", "平仓笔数", "盈利笔数", "扣费后胜率%", "95%下限%", "95%上限%", "累计收益%", "最大回撤%"],
+      report.rows.map((r) => [
+        ...first, r.field ? criteria[r.field][0] : "当前设置", r.field ? rule[r.field] : null, r.value, r.first,
+        states[r.status], r.tested, r.passed, r.entries, r.closed, r.wins, r.winRate, r.interval?.[0], r.interval?.[1],
+        r.returnPct, r.drawdown,
+      ]),
     );
   }
   if (kind === "entries") {
