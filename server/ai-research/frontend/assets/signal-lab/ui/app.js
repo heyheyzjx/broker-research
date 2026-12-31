@@ -424,9 +424,9 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
   async function runScreen(rule) {
     cleanOnly();
     check(!s.blind, "请先结束盲复盘");
-    screenUI ??= await import("./screen.js?v=cohort1");
+    screenUI ??= await import("./screen.js?v=closing1");
     const pooled = s.screen?.pooled;
-    const report = await compute("screen", rule);
+    const report = await compute("closingScreen", rule);
     s.screen = report;
     screenRule = report.rule;
     s.screenSearch = s.screenFilter = "";
@@ -435,7 +435,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     if (pooled) await openPortfolio();
   }
   async function openPortfolio() {
-    portfolioUI ??= await import("./portfolio.js?v=cohort1");
+    portfolioUI ??= await import("./portfolio.js?v=closing1");
     const screen = s.screen;
     screen.portfolio ??= await compute("portfolio", { key: screen.key });
     screen.pooled = true;
@@ -1250,7 +1250,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
       case "etf-defaults":
         return modal("低频入场条件",screenUI.screenSettings(act === "etf-defaults" ? undefined : screenRule),"etf");
       case "etf-export":
-        return download((arg === "log" ? focus.code + "-逐次复核" : "ETF观察池") + "-" + key + ".csv",
+        return download((arg === "log" ? focus.code + "-逐次复核" : arg === "changes" ? "ETF收盘对照" : "ETF观察池") + "-" + key + ".csv",
           screenUI.screenCSV(s,arg), "text/csv;charset=utf-8");
       case "etf-save": {
         const file = await compute("saveScreen", {key, code: focus.code});

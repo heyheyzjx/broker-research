@@ -4,10 +4,10 @@ import { fromCSV, parseCSV } from "./csv.js";
 import { appendDays, verifyAppend } from "./append.js";
 import { inspectValue } from "./data.js";
 import { sessions } from "./sessions.js";
-import { screen, screenDetail } from "./screen.js?v=pool1";
-import { portfolio } from "./portfolio.js?v=cohort1";
-import { saveScreen, extendScreen } from "./forward-screen.js?v=cohort1";
-import { savePool, extendPool } from "./forward-pool.js?v=cohort1";
+import { screen, screenDetail } from "./screen.js?v=closing1";
+import { portfolio } from "./portfolio.js?v=closing1";
+import { saveScreen, extendScreen } from "./forward-screen.js?v=closing1";
+import { savePool, extendPool } from "./forward-pool.js?v=closing1";
 import { compareCapital } from "./capital.js";
 import { compareTiming } from "./timing.js?v=vintages1";
 import { pairedStudy } from "./paired.js?v=match1";
@@ -136,8 +136,9 @@ export class Workspace {
         return stability(result, args);
       case "events":
         return study(result.days, args);
+      case "closingScreen":
       case "screen":
-        return screen(lab, result, args, progress);
+        return screen(lab, result, args, progress, type === "closingScreen");
       case "portfolio":
         return portfolio(lab, result, args, progress);
       case "savePool":

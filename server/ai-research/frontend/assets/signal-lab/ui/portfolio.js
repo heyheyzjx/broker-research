@@ -1,7 +1,7 @@
 import { check } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
 import { reasons } from "../engine/matching.js?v=pool1";
-import { accountCurve, checkpointNotes, followTables } from "./screen.js?v=cohort1";
+import { accountCurve, checkpointNotes, followTables } from "./screen.js?v=closing1";
 import {
   h,
   compact,

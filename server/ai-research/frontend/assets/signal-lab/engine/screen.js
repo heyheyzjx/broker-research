@@ -66,7 +66,8 @@ export function recentBuys(closed, openDate, dayIndex, i) {
 }
 
 export function evidenceReader(reference, rule) {
-  let lastClosed = -1, sample;
+  let lastClosed = -1,
+    sample;
   return (i, used) => {
     const day = reference.days[i];
     if (day.closed !== lastClosed) {
@@ -83,7 +84,8 @@ export function pairedAccounts(lab, request, rule, detail) {
   const reference = lab.quick(request, prepared);
   const dayIndex = new Map(reference.days.map((d, i) => [d.date, i]));
   const records = [];
-  let tested = 0, passed = 0;
+  let tested = 0,
+    passed = 0;
   const at = evidenceReader(reference, rule);
   const evaluate = (i, closed, open = null) => at(i, recentBuys(closed, open, dayIndex, i));
   const account = simulate(prepared, settings, start, end, {
@@ -100,7 +102,36 @@ export function pairedAccounts(lab, request, rule, detail) {
   return { reference, account, prepared, records, tested, passed, evaluate };
 }
 
-function replay(lab, request, rule, detail) {
+// The next open updates an order in place. For the previous close use the
+// decision saved on that day, including zero-lot rejections and exit retries.
+function closeStatus(day) {
+  if (day.decision === "sell") return "sell";
+  if (["unavailable", "suspended"].includes(day.status)) return "missing";
+  if (day.decision === "buy") return "buy";
+  return day.qty ? "hold" : "wait";
+}
+
+function closingChange(account, evaluate, current, latest) {
+  const yesterday = account.days.at(-2);
+  if (!yesterday) return null;
+  const prior = evaluate(yesterday.index, account.trades.slice(0, yesterday.closed), yesterday.entry);
+  const status = closeStatus(yesterday);
+  const id = account.days.at(-1).execution;
+  const execution = id ? account.orders[id - 1] : null;
+  const criteria = prior.fails.join() !== latest.fails.join();
+  return {
+    prior,
+    status,
+    qty: yesterday.qty,
+    qualified: yesterday.qualified,
+    quote: yesterday.status,
+    execution,
+    criteria,
+    changed: criteria || !!execution || status !== current.status || yesterday.qualified !== current.qualified,
+  };
+}
+
+function replay(lab, request, rule, detail, closing = false) {
   const { settings } = request;
   const { reference, account, prepared, records, tested, passed, evaluate } = pairedAccounts(
     lab,
@@ -112,18 +143,8 @@ function replay(lab, request, rule, detail) {
   const order = last.order ? account.orders[last.order - 1] : null;
   const latest = evaluate(last.index, account.trades, last.entry);
   const pending = order?.status === "pending" ? order : null;
-  const status =
-    pending?.side === "sell"
-      ? "sell"
-      : ["unavailable", "suspended"].includes(last.status)
-        ? "missing"
-        : pending?.side === "buy"
-          ? "buy"
-          : last.qty
-            ? "hold"
-            : "wait";
   const current = {
-    status,
+    status: closeStatus(last),
     pending,
     quote: last.status,
     reason: last.reason,
@@ -144,6 +165,7 @@ function replay(lab, request, rule, detail) {
     base: reference.stats,
     filtered: performance(account, settings.capital),
   };
+  if (closing) summary.change = closingChange(account, evaluate, current, latest);
   if (!detail) return summary;
   // Account windows include the opening lot. Results inside the last third
   // are a retrospective cross-check and are never used by the entry test.
@@ -185,7 +207,7 @@ function align(lab, result, code) {
 // The caller only supplies limits. Identity, prices, and every date come from
 // the active validated run. A detail request cannot substitute its own result.
 const latest = new WeakMap();
-export function screen(lab, result, input, progress = () => {}) {
+export function screen(lab, result, input, progress = () => {}, closing = false) {
   const rule = limits(input);
   const key = idFor(["etf-screen/1", result.stamp.runId, lab.info.dataId, rule]);
   const rows = [];
@@ -194,11 +216,21 @@ export function screen(lab, result, input, progress = () => {}) {
   for (const { code, name } of lab.info.summaries) {
     try {
       const req = align(lab, result, code);
-      const row = replay(lab, req, rule, code === result.code);
+      const row = replay(lab, req, rule, code === result.code, closing);
       if (code === result.code) {
         focus = row;
         const { latest, current, base, filtered, tested, passed } = row;
-        rows.push({ code, name, latest, current, base, filtered, tested, passed });
+        rows.push({
+          code,
+          name,
+          latest,
+          current,
+          base,
+          filtered,
+          tested,
+          passed,
+          ...(closing && { change: row.change }),
+        });
       } else rows.push({ ...row, name });
     } catch (error) {
       if (error.name !== "ResearchError" || code === result.code) throw error;

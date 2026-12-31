@@ -1,6 +1,6 @@
 import { check } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
-import { criteria, defaults, sampleSize } from "../engine/screen.js?v=pool1";
+import { criteria, defaults, sampleSize } from "../engine/screen.js?v=closing1";
 import { reasons } from "../engine/matching.js?v=screen1";
 import { layers } from "../engine/policy.js";
 import {
@@ -94,7 +94,9 @@ export function filterDirectory(root) {
   const needle = root.querySelector("[data-etf-query]").value.trim().toUpperCase();
   let count = 0;
   for (const el of root.querySelectorAll("[data-etf-item]")) {
-    el.hidden = !!((filter.value && filter.value !== el.dataset.etfItem) || !el.dataset.search.includes(needle));
+    const included =
+      !filter.value || filter.value === el.dataset.etfItem || el.dataset.closeFlags?.split(" ").includes(filter.value);
+    el.hidden = !included || !el.dataset.search.includes(needle);
     if (!el.hidden) count++;
   }
   root.querySelector("[data-etf-empty]").hidden = !!count;
@@ -102,9 +104,15 @@ export function filterDirectory(root) {
   root.querySelector("[data-etf-outside]").hidden = !root.querySelector('[data-etf-item][aria-pressed="true"]').hidden;
 }
 
+const dailyFilters = { changed: "较上日有变化", execution: "开盘有模拟结果", criteria: "筛选达标项变化" };
+
 function directory({ screen, screenSearch, screenFilter }) {
   const { rows, focus } = screen;
   const options = { "": "全部状态" };
+  const flags = Object.keys(dailyFilters);
+  if (rows.some((r) => r.change)) {
+    for (const k of flags) options[k] = dailyFilters[k] + " (" + rows.filter((r) => r.change?.[k]).length + ")";
+  }
   const items = Object.keys(states)
     .map((k) => {
       const group = rows.filter((r) => status(r) === k);
@@ -112,7 +120,9 @@ function directory({ screen, screenSearch, screenFilter }) {
       return group
         .map((r) => {
           const key = h(r.code);
-          return `<button type="button" data-act="etf-choose" data-arg="${key}" data-etf-item="${k}"
+          const changes = flags.filter((k) => r.change?.[k]).join(" ");
+          const extra = changes ? ` data-close-flags="${changes}"` : "";
+          return `<button type="button" data-act="etf-choose" data-arg="${key}" data-etf-item="${k}"${extra}
         data-search="${h((r.code + " " + r.name).toUpperCase())}" aria-pressed="${focus.code === r.code}" ${r.skipped ? "disabled" : ""}>
         <span>${h(r.name || r.code)}</span><small>${key}</small>${badge(k)}
         ${r.skipped ? "<small>" + h(r.skipped) + "</small>" : ""}
@@ -127,6 +137,55 @@ function directory({ screen, screenSearch, screenFilter }) {
     <select data-etf-state aria-label="按判断筛选">${opt(options, screenFilter)}</select></div>
     <div class="etf-items">${items}<p data-etf-empty hidden>没有匹配的标的，试试清空条件。</p></div>`,
     "etf-directory",
+  );
+}
+
+function opening(order) {
+  if (!order) return "无上日待执行委托";
+  const side = order.side === "buy" ? "买入" : "卖出";
+  return order.status === "filled"
+    ? side + " " + num(order.qty, 0) + " 份，成交价 " + num(order.price, 4) + " 元"
+    : side + "未成交，" + reasons[order.status];
+}
+
+function daySignal(row) {
+  if (row.quote === "suspended") return "停牌";
+  if (row.quote === "unavailable") return "缺报价";
+  return row.qualified ? "满足" : "未满足";
+}
+
+function closeComparison({ current, latest, change }) {
+  if (!change) return "";
+  const { prior, execution } = change;
+  const labels = [];
+  if (execution) labels.push("开盘模拟" + opening(execution));
+  if (change.status !== current.status) labels.push(states[change.status] + " → " + states[current.status]);
+  if (change.qualified !== current.qualified) labels.push("原策略条件转为" + daySignal(current));
+  if (change.criteria) labels.push("筛选达标项变化");
+  const record = (v) => (v.n ? v.wins + " / " + v.n : "无样本");
+  const net = (v) => (v.n ? money(v.withoutTop) : "—");
+  return details(
+    "上日对照 · " + (labels.join("　") || "收盘状态和达标项未变"),
+    table(
+      ["收盘", prior.date, latest.date],
+      [
+        ["模拟状态", states[change.status], states[current.status]],
+        ["持有份额", num(change.qty, 0), num(current.qty, 0)],
+        ["原策略条件", daySignal(change), daySignal(current)],
+        ["盈利 / 已平仓", record(prior), record(latest)],
+        ["原策略胜率", rate(prior.winRate), rate(latest.winRate)],
+        ["95% 区间下限", rate(prior.interval?.[0]), rate(latest.interval?.[0])],
+        ["去掉最大盈利", net(prior), net(latest)],
+        ["原策略回撤", rate(prior.drawdown), rate(latest.drawdown)],
+        ["此前 251 日开仓", prior.entries, latest.entries],
+        ["未过项", why(prior) || "无", why(latest) || "无"],
+      ],
+      "相邻交易日收盘判断",
+    ) +
+      note("开盘模拟结果仅对应上个交易日的委托。按独立账户核对，条件满足仍受仓位、复核日和冷却期约束。") +
+      btn("etf-export", "导出全池收盘对照", { arg: "changes", icon: "down" }),
+    false,
+    "etf-close",
   );
 }
 
@@ -387,7 +446,9 @@ export function followTables(file, a, b, difference) {
   const line = (x) =>
     x.carried
       ? (pooled ? h(x.carried.code) + " · " : "") +
-        (x.carried.side === "buy" ? "买入" : "卖出") + " · " + (x.carried.status === "filled" ? "已成交" : "未成交")
+        (x.carried.side === "buy" ? "买入" : "卖出") +
+        " · " +
+        (x.carried.status === "filled" ? "已成交" : "未成交")
       : "无委托";
   return (
     note(
@@ -487,7 +548,14 @@ export function followTables(file, a, b, difference) {
             a.closed
               .slice(-10)
               .reverse()
-              .map((t) => [...(pooled ? [h(t.code)] : []), h(t.signal), h(t.entry), h(t.exit), h(reasons[t.reason]), money(t.pnl)]),
+              .map((t) => [
+                ...(pooled ? [h(t.code)] : []),
+                h(t.signal),
+                h(t.entry),
+                h(t.exit),
+                h(reasons[t.reason]),
+                money(t.pnl),
+              ]),
             "续验新平仓",
           ),
         )
@@ -499,12 +567,14 @@ export function screenView(s) {
   if (s.dirty || !s.screen || s.blind) return panel(empty("等待重新计算", "请先运行回测或撤回修改。"));
   const { focus: f, rule, rows } = s.screen;
   const { latest: v, current: d } = f;
-  const name = rows.find((r) => r.code === f.code).name;
+  const active = rows.find((r) => r.code === f.code);
+  const name = active.name;
   const n = rows.filter((r) => !r.skipped).length;
   const sub = "截至 " + v.date + " · 同期可比 " + n + " / " + rows.length + " · 每只 ETF 独立模拟";
   const actions =
     btn("etf-portfolio", "共用账户", { cls: "primary", title: "全部同期标的共用一份本金与开仓额度" }) +
-    btn("etf-settings", "调整条件", { icon: "cog" }) + btn("etf-export", "导出全部标的", { arg: "pool", icon: "down" });
+    btn("etf-settings", "调整条件", { icon: "cog" }) +
+    btn("etf-export", "导出全部标的", { arg: "pool", icon: "down" });
   const headline = `<div class="etf-line"><div><h3>${h(name)} <small>${h(f.code)}</small></h3></div>${badge(d.status)}</div>
     <p data-etf-outside hidden class="lab-help">当前标的已被观察池条件隐藏。仍显示上次选择的判断，请从结果中选择标的或清空筛选。</p>
     <div class="etf-verdict"><strong>${h(summary(f, rule))}</strong>
@@ -515,6 +585,7 @@ export function screenView(s) {
     <div class="etf-layout">${directory(s)}
     ${panel(
       headline +
+        closeComparison(active) +
         tabs(modes, s.screenPane, "etf-pane", "etf-switch") +
         (s.screenPane === "forward"
           ? followUp(s.screen)
@@ -576,6 +647,37 @@ export function screenCSV(s, kind) {
     v.entries,
     why(v),
   ];
+  if (kind === "changes") {
+    const columns = ["状态", "份额", "原策略条件", ...fields];
+    const snapshot = (r, v) => (v ? [states[r.status], r.qty, daySignal(r), ...evidence(v)] : columns.map(() => null));
+    return csv(
+      [
+        ...headers,
+        "上日",
+        "较上日有变化",
+        "备注",
+        ...columns.map((k) => "上日" + k),
+        "本日开盘模拟",
+        "原委托份额",
+        "模拟成交价",
+        ...columns.map((k) => "本日" + k),
+      ],
+      rows.map((r) => {
+        const c = r.change;
+        return [
+          ...series(r),
+          c?.prior.date,
+          c ? (c.changed ? "是" : "否") : null,
+          r.skipped || (c ? "" : "无上个交易日"),
+          ...snapshot(c, c?.prior),
+          c ? opening(c.execution) : null,
+          c?.execution?.qty,
+          c?.execution?.price,
+          ...snapshot(r.current, r.latest),
+        ];
+      }),
+    );
+  }
   if (kind === "log") {
     const first = series(rows.find((r) => r.code === focus.code));
     return csv(
