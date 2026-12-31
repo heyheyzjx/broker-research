@@ -34,6 +34,39 @@ def check_table_edges(page, selector):
     }""")
 
 
+def check_directory(page, tab, filter_id):
+    index = page.locator(f"#{tab}-index")
+    cards = page.locator(f"#panel-{tab} .release-layout article.release-row")
+    total = cards.count()
+    assert total > 1
+    expect(index.locator("[data-jump]")).to_have_count(total)
+    expect(index.locator("option")).to_have_count(total + 1)
+    current_url = page.url
+    for number in (total - 1, 0):
+        if index.locator("select").is_visible():
+            index.locator("select").select_option(str(number))
+        else:
+            index.locator(f'[data-jump="{number}"] span').click()
+        card = cards.nth(number)
+        expect(card).to_be_focused()
+        expect(card).to_be_in_viewport()
+        assert page.url == current_url
+        if index.locator("select").is_visible():
+            assert index.evaluate("""nav => {
+                const b = nav.getBoundingClientRect();
+                return nav.contains(document.elementFromPoint(b.left+25, b.top+b.height/2))
+                    && b.bottom <= document.activeElement.getBoundingClientRect().top + 1;
+            }""")
+    index.locator("[data-top]").click()
+    field = page.locator(filter_id)
+    expect(field).to_be_focused()
+    assert field.evaluate("""el => {
+        const b = el.getBoundingClientRect();
+        return el === document.elementFromPoint(b.left+b.width/2, b.top+b.height/2);
+    }""")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 base = demo_origin + "/broker-"
 with sync_playwright() as pw, TemporaryDirectory() as tmp:
     browser = pw.chromium.launch(executable_path=which("chromium"), args=["--no-sandbox"])
@@ -201,12 +234,24 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
         assert "0" in page.inner_text("#evo-stats")
         assert not page.locator("#evolution-content .release-row").count()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.goto(base+"terminal.html?tab=evolution&featureKey=margin_contract")
+        page.wait_for_selector("#evolution-index")
+        index = page.locator("#evolution-index")
+        expect(index.locator("strong")).to_have_text(["已确认版本", "商店原文 · 待核实", "公众号线索 · 待核实"])
+        timeline_calls = [u for u in calls if "/features/timeline?" in u]
+        check_directory(page, "evolution", "#evolution-feature")
+        assert timeline_calls == [u for u in calls if "/features/timeline?" in u]
+        page.fill("#evolution-search", "没有对应线索")
+        expect(index).to_be_hidden()
+        expect(index.locator("[data-jump]")).to_have_count(0)
         page.goto(base+"terminal.html?tab=stores")
         page.wait_for_selector("#versions-content .release-row")
+        check_directory(page, "versions", "#version-broker")
         assert page.locator("#version-app option").count() == 4
         assert not page.locator("#manual-form, #dual-only").count()
         page.fill("#version-search", "合约")
         assert page.locator("#versions-content .release-row").count() == 2
+        expect(page.locator("#versions-index [data-jump]")).to_have_count(2)
         page.fill("#version-search", "")
         page.select_option("#version-feature", "trade_grid")
         page.wait_for_selector("#versions-content .version-feature-tag")
@@ -238,6 +283,8 @@ with sync_playwright() as pw, TemporaryDirectory() as tmp:
         assert page.input_value("#version-search") == ""
         for name in ("小米应用商店", "应用宝"):
             page.locator("#versions-content article").filter(has_text=name).first.locator("input").check()
+        check_directory(page, "versions", "#version-broker")
+        expect(page.locator("[data-version-id]:checked")).to_have_count(2)
         page.click("#compare-versions")
         assert "小米应用商店" in page.inner_text("#diff-text") and "应用宝" in page.inner_text("#diff-text")
         page.click("#diff-dialog form button")

@@ -1046,6 +1046,76 @@
             }
         }
 
+        // Keep the index in the same order as the visible cards, including
+        // collapsed store quotes. Never use it for server counts or exports.
+        function releaseStart(row, kind, control="") {
+            const post = kind === "post";
+            const version = post ? "" : versionLabel(row.version || (kind !== "hint" && row.version_code) || "");
+            const label = kind === "hint" ? "—" : "未知";
+            const store = post ? "发文日期" : storeLabel(row.store || (kind === "hint" ? "app_store" : ""));
+            return `<article class="release-row" tabindex="-1" data-release-key="${escapeHtml(row.app_key)}">
+                <div class="release-when">${post ? "" : "<b>" + escapeHtml(version || label) + "</b>"}
+                <time>${formatDate(row.published_at)}</time><span class="release-store">${escapeHtml(store)}</span>${control}</div>
+                <div class="release-body">`;
+        }
+
+        function clearDirectory(id) {
+            const nav = $(id);
+            nav.replaceChildren();
+            nav.hidden = true;
+            nav.onclick = null;
+        }
+        function releaseDirectory(id, filter) {
+            clearDirectory(id);
+            const nav = $(id);
+            const cards = [...nav.nextElementSibling.querySelectorAll(".release-row")];
+            if (cards.length < 2) return;
+            const title = nav.getAttribute("aria-label");
+            const choices = [], links = [];
+            let previous = "";
+            for (const [i, card] of cards.entries()) {
+                const section = card.closest("section[id],#evolution-content");
+                const heading = section?.querySelector(":scope > h3")?.textContent || "";
+                const app = appFor(card.dataset.releaseKey);
+                const identity = [...new Set([app.broker, app.app_name].filter(Boolean))].join(" · ");
+                const when = card.querySelector(".release-when");
+                const version = when.querySelector("b")?.textContent;
+                const date = when.querySelector("time").textContent;
+                const origin = when.querySelector(".release-store").textContent.replace(/^Apple App Store$/, "App Store");
+                const meta = [date, version, origin].filter(Boolean).join(" · ");
+                const caption = [heading, identity, meta].filter(Boolean).join(" · ");
+                if (heading && heading !== previous) links.push(`<strong>${escapeHtml(heading)}</strong>`);
+                previous = heading;
+                choices.push(`<option value="${i}">${escapeHtml(caption)}</option>`);
+                links.push(`<button type="button" data-jump="${i}" aria-label="${escapeHtml(caption)}">
+                    <span>${escapeHtml(identity)}</span><small>${escapeHtml(meta)}</small></button>`);
+            }
+            nav.innerHTML = `<div class="release-index-top">
+                <b>${escapeHtml(title)} <span>${cards.length}</span></b>
+                <select class="bt-sel" aria-label="${escapeHtml(title)}">
+                <option value="">${escapeHtml(title)} · 已显示 ${cards.length} 条</option>${choices.join("")}</select>
+                <button type="button" data-top>回到筛选</button></div>
+                <div class="release-links">${links.join("")}</div>`;
+            const select = nav.querySelector("select");
+            function go(target) {
+                target.focus({preventScroll:true});
+                target.scrollIntoView({block:"start"});
+            }
+            select.onchange = () => {
+                if (select.value) go(cards[Number(select.value)]);
+                select.value = "";
+            };
+            nav.onclick = event => {
+                const button = event.target.closest("button");
+                if (!button) return;
+                if (button.hasAttribute("data-top")) return go($(filter));
+                nav.querySelector("[aria-current]")?.removeAttribute("aria-current");
+                button.setAttribute("aria-current", "location");
+                go(cards[Number(button.dataset.jump)]);
+            };
+            nav.hidden = false;
+        }
+
         function renderWechat(rows) {
             const box = $("wechat-clues");
             box.hidden = !rows.length;
@@ -1054,9 +1124,7 @@
                 const title = escapeHtml(row.title);
                 const quote = row.quote && row.quote !== row.title ? `<p>${escapeHtml(row.quote)}</p>` : "";
                 const byline = [row.source,clueOrigin(row)].filter(Boolean).join(" · ");
-                return `<article class="release-row"><div class="release-when">
-                    <time>${formatDate(row.published_at)}</time><span>发文日期</span></div>
-                    <div class="release-body">${pair(row.app_key)}
+                return `${releaseStart(row, "post")}${pair(row.app_key)}
                     ${link ? `<a class="original-link" rel="noopener noreferrer" target="_blank" href="${escapeHtml(link)}">${title} ↗</a>` : title}
                     ${quote}<div class="terminal-note">${escapeHtml(byline)}</div></div></article>`;
             }).join("") : "";
@@ -1090,8 +1158,7 @@
                 const url=safeUrl(row.url);
                 const links = also.length ? `<details class="same-evidence"><summary>相同原文还见于 ${also.length} 个版本</summary>${
                     also.map(other=>versionJump(other,`${versionLabel(other.version)} · ${formatDate(other.published_at)}`)).join("")}</details>` : "";
-                return `<article class="release-row"><div class="release-when"><b>${row.version ? escapeHtml(versionLabel(row.version)) : "—"}</b>
-                    <time>${formatDate(row.published_at)}</time><span>${escapeHtml(storeLabel(row.store || "app_store"))}</span></div><div class="release-body">${pair(row.app_key)}
+                return `${releaseStart(row, "hint")}${pair(row.app_key)}
                     ${quotes(row).map(q=>`<p>${escapeHtml(q)}</p>`).join("")}${links}
                     ${versionJump(row, "查看该版")}
                     ${url?`<a class="original-link" rel="noopener noreferrer" target="_blank" href="${escapeHtml(url)}">查看原文 ↗</a>`:""}</div></article>`;
@@ -1106,18 +1173,15 @@
             $("evolution-app-name").innerHTML = state.evolutionAppKey ? pair(state.evolutionAppKey) : "";
             if (!items.length) {
                 $("evolution-content").innerHTML = total ? "" : '<div class="empty">当前筛选下没有匹配证据</div>';
-                return;
-            }
-            $("evolution-content").innerHTML = `<h3>已确认版本</h3><div class="timeline-list">${items.map(item => {
+            } else $("evolution-content").innerHTML = `<h3>已确认版本</h3><div class="timeline-list">${items.map(item => {
                 const url = safeUrl(item.url);
-                return `<article class="release-row"><div class="release-when"><b>${escapeHtml(versionLabel(item.version || item.version_code) || "未知")}</b>
-                    <time>${formatDate(item.published_at)}</time><span>${escapeHtml(storeLabel(item.store))}</span></div>
-                    <div class="release-body"><div class="pick-title">${pair(item.app_key)}${star(item.app_key)}
+                return `${releaseStart(item, "confirmed")}<div class="pick-title">${pair(item.app_key)}${star(item.app_key)}
                     ${versionJump(item, "查看该版")}</div>
                     <div class="timeline-features">${list(item.features).map(feature => `<div class="timeline-feature"><div class="timeline-feature-name">${escapeHtml(feature.feature || featureTitle(feature.feature_key))}</div>${feature.evidence ? `<div class="evidence-text">证据：${escapeHtml(feature.evidence)}</div>` : ""}</div>`).join("") || '<div class="version-no-notes">该版本未披露具体功能证据</div>'}</div>
                     ${url ? `<a class="original-link" href="${escapeHtml(url)}" target="_blank" rel="noopener">查看原始版本记录 ↗</a>` : ""}
                 </div></article>`;
             }).join("")}</div>`;
+            releaseDirectory("evolution-index", "evolution-feature");
         }
 
         // 页面内短时复用。时间线保留三个范围，较大的版本列表仅保留一份。
@@ -1214,6 +1278,7 @@
             return {data:await readFullTimeline(url), scoped:false};
         }
         async function loadEvolution() {
+            clearDirectory("evolution-index");
             if (!state.evolutionKey) {
                 $("evolution-content").innerHTML = '<div class="empty">功能目录为空，暂无可查看的功能演进</div>';
                 return;
@@ -1318,16 +1383,13 @@
                     evidence:list(h.quotes).join(" / ")}));
                 const tags=item.match ? [item.match] : features.get(versionIdentity(item)) || [...list(item.disclosures), ...clues];
                 const links=tags.map(f=>`<button class="version-feature-tag" type="button" data-feature-key="${escapeHtml(f.feature_key||f.key)}" data-app-key="${k}">${escapeHtml(f.label||f.feature)}</button>`).join("");
-                return `<article class="release-row"><div class="release-when">
-                    <b>${escapeHtml(versionLabel(item.version || item.version_code) || "未知")}</b>
-                    <time>${formatDate(item.published_at)}</time>
-                    <span class="release-store">${escapeHtml(storeLabel(item.store))}</span>
-                    <label><input type="checkbox" data-version-id="${Number(item.id)}" ${checked.has(String(item.id))?"checked":""}> 对比</label></div>
-                    <div class="release-body"><div class="pick-title">${pair(item.app_key)}${star(item.app_key)}
+                const check = `<label><input type="checkbox" data-version-id="${Number(item.id)}" ${checked.has(String(item.id))?"checked":""}> 对比</label>`;
+                return `${releaseStart(item, "version", check)}<div class="pick-title">${pair(item.app_key)}${star(item.app_key)}
                     <button class="terminal-button" data-action="start" data-key="${k}">功能对比</button></div>
                     ${links?'<div class="version-feature-tags">'+links+'</div>':""}
                     ${storeCard(item,single,tags)}</div></article>`;
             }).join("") || '<div class="empty">当前条件下暂无版本记录</div>';
+            releaseDirectory("versions-index", "version-broker");
             versionSelection();
         }
         function selectedVersions(){
@@ -1439,6 +1501,7 @@
                 return;
             }
             versionsReady=false;
+            clearDirectory("versions-index");
             $("version-stats").replaceChildren();
             $("version-total").textContent = "";
             $("more-versions").hidden = $("compare-versions").disabled = true;
