@@ -1,5 +1,5 @@
 // All dates and series here are invented. Seeded surprises exercise gaps, suspensions and revisions.
-import { cutAt, DAY } from "./common.js";
+import { cutAt, DAY } from "./common.js?v=028d5d23d73b";
 function random(seed) {
   let x = seed;
   return () => {

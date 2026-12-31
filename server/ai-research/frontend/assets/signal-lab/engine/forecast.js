@@ -1,5 +1,5 @@
 // Audit a fixed calibration. Never fit another probability on a subset selected by its outcome.
-import { check, round, sum } from "./common.js";
+import { check, round, sum } from "./common.js?v=028d5d23d73b";
 
 const same = (raw, list) => {
   const values = String(raw).trim() ? String(raw).split(/[,，、;]/) : [];

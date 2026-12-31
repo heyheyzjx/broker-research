@@ -1,4 +1,4 @@
-import { check, asMoney, round } from "./common.js";
+import { check, asMoney, round } from "./common.js?v=028d5d23d73b";
 
 export const reasons = {
   unavailable: "日线尚不可用",

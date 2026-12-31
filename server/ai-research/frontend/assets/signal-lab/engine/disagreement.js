@@ -1,7 +1,7 @@
 // Compare the two *intentions* on exactly the same observation. Zero is a
 // flat cash reference. This is not an order replay or a portfolio return.
-import { check, choice } from "./common.js";
-import { compareDecisions } from "./decisions.js";
+import { check, choice } from "./common.js?v=028d5d23d73b";
+import { compareDecisions } from "./decisions.js?v=c4be9219edf5";
 
 export const readings = {
   stayed: "持有遇上涨",

@@ -13,12 +13,12 @@ import {
   slice,
   stats,
   table,
-} from "./elements.js";
-import { observationLabels } from "./evidence.js?v=decisions1";
-import { orderStatus, actions, decisions } from "../engine/archive.js?v=paths1";
-import { check } from "../engine/common.js";
-import { csv } from "../engine/csv.js";
-import { bands, compareDecisions, focus, pairs } from "../engine/decisions.js";
+} from "./elements.js?v=825085204486";
+import { observationLabels } from "./evidence.js?v=f4e82c59a626";
+import { orderStatus, actions, decisions } from "../engine/archive.js?v=3c6a9eeab8f5";
+import { check } from "../engine/common.js?v=028d5d23d73b";
+import { csv } from "../engine/csv.js?v=d7caccf4bccc";
+import { bands, compareDecisions, focus, pairs } from "../engine/decisions.js?v=c4be9219edf5";
 
 function current(s) {
   check(!s.blind, "请先结束盲复盘");

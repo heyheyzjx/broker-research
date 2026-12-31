@@ -1,7 +1,7 @@
-import { check, stable } from "../engine/common.js";
-import { csv } from "../engine/csv.js";
-import { pressureTerms, pressureLimit } from "../engine/cost-pressure.js";
-import { h, jump, money, paint, heading, panel, table, note, details } from "./elements.js";
+import { check, stable } from "../engine/common.js?v=028d5d23d73b";
+import { csv } from "../engine/csv.js?v=d7caccf4bccc";
+import { pressureTerms, pressureLimit } from "../engine/cost-pressure.js?v=b099f97d5e86";
+import { h, jump, money, paint, heading, panel, table, note, details } from "./elements.js?v=825085204486";
 
 export function pressureReport(s) {
   check(

@@ -14,14 +14,14 @@ import {
   round,
   own,
   codeOf,
-} from "./common.js";
-import { historyId, manifest, normalize, tape, datesFor } from "./data.js";
-import { evaluate } from "./formulas.js";
-import { model, settings, signals, layers, layerKeys, ruleLabel, orderFields } from "./policy.js";
-import { simulate } from "./matching.js";
-import { pressureAccount, pressureDifference, pressureLimit, pressureTerms } from "./cost-pressure.js";
-import { tradeSummary, performance, funnel, signalSample } from "./analytics.js?v=groups1";
-import { accountWindow } from "./segments.js?v=groups1";
+} from "./common.js?v=028d5d23d73b";
+import { historyId, manifest, normalize, tape, datesFor } from "./data.js?v=651ec9bc4559";
+import { evaluate } from "./formulas.js?v=d7f3bc31021a";
+import { model, settings, signals, layers, layerKeys, ruleLabel, orderFields } from "./policy.js?v=9b6bbd1b296a";
+import { simulate } from "./matching.js?v=48eec8d683e9";
+import { pressureAccount, pressureDifference, pressureLimit, pressureTerms } from "./cost-pressure.js?v=b099f97d5e86";
+import { tradeSummary, performance, funnel, signalSample } from "./analytics.js?v=f22181957f40";
+import { accountWindow } from "./segments.js?v=61da07cefc1f";
 
 function normalizeRun(data, raw) {
   fields(raw, ["code", "start", "end", "policy", "settings"], "研究参数");

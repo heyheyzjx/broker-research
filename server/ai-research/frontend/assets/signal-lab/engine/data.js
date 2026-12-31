@@ -15,8 +15,8 @@ import {
   decisionTime,
   cmp,
   idFor,
-} from "./common.js";
-import { columns } from "./csv.js";
+} from "./common.js?v=028d5d23d73b";
+import { columns } from "./csv.js?v=d7caccf4bccc";
 
 export const STATUS = ["normal", "suspended", "up_locked", "down_locked"];
 const translate = new Map([

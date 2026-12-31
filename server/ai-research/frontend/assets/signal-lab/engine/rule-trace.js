@@ -1,7 +1,7 @@
-import { check, fields, integer } from "./common.js";
-import { layerKeys, ruleLabel, rightValue } from "./policy.js";
-import { ablations } from "./research.js?v=carry1";
-import { pairAccounts } from "./timing.js?v=vintages1";
+import { check, fields, integer } from "./common.js?v=028d5d23d73b";
+import { layerKeys, ruleLabel, rightValue } from "./policy.js?v=9b6bbd1b296a";
+import { ablations } from "./research.js?v=152631dd5f5d";
+import { pairAccounts } from "./timing.js?v=738df89a0206";
 
 // Rebuild the chosen experiment, never accept a replacement request from the UI.
 export function ruleTrace(lab, current, args) {

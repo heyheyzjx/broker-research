@@ -1,4 +1,4 @@
-import { check } from "./common.js";
+import { check } from "./common.js?v=028d5d23d73b";
 
 function integer(value) {
   check(Number.isSafeInteger(value), "金额超出逐分复核范围");

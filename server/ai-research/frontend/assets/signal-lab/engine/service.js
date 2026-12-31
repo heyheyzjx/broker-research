@@ -1,25 +1,25 @@
-import { check, stable } from "./common.js";
-import { fixedReview } from "./fixed-review.js";
-import { fromCSV, parseCSV } from "./csv.js";
-import { appendDays, verifyAppend } from "./append.js";
-import { inspectValue } from "./data.js";
-import { sessions } from "./sessions.js";
-import { screen, screenDetail } from "./screen.js?v=closing1";
-import { portfolio } from "./portfolio.js?v=closing1";
-import { saveScreen, extendScreen } from "./forward-screen.js?v=closing1";
-import { savePool, extendPool } from "./forward-pool.js?v=closing1";
-import { compareCapital } from "./capital.js";
-import { compareTiming } from "./timing.js?v=vintages1";
-import { pairedStudy } from "./paired.js?v=match1";
-import { matchedStudy } from "./matched.js";
-import { ruleTrace } from "./rule-trace.js?v=carry1";
-import { compareRevisions } from "./vintages.js?v=carry1";
-import { segments } from "./segments.js?v=groups1";
-import { Laboratory } from "./research.js?v=fees1";
-import { template } from "./templates.js";
-import { demonstration } from "./demo.js";
-import { calibrate, stability, study } from "./analytics.js?v=groups1";
-import { verifyReport, packageReport, sourceFiles, ledgerFiles, recipe, readRecipe } from "./archive.js?v=paths1";
+import { check, stable } from "./common.js?v=028d5d23d73b";
+import { fixedReview } from "./fixed-review.js?v=f49d8227d09a";
+import { fromCSV, parseCSV } from "./csv.js?v=d7caccf4bccc";
+import { appendDays, verifyAppend } from "./append.js?v=f28340263537";
+import { inspectValue } from "./data.js?v=651ec9bc4559";
+import { sessions } from "./sessions.js?v=4a0d4bae4d7d";
+import { screen, screenDetail } from "./screen.js?v=4fced0d1acc9";
+import { portfolio } from "./portfolio.js?v=da1e210fdf46";
+import { saveScreen, extendScreen } from "./forward-screen.js?v=c16ca70901f8";
+import { savePool, extendPool } from "./forward-pool.js?v=ca729023b88d";
+import { compareCapital } from "./capital.js?v=31a5413c5d31";
+import { compareTiming } from "./timing.js?v=738df89a0206";
+import { pairedStudy } from "./paired.js?v=b84f48252d2b";
+import { matchedStudy } from "./matched.js?v=94803658abd8";
+import { ruleTrace } from "./rule-trace.js?v=5aa959a72a02";
+import { compareRevisions } from "./vintages.js?v=bb42c808760e";
+import { segments } from "./segments.js?v=61da07cefc1f";
+import { Laboratory } from "./research.js?v=152631dd5f5d";
+import { template } from "./templates.js?v=90141fcd247f";
+import { demonstration } from "./demo.js?v=85fa07301786";
+import { calibrate, stability, study } from "./analytics.js?v=f22181957f40";
+import { verifyReport, packageReport, sourceFiles, ledgerFiles, recipe, readRecipe } from "./archive.js?v=3c6a9eeab8f5";
 
 // One value per live account. A later walk replaces the earlier scorecard, and
 // a fresh account cannot reuse it even if both runs have identical settings.

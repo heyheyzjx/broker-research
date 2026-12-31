@@ -1,4 +1,4 @@
-import { check, integer } from "./common.js";
+import { check, integer } from "./common.js?v=028d5d23d73b";
 
 // A price observation, never a stop, an order or intraday execution. Use the
 // same complete windows as the selected event study, including its exclusions.

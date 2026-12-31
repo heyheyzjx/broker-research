@@ -1,4 +1,4 @@
-import { check } from "./common.js";
+import { check } from "./common.js?v=028d5d23d73b";
 
 const cents = (v) => Math.round(v * 100);
 const amount = (v) => v / 100;

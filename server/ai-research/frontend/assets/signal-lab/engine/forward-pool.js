@@ -1,10 +1,10 @@
 // A later search may have a different investable universe. Replay only the
 // original cohort, using the active study solely for its new closing date.
-import { ENGINE, check, codeOf, fields, idFor, list, stable } from "./common.js";
-import { historyId } from "./data.js";
-import { poolInputs, limits } from "./screen.js?v=closing1";
-import { replayPool } from "./portfolio.js?v=closing1";
-import { review } from "./forward-screen.js?v=closing1";
+import { ENGINE, check, codeOf, fields, idFor, list, stable } from "./common.js?v=028d5d23d73b";
+import { historyId } from "./data.js?v=651ec9bc4559";
+import { poolInputs, limits } from "./screen.js?v=4fced0d1acc9";
+import { replayPool } from "./portfolio.js?v=da1e210fdf46";
+import { review } from "./forward-screen.js?v=c16ca70901f8";
 
 const format = "lab-etf-pool-checkpoint/1";
 const order = "one-slot-ascending/1";

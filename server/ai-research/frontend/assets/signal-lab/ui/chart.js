@@ -1,4 +1,4 @@
-import { h, compact, pct, btn, tabs, flex, select, namesOf, money } from "./elements.js";
+import { h, compact, pct, btn, tabs, flex, select, namesOf, money } from "./elements.js?v=825085204486";
 
 const palette = {
   equity: "#4e4ccd",

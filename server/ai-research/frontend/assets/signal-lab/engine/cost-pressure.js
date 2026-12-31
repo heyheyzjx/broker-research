@@ -1,6 +1,6 @@
-import { check } from "./common.js";
-import { orderFields } from "./policy.js";
-import { movement } from "./relative.js?v=fees1";
+import { check } from "./common.js?v=028d5d23d73b";
+import { orderFields } from "./policy.js?v=9b6bbd1b296a";
+import { movement } from "./relative.js?v=77381a6d95a6";
 
 const keys = ["feeBps", "minimum", "slipTicks"];
 export function pressureTerms(settings) {

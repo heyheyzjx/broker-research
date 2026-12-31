@@ -1,6 +1,6 @@
-import { check, asMoney, own, round } from "../engine/common.js";
-import { relative, contribution } from "../engine/relative.js";
-import { csv } from "../engine/csv.js";
+import { check, asMoney, own, round } from "../engine/common.js?v=028d5d23d73b";
+import { relative, contribution } from "../engine/relative.js?v=77381a6d95a6";
+import { csv } from "../engine/csv.js?v=d7caccf4bccc";
 import {
   btn,
   color,
@@ -20,7 +20,7 @@ import {
   stats,
   table,
   pager,
-} from "./elements.js";
+} from "./elements.js?v=825085204486";
 
 const groupNames = { directions: "按基准涨跌", actions: "按策略持仓", years: "按年份" };
 const fields = { directions: "direction", actions: "action", years: "year" };

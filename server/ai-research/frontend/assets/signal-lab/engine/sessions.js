@@ -1,7 +1,7 @@
 // All components are in cents. An opening auction changes quantity only once:
 // the previous quantity participates overnight, the closing quantity intraday.
-import { check } from "./common.js";
-import { relative } from "./relative.js";
+import { check } from "./common.js?v=028d5d23d73b";
+import { relative } from "./relative.js?v=77381a6d95a6";
 
 function exact(n) {
   check(Number.isSafeInteger(n), "时段金额超出逐分核算范围");
