@@ -64,6 +64,16 @@ for html in root.glob("*.html"):
         assert f'"/assets/layout.js?v={layout_version}"' in source, (html.name, layout_version)
 
 
+def shortcut(page, text, expected=None):
+    page.keyboard.press("Control+k")
+    page.locator(".jump-head input").fill(text)
+    links = page.locator("#jump-results a")
+    expect(links).to_have_count(int(expected is not None))
+    if expected is not None:
+        expect(links).to_have_attribute("href", expected)
+    page.keyboard.press("Escape")
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=which("chromium"), args=["--no-sandbox"])
     for width in (1366,390):
@@ -80,6 +90,10 @@ with sync_playwright() as pw:
         page.wait_for_function("performance.getEntriesByType('resource').filter(r=>r.name.includes('/api/broker/pool')).length >= 2")
         assert not calls[brief] and calls[me] == 3
         assert not page.locator('a[href$="-versions.html"]').count()
+        shortcut(page, "合同")
+        shortcut(page, "ETF")
+        shortcut(page, "功能对比")
+        shortcut(page, "同业对读", "/broker-research.html?workspace=practices")
         failures = {me:[504]}
         page.click('a[href="/broker-about.html"]')
         page.wait_for_selector(".jump-trigger")

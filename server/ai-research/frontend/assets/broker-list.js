@@ -538,11 +538,30 @@
             }
         }
 
+        function contractAssets() {
+            const items = document.getElementById("contract-assets").content.children;
+            const modules = new Map(), pending = [];
+            for (const item of items) {
+                const {module, after} = item.dataset;
+                const load = () => App.loadAsset(item.getAttribute("src") || item.getAttribute("href"), module);
+                // Intervals captures the objections helper at script evaluation.
+                // Other optional views can still load if either download fails.
+                const task = after ? modules.get(after).then(load) : load();
+                if (module) modules.set(module, task);
+                pending.push(item.hasAttribute("data-required") ? task : task.catch(() => null));
+            }
+            return Promise.all(pending);
+        }
+
         async function loadContracts(signal) {
             pool = [];
             beforeLoad(true);
             try {
-                const contracts = await App.fetchJson("/api/broker/margin-contracts", {signal});
+                const me = await App.ready;
+                if (signal.aborted || !me) return;
+                const [contracts] = await Promise.all([
+                    App.fetchJson("/api/broker/margin-contracts", {signal}), contractAssets(),
+                ]);
                 if (signal.aborted) return;
                 els.result.textContent = "";
                 window.MarginContracts.mount(els.list, contracts, signal);
@@ -925,5 +944,5 @@
         load(true);
     }
 
-    window.BrokerList = { mount };
+    window.BrokerList = { mount, relTime };
 })();
