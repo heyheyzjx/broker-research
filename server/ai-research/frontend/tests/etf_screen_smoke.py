@@ -127,10 +127,17 @@ def exercise(page, base):
     checkpoint = json.loads(Path(saved.value.path()).read_bytes())
     assert checkpoint["request"]["code"] == "SAMPLE-2" and checkpoint["cutoff"] == "2024-12-31"
     assert checkpoint["rule"]["minimum"] == 8 and checkpoint["simulated"] is True
+    act("etf-portfolio").click()
+    with page.expect_download() as frozen:
+        act("etf-pool-save").click()
+    fixed = json.loads(Path(frozen.value.path()).read_bytes())
+    assert fixed["codes"] == ["SAMPLE-1", "SAMPLE-2", "SAMPLE-3"]
+    assert fixed["request"]["end"] == "2024-12-31" and fixed["simulated"]
+    act("etf-individual").click()
 
-    def load_checkpoint(data):
+    def load_checkpoint(data, action="etf-open"):
         with page.expect_file_chooser() as chooser:
-            act("etf-open").click()
+            act(action).click()
         chooser.value.set_files({"name": "frozen.json", "mimeType": "application/json",
                                  "buffer": json.dumps(data).encode()})
 
@@ -155,6 +162,25 @@ def exercise(page, base):
     for account in ("base", "filtered"):
         assert report[account]["window"]["opening"] == checkpoint[account]["equity"]
         assert all(row["signal"] > checkpoint["cutoff"] for row in report[account]["closed"])
+    act("etf-portfolio").click()
+    load_checkpoint(fixed, "etf-pool-open")
+    expect(book.locator("[data-pool-follow]")).to_contain_text("冻结于 2024-12-31")
+    with page.expect_download() as continued:
+        act("etf-pool-report").click()
+    out = json.loads(Path(continued.value.path()).read_bytes())
+    assert out["checkpoint"] == fixed and out["end"] == "2025-04-09"
+    for account in ("primary", "reverse"):
+        assert out[account]["window"]["opening"] == fixed[account]["equity"]
+        assert all(row["signal"] > fixed["request"]["end"] for row in out[account]["closed"])
+    for width in (320, 390, 820, 1280):
+        page.set_viewport_size({"width": width, "height": 840})
+        assert book.locator(".book-follow").evaluate("e=>e.scrollWidth<=e.clientWidth+1"), width
+    load_checkpoint(checkpoint, "etf-pool-open")
+    expect(error).to_be_visible()
+    expect(act("etf-pool-report")).to_have_count(0)
+    error.locator("button").click()
+    act("etf-individual").click()
+    expect(board.locator("[data-etf-follow]")).to_be_visible()
     for width in (320, 390, 820, 1280):
         page.set_viewport_size({"width": width, "height": 840})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
