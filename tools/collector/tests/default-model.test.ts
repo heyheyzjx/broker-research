@@ -1,13 +1,19 @@
 // The engine's own model: one OpenAI-compatible model (LLM_BASE_URL, LLM_API_KEY, LLM_MODEL) runs every
 // step of the analysis when nothing picks another one for a step.
-import { stub, tag } from "./setup.ts";
+import { Reply, stub, tag } from "./setup.ts";
+import { z } from "zod";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { analysisStep, SELECTING_SCORE, type AnalysisStep } from "./analysis-steps.ts";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { closeDb, sql } from "@aihot/backend/db";
 import { upsertMaterial } from "@aihot/backend/content/materials";
 import { analyzeArticle } from "@aihot/backend/editorial/analyze";
-import { CAPABILITIES, type Capability } from "@aihot/backend/editorial/models";
+import { CAPABILITIES, modelFor, modelRoute, modelSources, type Capability } from "@aihot/backend/editorial/models";
+import { chatJson, TEXT_GATEWAY } from "@aihot/backend/providers/llm";
+import { ReceiptUnknownError } from "@aihot/backend/providers/receipts";
+import { modelsOverview, switchModel } from "@aihot/backend/admin/models";
 import { getBoss, stopBoss } from "@aihot/backend/jobs/queue";
 
 // Nothing chosen per step: every capability falls back to the `default` model (a step the site
@@ -20,7 +26,7 @@ for (const c of Object.values(CAPABILITIES) as Capability[]) {
 const T = tag();
 const SOURCE = `test-default-model-${T}`;
 const seen: Array<{ model: string; step: AnalysisStep }> = [];
-const provider = await stub((_hit, req) => {
+const answer: Parameters<typeof stub>[0] = (_hit, req) => {
   if (req.body.includes("已能在手机应用上操作")) return { choices: [{ message: { content: JSON.stringify({ features: [
     { name: "合约批量展期", app: "", quote: "手机端支持合约批量展期" }, { name: "其他", app: "", quote: "不在原文中" }] }) } }] };
   const step = analysisStep(req.body);
@@ -32,7 +38,8 @@ const provider = await stub((_hit, req) => {
     : step === "structure" ? { category: "ai-products", tags: ["产品更新"], subjects: [], fact: null }
     : "title_zh: 标题\nsummary_zh: 摘要。";
   return { id: `stub-${seen.length}`, choices: [{ message: { content: typeof content === "string" ? content : JSON.stringify(content) } }], usage: { prompt_tokens: 1, completion_tokens: 1 } };
-});
+};
+const provider = await stub(answer);
 Object.assign(process.env, { LLM_BASE_URL: `${provider.url}/v1`, LLM_API_KEY: "test-key", LLM_MODEL: "one-model", MODEL_CALLS_ENABLED: "true" });
 
 before(async () => {
@@ -260,4 +267,111 @@ test("a short report with no usable summary stays pending and does not stop hist
   assert.equal(seen.length, calls);
   assert.equal(await attempts.process(async () => "pass"), "pass");
   await assert.rejects(attempts.process(async () => { throw new Error("history conflict"); }), /history conflict/);
+});
+
+test("a second text endpoint is opt-in per capability and keeps the original receipt and budget rules", async () => {
+  const steps = ["prefilter", "score", "understand", "summarize", "wording", "structure", "group", "groupReview"] as const;
+  const otherRoutes = () => Promise.all(["report", "digest", "translate", "feedback"].map(step => modelRoute(step)));
+  const others = await otherRoutes();
+  const original = provider.hits();
+  const paths: string[] = [];
+  const gateway = await stub((hit, req) => {
+    paths.push(req.url);
+    if (req.body.includes("simulate-404")) return new Reply(404, { error: "no route" });
+    if (req.body.includes("simulate-cut")) return { choices: [{ finish_reason: "length", message: { content: "" } }] };
+    return answer(hit, req);
+  });
+  const config = {
+    TEXT_LLM_BASE_URL: `${gateway.url}/v1`, TEXT_LLM_API_KEY: "test-gateway-only", TEXT_LLM_MODEL: "reader",
+    TEXT_LLM_REASONING_TOKENS: "2048",
+  };
+  const keys = [...Object.keys(config), ...steps.map(step => CAPABILITIES[step].env)];
+  const old = keys.map(key => [key, process.env[key]] as const);
+  const makeRequest = async () => ({
+    ...await modelRoute("prefilter"), purpose: "prefilter_article", subject: `test-route:${T}`,
+    promptVersion: "sample", system: "text", user: "simulate-404", schema: z.object({}),
+  });
+  try {
+    delete process.env.TEXT_LLM_MODEL;
+    assert.ok(!(await modelsOverview()).choices.some(c => c.key === TEXT_GATEWAY));
+    await assert.rejects(switchModel("prefilter", TEXT_GATEWAY, "test", "admin"), /not configured/);
+    Object.assign(process.env, config);
+    assert.equal(await modelFor("prefilter"), "default");
+    for (const step of steps) process.env[CAPABILITIES[step].env] = TEXT_GATEWAY;
+    const overview = await modelsOverview();
+    assert.ok(!JSON.stringify(overview).includes(config.TEXT_LLM_API_KEY));
+    assert.ok(overview.choices.some(c => c.key === TEXT_GATEWAY && !c.vision));
+    for (const step of steps) {
+      assert.deepEqual(await modelRoute(step), { model: TEXT_GATEWAY, fallbackModel: undefined });
+      assert.deepEqual(overview.capabilities.find(c => c.key === step)?.current, { model: TEXT_GATEWAY, source: "env" });
+    }
+    assert.deepEqual(await otherRoutes(), others);
+    await switchModel("prefilter", "default", "test override", "admin");
+    assert.deepEqual((await modelSources()).prefilter, { model: "default", source: "admin" });
+    await switchModel("prefilter", null, "test restore", "admin");
+    const { articleId } = await upsertMaterial({
+      sourceId: SOURCE, url: `https://example.com/text-${T}`, title: `Another launch ${T}`,
+      bodyText: `Details about a new product and pricing. ${T} `.repeat(9), bodyStatus: "ok", via: "fetch", publishedAt: new Date(),
+    } as never);
+    const before = seen.length;
+    assert.equal((await analyzeArticle(articleId))!.output!.selected, true);
+    assert.deepEqual(seen.slice(before).map(r => r.step).sort(), ["prefilter", "score", "score", "structure", "understand"]);
+    assert.ok(seen.slice(before).every(r => r.model === "reader"));
+    assert.deepEqual(paths, Array(5).fill("/v1/chat/completions"));
+    await analyzeArticle(articleId);
+    assert.equal(gateway.hits(), 5);
+    const rows = await sql`SELECT service, model, request FROM receipts WHERE subject LIKE ${`article:${articleId}@%`}`;
+    assert.equal(rows.length, 5);
+    assert.ok(rows.every(r => r.service === "llm" && r.model === "reader" && r.request.maxTokens >= 2560));
+    assert.ok(!JSON.stringify(rows).includes(config.TEXT_LLM_API_KEY));
+    for (const key of ["TEXT_LLM_API_KEY", "TEXT_LLM_MODEL", "TEXT_LLM_BASE_URL"] as const) {
+      process.env[key] = "   ";
+      await assert.rejects(chatJson(await makeRequest()), /not configured/);
+      process.env[key] = config[key];
+    }
+    for (const bad of ["invalid", "file:///local", `http://sample@127.0.0.1/private`, gateway.url + "/v1?key=value", gateway.url + "/v1#page"]) {
+      process.env.TEXT_LLM_BASE_URL = bad;
+      await assert.rejects(chatJson(await makeRequest()), /not configured/);
+    }
+    process.env.TEXT_LLM_BASE_URL = config.TEXT_LLM_BASE_URL;
+    for (const bad of ["-1", "1.1", "9".repeat(60)]) {
+      process.env.TEXT_LLM_REASONING_TOKENS = bad;
+      await assert.rejects(chatJson(await makeRequest()), /TEXT_LLM_REASONING_TOKENS/);
+    }
+    process.env.TEXT_LLM_REASONING_TOKENS = config.TEXT_LLM_REASONING_TOKENS;
+    await assert.rejects(chatJson({ ...await makeRequest(), user: [{ type: "image_url", image_url: { url: "https://example.com/test" } }] }), /cannot process images/);
+    assert.equal(gateway.hits(), 5);
+    await assert.rejects(chatJson(await makeRequest()), /HTTP 404/);
+    await assert.rejects(chatJson({ ...await makeRequest(), user: "simulate-cut" }), /finish_reason=length.*TEXT_LLM_REASONING_TOKENS/);
+    assert.equal(gateway.hits(), 7);
+    let redirected = 0;
+    const redirect = createServer((_req, res) => {
+      redirected++;
+      res.writeHead(307, { location: `${gateway.url}/redirect` });
+      res.end();
+    });
+    redirect.listen(0, "127.0.0.1");
+    try {
+      await once(redirect, "listening");
+      const address = redirect.address();
+      assert.ok(address && typeof address !== "string");
+      process.env.TEXT_LLM_BASE_URL = `http://127.0.0.1:${address.port}/v1`;
+      const request = { ...await makeRequest(), user: "simulate-redirect" };
+      await assert.rejects(chatJson(request), ReceiptUnknownError);
+      await assert.rejects(chatJson(request), ReceiptUnknownError);
+      assert.equal(redirected, 1);
+      const held = await sql`SELECT attempts FROM receipts WHERE subject=${request.subject} AND status='unknown'`;
+      assert.deepEqual(held.map(r => r.attempts), [1]);
+      assert.equal(gateway.hits(), 7);
+    } finally {
+      redirect.close();
+    }
+    assert.equal(provider.hits(), original);
+  } finally {
+    for (const [key, value] of old) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await gateway.close();
+  }
 });
