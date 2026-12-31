@@ -37,6 +37,7 @@ def check(browser, width):
     series = []
     feed_checks = []
     prompts = []
+    imported = []
 
     def accept(dialog):
         prompts.append(dialog.message)
@@ -51,6 +52,23 @@ def check(browser, width):
         if url.path == "/api/auth/me":
             return route.fulfill(json={"user": {"is_admin": True, "username": "demo"},
                                        "menus": [{"path": "/admin.html"}]})
+        if url.path == "/api/admin/contract-imports":
+            firm = "松屿证券股份有限公司"
+            if route.request.method == "POST":
+                assert route.request.headers["x-contract-action"] == "admin"
+                assert route.request.post_data_buffer == b"sample"
+                imported.append(dict(name="合同<em>示例.pdf", legal=firm, digest="a"*64, media="pdf",
+                                     created="2026-01-01", kind="contract", version="", effective=None,
+                                     reviewer=None, note="", count=0, revision=1))
+                return route.fulfill(json=[dict(name=imported[0]["name"], status="待复核")])
+            return route.fulfill(json=dict(firms=[firm], items=imported, total=len(imported)))
+        if url.path == "/api/admin/contract-imports/" + "a"*64:
+            if route.request.method == "PUT":
+                body = route.request.post_data_json
+                assert body["version"] == "2026-A" and body["revision"] == 1
+                imported[0].update(body, reviewer=1)
+                return route.fulfill(json={"ok": True})
+            return route.fulfill(json=dict(imported[0], analysis=dict(sample="", characters=0, clauses=[])))
         if url.path == "/api/admin/operations/feed":
             assert route.request.method == "GET" and not url.query
             feed_checks.append(url.path)
@@ -311,6 +329,16 @@ def check(browser, width):
     assert len(reviews) == 1 and page.input_value("#src-q") == '课堂" 甲'
     assert not page.is_visible("#src-review")
     assert 'q=' in searches[-1]
+    page.click('[data-tab="imports"]')
+    page.set_input_files("#ci-files", dict(name="合同.pdf", mimeType="application/pdf", buffer=b"sample"))
+    page.click("#ci-start")
+    page.click("#ci-rows button")
+    page.locator("#ci-review input[type=text]").first.fill("2026-A")
+    assert not page.locator("#ci-review em, #ci-log em, #ci-rows em").count()
+    assert page.evaluate('document.getElementById("ci-review").scrollWidth<=innerWidth')
+    page.click("#ci-review .ci-primary")
+    page.locator("#ci-rows").get_by_text("已复核").wait_for(timeout=5000)
+    assert "2026-A" in page.inner_text("#ci-rows")
     assert not errors, errors
     page.close()
     print(f"运行概览 {width}px 通过")

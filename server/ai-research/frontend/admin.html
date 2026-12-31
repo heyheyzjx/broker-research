@@ -111,6 +111,8 @@
 
     @media (max-width: 960px) { .add-grid { grid-template-columns: 1fr; } .adm-table .u { max-width: 140px; } .src-stats { grid-template-columns: 1fr 1fr; } }
 </style>
+<script src="/assets/contract-intake.js?v=3d09ae0736c6"></script>
+<link rel="stylesheet" href="/assets/contract-intake.css?v=b7af1b70c0cf">
 </head>
 <body>
 
@@ -130,6 +132,7 @@
     <div class="admin-tabs" id="admin-tabs">
         <button data-tab="ops" class="active">运行概览</button>
         <button data-tab="sources">信源管理</button>
+        <button data-tab="imports">两融合同导入</button>
         <button data-tab="users">用户管理</button>
         <button data-tab="roles">角色权限</button>
     </div>
@@ -178,6 +181,30 @@
                     <tbody id="task-rows"></tbody>
                 </table>
             </div>
+        </section>
+    </section>
+    <section id="tab-imports" style="display:none">
+        <section class="card">
+            <h2>批量导入两融合同</h2>
+            <p>仅上传可归档的公开空白合同、修订表和公告。请勿上传带客户信息的签署件。导入后仅管理员可见，复核不会自动发布。</p>
+            <p>支持多选 PDF、Word、Excel 和 ZIP，每个上传文件最多 24 MiB。每包限 24 份，解压后合计最多 48 MiB。扫描件与旧版 DOC 请人工核对。</p>
+            <div class="ci-tools">
+                <input id="ci-files" type="file" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.zip" aria-label="选择合同材料">
+                <button class="ci-primary" id="ci-start">开始导入</button>
+            </div>
+            <p id="ci-status" role="status"></p>
+            <div id="ci-log"></div>
+        </section>
+        <section id="ci-review" class="card" hidden></section>
+        <section class="card">
+            <h2>导入记录</h2>
+            <div class="ci-tools">
+                <select id="ci-firm" aria-label="按券商筛选"><option value="">全部券商</option></select>
+                <label><span><input type="checkbox" id="ci-pending"> 只看待复核</span></label>
+                <span id="ci-total" role="status"></span>
+                <button id="ci-prev" disabled>上一页</button><button id="ci-next" disabled>下一页</button>
+            </div>
+            <div id="ci-rows"></div>
         </section>
     </section>
     <div id="tab-sources" style="display:none">
@@ -419,9 +446,10 @@
     document.getElementById("admin-tabs").addEventListener("click", ev => {
         const b = ev.target.closest("button"); if (!b) return;
         document.querySelectorAll("#admin-tabs button").forEach(x => x.classList.toggle("active", x === b));
-        ["ops", "sources", "users", "roles"].forEach(t => {
+        ["ops", "sources", "imports", "users", "roles"].forEach(t => {
             document.getElementById("tab-" + t).style.display = t === b.dataset.tab ? "" : "none";
         });
+        if (b.dataset.tab === "imports") ContractIntake.load();
         if (b.dataset.tab === "ops") Operations.load();
         if (b.dataset.tab === "sources") loadSources();
         if (b.dataset.tab === "users") loadUsers();
