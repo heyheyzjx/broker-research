@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>机构追踪 · 券商动态 · 券商研究</title>
 <link rel="stylesheet" href="/assets/theme.css?v=2130">
-<script src="/assets/layout.js?v=5a01f7c6038a"></script>
+<script src="/assets/layout.js?v=8769a38d75f9"></script>
 <link rel="stylesheet" href="/assets/broker-list.css?v=aa31d0cced5b">
-<script src="/assets/broker-list.js?v=e3f20e61cc2a"></script>
+<script src="/assets/broker-list.js?v=940a1335c48c"></script>
 <style>
     .org-intro { font-size: 13px; color: var(--text-dim); margin: 0 0 var(--sp3); }
     .org-group { padding-top: var(--sp4); }
@@ -56,17 +56,6 @@
     "use strict";
     App.startClock("clock-time", "clock-date");
 
-    function relTime(value) {
-        if (!value) return "";
-        const t = new Date(value);
-        if (isNaN(t)) return "";
-        const diff = (Date.now() - t.getTime()) / 1000;
-        if (diff < 3600) return Math.max(1, Math.round(diff / 60)) + " 分钟前";
-        if (diff < 86400) return Math.round(diff / 3600) + " 小时前";
-        if (diff < 86400 * 30) return Math.round(diff / 86400) + " 天前";
-        return Math.round(diff / 86400 / 30) + " 个月前";
-    }
-
     function brandHtml(brand, name) {
         const b = brand || {};
         const inner = b.src ? `<img src="${App.esc(b.src)}" alt="">` : App.esc(b.monogram || (name || "?").charAt(0));
@@ -76,7 +65,7 @@
     function topicCard(topic) {
         const href = `/broker-orgs.html?topic=${encodeURIComponent(topic.slug)}`;
         const latest = topic.latest && topic.latest.title ? topic.latest.title : (topic.definition || "暂无动态");
-        const when = topic.latest && topic.latest.at ? relTime(topic.latest.at) : "";
+        const when = topic.latest && topic.latest.at ? BrokerList.relTime(topic.latest.at) : "";
         return `<a class="org-card" href="${href}">
             ${brandHtml(topic.brand, topic.name)}
             <span class="org-body"><span class="org-name">${App.esc(topic.name)}</span>

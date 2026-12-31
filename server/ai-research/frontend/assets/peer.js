@@ -8,50 +8,23 @@
         first.removeAttribute("aria-current");
         second.setAttribute("aria-current", "page");
         const host = $("practice-room");
-        const css = document.createElement("link"), module = document.createElement("script");
-        css.rel = "stylesheet";
-        css.href = host.dataset.style;
-        module.src = host.dataset.module;
         host.textContent = "正在加载做法对读…";
-        function asset(node) {
-            return new Promise((resolve, reject) => {
-                node.onload = resolve;
-                node.onerror = reject;
-                document.head.append(node);
-            });
-        }
-        function lazyScript(url, name) {
-            let loading;
-            return () => {
-                if (!loading) {
-                    const script = document.createElement("script");
-                    script.src = url;
-                    loading = asset(script).then(() => {
-                        if (!window[name]) throw Error();
-                        return window[name];
-                    }).catch(error => {
-                        script.remove();
-                        loading = null;
-                        throw error;
-                    });
-                }
-                return loading;
-            };
-        }
-        const contracts = lazyScript(host.dataset.contracts, "PracticeContracts");
-        const search = lazyScript(host.dataset.search, "ContractSearch");
         async function loadContracts() {
-            const [module, helpers] = await Promise.all([contracts(), search()]);
+            const [module, helpers] = await Promise.all([
+                App.loadAsset(host.dataset.contracts, "PracticeContracts"),
+                App.loadAsset(host.dataset.search, "ContractSearch"),
+            ]);
             return {
                 mount: module.mount, search: helpers,
                 read: (url, signal) => App.fetchJson(url, {signal, cache:"no-store"})
             };
         }
-        Promise.all([asset(css), asset(module), App.ready]).then(([, , me]) => {
+        Promise.all([App.loadAsset(host.dataset.style), App.loadAsset(host.dataset.module, "PracticeStudy"), App.ready]).then(([, study, me]) => {
+            if (!me) return;
             const allowed = me?.user?.is_admin === true ||
                 me?.menus?.some(m => m.path === "/broker-margin.html");
             host.replaceChildren();
-            window.PracticeStudy.mount(host, {
+            study.mount(host, {
                 loadContracts: allowed ? loadContracts : undefined,
                 read: (days, signal) => App.fetchJson("/api/broker/practices?days=" + days, {signal}),
                 original: id => App.fetchJson("/api/broker/research/" + encodeURIComponent(id)),

@@ -14,7 +14,6 @@
         mainline: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M10.5 5.5 9 9l-3.5 1.5L7 7z"/></svg>',
         broker: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 13.5h12"/><path d="M3.5 13.5V6.5L8 2.5l4.5 4v7"/><path d="M6.5 13.5v-3h3v3"/></svg>',
         feed: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2.5 4h11M2.5 8h11M2.5 12h6.5"/></svg>',
-        archive: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="2" y="2.5" width="12" height="3.5" rx=".8"/><path d="M3 6v7.5h10V6M6.5 9h3"/></svg>',
         topics: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="4" cy="4" r="1.8"/><circle cx="12" cy="4" r="1.8"/><circle cx="4" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/></svg>',
         admin: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.8M8 12.4v1.8M1.8 8h1.8M12.4 8h1.8M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M12.4 3.6l-1.3 1.3M4.9 11.1l-1.3 1.3"/></svg>',
         app: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="4" y="1.5" width="8" height="13" rx="2"/><path d="M7 12.5h2"/></svg>',
@@ -51,7 +50,21 @@
             ],
         },
     ];
-    const BOTTOM = [];   // 底部只放当前用户与退出
+    // Shortcuts can refine an existing grant. Only fixed page suffixes are
+    // permitted here, never a destination derived from the search string.
+    const SHORTCUTS = [
+        ["/signals.html", "#etf", "低频 ETF 信号", "ETF筛选 低频交易 观察池", true],
+        ["/signals.html", "#research", "投研实验室", "信号研究 策略回测 逐日复盘 研究记录", true],
+        ["/broker-research.html", "?workspace=practices", "两融做法对读", "同业对读 业务环节"],
+        ["/broker-margin.html", "?view=contracts", "两融合同", "合同库 券商合同 条款对比 合同变更"],
+        ["/broker-margin.html", "?view=series", "业务知识库", "系列专题 公众号"],
+        ["/broker-margin.html", "?view=selected", "两融精选", "精选动态"],
+        ["/broker-terminal.html", "?tab=archive", "两融档案"],
+        ["/broker-terminal.html", "?tab=versions", "版本演进", "版本更新"],
+        ["/broker-terminal.html", "?tab=evolution", "功能演进"],
+        ["/broker-terminal.html", "?tab=matrix", "功能矩阵"],
+        ["/broker-terminal.html", "?tab=compare", "功能对比"],
+    ];
 
     function currentPath() {
         let p = location.pathname;
@@ -122,7 +135,7 @@
     }
 
     // Only build results from the current session's permitted links.
-    function quickJump(aside, groups, cur) {
+    function quickJump(aside, groups, cur, admin) {
         const trigger = aside.querySelector(".jump-trigger");
         const dialog = document.createElement("dialog");
         dialog.className = "jump-dialog";
@@ -138,6 +151,14 @@
         const input = dialog.querySelector("input");
         const results = dialog.querySelector("#jump-results");
         const entries = groups.flatMap(g => g.items.map(item => ({...item, group:g.group})));
+        const shortcuts = [];
+        for (const [path, suffix, label, terms = "", restricted] of SHORTCUTS) {
+            const parent = entries.find(e => e.href === path);
+            if (parent && (!restricted || admin)) shortcuts.push({
+                group: parent.label, href: path + suffix, label, icon: parent.icon,
+                search: (label + " " + terms).toLowerCase().replaceAll(" ", ""),
+            });
+        }
         const aliases = {融资融券:"两融 信用",交易终端:"APP 版本 苹果 逐版回看 档案",同业工作台:"周报 讨论",指标信号:"回测",系统管理:"账号 权限"};
         let filtered, index;
         function highlight(i) {
@@ -151,6 +172,11 @@
         function render() {
             const q = input.value.trim().toLowerCase();
             filtered = entries.filter(e => [e.label,e.group,aliases[e.label]].join(" ").toLowerCase().includes(q));
+            // Preserve the primary result for existing short menu aliases.
+            if (q && !filtered.some(e => (aliases[e.label] || "").toLowerCase().split(" ").includes(q))) {
+                const word = q.replace(/\s/g, "");
+                filtered.push(...shortcuts.filter(e => e.search.includes(word)));
+            }
             input.removeAttribute("aria-activedescendant");
             results.innerHTML = filtered.map((e,i) => `<a id="jump-${i}" role="option" tabindex="-1" href="${e.href}">${e.icon}${e.label}<small>${e.href === cur ? "当前页面" : e.group}</small></a>`).join("") || '<p>没有匹配的页面</p>';
             highlight(q ? 0 : Math.max(0,filtered.findIndex(e => e.href === cur)));
@@ -282,7 +308,6 @@
             group: g.group,
             items: g.items.filter(it => allowed.has(it.href)),
         })).filter(g => g.items.length);
-        const visibleBottom = BOTTOM.filter(it => allowed.has(it.href));
         const cur = currentPath();
         if (!me.user.is_admin && !allowed.has(cur)) {
             const first = visibleNav[0]?.items[0]?.href;
@@ -315,11 +340,10 @@
             <button type="button" class="jump-trigger" aria-label="快速跳转" aria-haspopup="dialog">${searchIcon}<span>快速跳转</span><kbd>${navigator.platform.includes("Mac") ? "⌘ K" : "Ctrl K"}</kbd></button>
             <nav class="side-nav" aria-label="主导航">${nav}</nav>
             <div class="side-bottom">
-                ${visibleBottom.map(it => linkHtml(it, cur)).join("")}
                 ${user ? `<a href="#" id="logout-link" title="退出登录"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M6 2.5H3v11h3M6.5 8h7M11 5.5 13.5 8 11 10.5"/></svg>${esc(user.display_name || user.username)} · 退出</a>` : ""}
             </div>`;
         document.body.prepend(aside);
-        quickJump(aside,visibleNav,cur);
+        quickJump(aside,visibleNav,cur,user.is_admin === true);
         const current = aside.querySelector(".side-nav .active");
         if (current) {
             const menu = current.parentElement;
@@ -417,5 +441,34 @@
         toastTimer = setTimeout(() => { toastEl.style.opacity = "0"; toastEl.style.transform = "translate(-50%,20px)"; }, 2200);
     }
 
-    window.App = { ready, identity, loginDestination, esc, fetchJson, startClock, toast };
+    // Fixed local asset URLs from our page templates only. Parallel callers
+    // await the same load. A failed file can be fetched again without a reload.
+    const assets = new Map();
+    function loadAsset(url, name) {
+        if (typeof url !== "string" || !/^\/assets\/[a-z0-9-]+\.(?:css|js)\?v=[a-f0-9]{12}$/.test(url))
+            return Promise.reject(new Error("资源路径无效"));
+        if (!assets.has(url)) {
+            const css = url.includes(".css?");
+            const node = document.createElement(css ? "link" : "script");
+            if (css) {
+                node.rel = "stylesheet";
+                node.href = url;
+            } else {
+                node.async = false;
+                node.src = url;
+            }
+            const task = new Promise((resolve,reject) => {
+                node.onload = () => !name || window[name] ? resolve() : reject(new Error("脚本未就绪"));
+                node.onerror = () => reject(new Error("资源加载失败"));
+                document.head.append(node);
+            }).catch(error => {
+                node.remove();
+                assets.delete(url);
+                throw error;
+            });
+            assets.set(url,task);
+        }
+        return assets.get(url).then(() => name ? window[name] : undefined);
+    }
+    window.App = { ready, identity, loginDestination, esc, fetchJson, startClock, toast, loadAsset };
 })();

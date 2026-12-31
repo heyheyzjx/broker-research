@@ -34,6 +34,10 @@ def exercise(page, base):
             return list(csv.DictReader(fh))
 
     expect(board).to_be_visible()
+    page.keyboard.press("Control+k")
+    page.locator(".jump-head input").fill("ETF 筛选")
+    expect(page.locator("#jump-results a")).to_have_attribute("href", "/signals.html#etf")
+    page.keyboard.press("Escape")
     expect(board.locator("[data-etf-item]")).to_have_count(3)
     expect(board.locator(".etf-checks li")).to_have_count(6)
     expect(board.locator(".etf-right")).to_contain_text("SAMPLE-1")

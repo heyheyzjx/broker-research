@@ -100,6 +100,7 @@ def check(browser, width):
     page.goto(PAGE)
     page.wait_for_selector(".bl-row")
     assert not any(urlsplit(r).path == "/api/broker/margin-contracts" for r in calls)
+    assert not any(urlsplit(r).path.startswith(("/assets/contract-", "/assets/margin-contracts.")) for r in calls)
     page.get_by_role("button", name="两融合同", exact=True).click()
     items = page.locator(".mc-item")
     expect(items).to_have_count(8)
@@ -201,10 +202,53 @@ def check(browser, width):
     print("合同筛选、逐页检查和全量导出通过", width)
 
 
+def on_demand(browser):
+    page = browser.new_page()
+    errors, files, held = [], [], []
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    page.on("request", lambda req: files.append(urlsplit(req.url).path))
+    page.route(API, lambda r: r.fulfill(json=synthetic()))
+    page.route("**/margin-contracts.js*", lambda r: held.append(r), times=1)
+    page.goto(PAGE)
+    page.wait_for_selector(".bl-row")
+    page.keyboard.press("Control+k")
+    page.locator(".jump-head input").fill("合同")
+    expect(page.locator("#jump-results a")).to_have_count(1)
+    expect(page.locator("#jump-results a")).to_have_attribute("href", "/broker-margin.html?view=contracts")
+    page.keyboard.press("Escape")
+    with page.expect_request("**/margin-contracts.js*"):
+        page.click('[data-view="contracts"]')
+    page.click('[data-view="all"]')
+    held[0].continue_()
+    page.wait_for_function("Boolean(window.MarginContracts && window.ContractIntervals)")
+    page.wait_for_selector(".bl-row")
+    expect(page.locator(".mc-root")).to_have_count(0)
+    for _ in range(2):
+        page.click('[data-view="contracts"]')
+        expect(page.locator(".mc-item")).to_have_count(8)
+        page.click('[data-view="all"]')
+        page.wait_for_selector(".bl-row")
+    assets = [f for f in files if f.startswith(("/assets/contract-", "/assets/margin-contracts."))]
+    assert len(assets) == len(set(assets)) and "/assets/contract-library.css" in assets
+    assert files.count("/api/broker/margin-contracts") == 3
+    # A hard failure has a retry. Optional views recover when re-entered.
+    page.route("**/margin-contracts.js*", lambda r: r.abort(), times=1)
+    page.route("**/contract-objections.js*", lambda r: r.abort(), times=1)
+    page.goto(PAGE + "?view=contracts")
+    page.locator(".mc-retry").click()
+    expect(page.locator(".mc-item")).to_have_count(8)
+    assert page.evaluate("Boolean(window.ContractObjections && window.ContractIntervals)")
+    assert files.count("/assets/margin-contracts.js") == 3
+    assert files.count("/assets/contract-library.js") == 2
+    assert not errors, errors
+    page.close()
+
+
 if __name__ == "__main__":
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=which("chromium"), args=["--no-sandbox"])
         for width in (1440, 390, 320):
             check(browser, width)
         directory(browser)
+        on_demand(browser)
         browser.close()

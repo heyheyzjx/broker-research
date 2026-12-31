@@ -2,6 +2,35 @@
 
 用[临时预览](../../README.md)体验投研实验室、业务对读、资讯分类和交易终端。信号研究、复盘和回测的规则及输入格式见[实验室手册](research-lab/README.md)。以下流程单独验证登录、权限和持久化。空白站点不会主动导入预览数据。
 
+## 菜单与数据来源
+
+按 Ctrl + K（macOS 用 ⌘ + K）搜索「ETF 筛选」「两融合同」「业务知识库」或「功能对比」。快捷入口遵循原页面权限。登录后只恢复已允许的站内路径和参数。
+
+| 投资信号 | 从哪里看 | 核对依据 |
+| --- | --- | --- |
+| 工作台 | `briefdesk.html` | `workbench.py` 取市场、估值、行业、宏观和低频指标的各自更新日期。跨来源不一定同日。 |
+| 指标信号 | `signals.html` | `routers/market.py`、`signals.py` 和 `trend.py` 提供市场、指标组合与趋势记录。 |
+| 低频 ETF 筛选 | `signals.html#etf` | 在实验室的本机数据中逐日复算，用原策略平仓样本判断是否允许开仓，筛选账户独立记账。 |
+| 投研实验室 | `signals.html#research` | [信号研究、策略回测、逐日复盘、研究记录](research-lab/README.md)共用浏览器计算线程。服务端市场概览不作为 ETF 成交价。 |
+| 策略技巧 | `strategies.html` | `routers/strategies.py` 与 `mainline.py` 提供策略卡和主线研究。 |
+| 行业轮动 | `industry.html` | `routers/industry.py` 提供轮动图和行业状态。 |
+
+完整站点的投研入口限管理员。以下券商资料按成员持有的菜单权限开放。
+
+| 券商动态 | 页面与入口 | 数据与操作 |
+| --- | --- | --- |
+| 功能简介 | `broker-about.html` | 口径说明、收录流程和精选示例。 |
+| 同业工作台 | `broker-research.html` | 随全部动态权限开放。`peer.js` 管理机构、时间、周报和原文，`?workspace=practices` 打开做法对读。 |
+| 全部动态 | `broker-feed.html` | `broker-list.js` 提供资讯池、检索、排序、反馈和事件脉络。 |
+| 融资融券 | `broker-margin.html` | 全部、精选、`?view=series` 业务知识库和 `?view=contracts` 两融合同。合同库和原件另核对融资融券权限。 |
+| 财富管理 | `broker-wealth.html` | 与融资融券动态共享列表和反馈逻辑，按财富管理业务归属读取。 |
+| 机构追踪 | `broker-orgs.html` | `topic-hub` 提供机构目录，进入机构后核对业务环节、近况与原文。 |
+| 交易终端 | `broker-terminal.html` | `broker-terminal.js` 按需读取我的关注、两融档案、版本演进、功能演进、功能矩阵和功能对比。 |
+
+前端导航在 `frontend/assets/layout.js`，登录和接口范围以 `backend/app/access.py` 为准。信息流的列表、精选、同业工作台和 APP 更新各有收录条件，不能用一个列表的最新日期代替另一个。管理后台的系统管理、版本记录与合同批量导入只对管理员开放。
+
+旧链接也属于兼容范围。`index.html` 和 `invest.html` 引向工作台，`broker-topics.html` 引向机构追踪，`broker-versions.html` 引向管理员版本记录。`broker.html`、`broker-events.html` 和 `broker-archive.html` 仍有独立的旧页面逻辑。使用新入口时不需要给成员增加旧菜单权限。
+
 ## 对照两期的券商做法
 
 在「同业工作台 → 两融做法对读」选择业务场景和最多四家机构，切到「两期对读」。选每期 7、30、90 或 365 个自然日，页面会标出两个相邻区间。从「全部时间」切入时默认每期 30 天。本期截至服务端提供的北京时间日期，包含当天。两期共用相同的关键词、来源和权限范围。
