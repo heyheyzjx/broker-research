@@ -1,6 +1,7 @@
 import { check, stable } from "./common.js";
 import { fixedReview } from "./fixed-review.js";
 import { fromCSV, parseCSV } from "./csv.js";
+import { appendDays, verifyAppend } from "./append.js";
 import { inspectValue } from "./data.js";
 import { sessions } from "./sessions.js";
 import { screen, screenDetail } from "./screen.js?v=pool1";
@@ -30,6 +31,7 @@ export class Workspace {
     this.candidate = null;
     let raw = input;
     if (input.format === "csv") raw = fromCSV(input.files, input.meta);
+    else if (input.format === "append") raw = appendDays(this.lab, this.full, input);
     else if (input.format === "factors") {
       check(this.lab, "请先载入日线");
       const rows = parseCSV(input.csv, "factors");
@@ -43,19 +45,24 @@ export class Workspace {
     const report = raw.format === "lab-report/1" ? raw : null;
     const lab = new Laboratory(report ? report.data : raw);
     const imported = report ? verifyReport(lab, report) : null;
-    this.candidate = { lab, imported };
+    const change = input.format === "append" ? verifyAppend(this.lab, this.full, lab) : null;
+    this.candidate = { lab, imported, base: change ? this.full : null };
     return {
       info: lab.info,
       verified: !!imported,
-      sample: lab.data.bars.slice(0, 4),
+      ...(change && { change }),
+      sample: (change ? lab.data.bars.filter(row => row.date > change.oldEnd) : lab.data.bars).slice(0, 4),
       notes: imported?.notes?.length ?? 0,
     };
   }
-  load(keep) {
+  load(keep, expected) {
     check(this.candidate, "请先预览数据");
-    const { lab, imported } = this.candidate;
+    const { lab, imported, base } = this.candidate;
     let result = imported?.result;
-    if (!result) {
+    if (base || expected != null) {
+      check(base && base === this.full && expected === lab.info.dataId, "方案或预览已变，请重新核对新增交易日");
+      result = lab.run({ ...base.request, end: lab.info.to });
+    } else if (!result) {
       const req = this.full?.request;
       const code = lab.info.summaries.find((r) => r.code === req?.code)?.code || lab.info.summaries[0].code;
       result = lab.run(keep && req ? { ...req, start: null, end: null, code } : { code, ...template("trend") });
@@ -74,7 +81,7 @@ export class Workspace {
       return this.load(false);
     }
     if (type === "preview") return this.stage(args);
-    if (type === "accept") return this.load(!!args.keep);
+    if (type === "accept") return this.load(!!args.keep, args.extended);
     if (type === "discard") {
       this.candidate = null;
       return true;

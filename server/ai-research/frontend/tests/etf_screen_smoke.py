@@ -2,10 +2,61 @@
 import csv
 import json
 import os
+from datetime import date, timedelta
 from pathlib import Path
 from shutil import which
 
 from playwright.sync_api import sync_playwright, expect
+
+
+def append_session(page, lab, act):
+    """Append a session on the pooled screen, keeping the previous snapshot available."""
+    act("etf-portfolio").click()
+    with page.expect_download() as checkpoint:
+        act("etf-pool-save").click()
+    original = json.loads(checkpoint.value.path().read_bytes())
+    last = original["request"]["end"]
+    future = (date.fromisoformat(last) + timedelta(days=1)).isoformat()
+    act("data").click()
+    act("data-tab", "append").click()
+    form = lab.locator('form[data-form="append"]')
+    values = "code,date,open,high,low,close,volume,status\n" + "".join(
+        f"{symbol},{future},3,3,3,3,1200,normal\n" for symbol in original["codes"])
+
+    def pick(name, csv_text):
+        form.locator(f'[name="{name}"]').set_input_files(
+            {"name": f"{name}.csv", "mimeType": "text/csv", "buffer": csv_text.encode()})
+
+    pick("calendar", "date\n" + last + "\n")
+    pick("bars", values)
+    form.locator('[name="confirmed"]').check()
+    form.get_by_text("核对新增数据").click()
+    expect(lab.locator("[data-modal-error]")).to_contain_text("新增日历只能包含")
+    pick("calendar", "date\n" + future + "\n")
+    form.get_by_text("核对新增数据").click()
+    dialog = lab.locator("dialog[open]")
+    expect(dialog).to_contain_text("新增 1 个交易日")
+    expect(dialog).to_contain_text("3 条日线")
+    for size in (320, 390, 1280):
+        page.set_viewport_size({"width": size, "height": 900})
+        assert dialog.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), size
+    with page.expect_download() as pack:
+        act("export", "report").click()
+    old = json.loads(pack.value.path().read_bytes())
+    assert old["data"]["calendar"][-1] == last
+    act("accept").click()
+    expect(dialog).to_have_count(0)
+    expect(lab.locator(".etf-book")).to_be_visible()
+    with page.expect_download() as updated:
+        act("etf-pool-save").click()
+    new = json.loads(updated.value.path().read_bytes())
+    assert new["request"] == {**original["request"], "end": future}
+    assert new["rule"] == original["rule"] and new["simulated"]
+    with page.expect_file_chooser() as choose:
+        act("etf-pool-open").click()
+    choose.value.set_files({"name": "before.json", "mimeType": "application/json",
+                            "buffer": json.dumps(original).encode()})
+    expect(lab.locator("[data-pool-follow]")).to_contain_text("新增 1 个交易日")
 
 
 def exercise(page, base):
@@ -210,6 +261,7 @@ def exercise(page, base):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
         for el in [lab.locator(".lab-nav"), board, board.locator(".etf-right")]:
             assert el.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), (width, el)
+    append_session(page, lab, act)
     assert not errors and not outside, (errors, outside)
 
 

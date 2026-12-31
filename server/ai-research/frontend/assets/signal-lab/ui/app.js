@@ -4,7 +4,7 @@ import { orderFields } from "../engine/policy.js";
 import { reviewNote, readRecipe, recipe } from "../engine/archive.js?v=paths1";
 import { csv, fileNames } from "../engine/csv.js";
 
-import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=decisions1";
+import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=append1";
 import { h, num, compact, flex, heading, table, jump, tag, btn } from "./elements.js";
 import { appHeader, innerTabs, helpPane } from "./header.js?v=screen1";
 import { focusTool, guidePane, question, showTools } from "./questions.js?v=match1";
@@ -2330,10 +2330,22 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
         s.preview = null;
         return viewData();
       case "accept": {
+        const change = s.preview?.change;
+        if (change) cleanOnly();
+        const screen = change && s.view === "screen" ? s.screen : null;
         const keep = !!$('[data-input="keep"]')?.checked;
-        const loaded = await compute("accept", { keep });
+        const loaded = await compute("accept", change ? { extended: s.preview.info.dataId } : { keep });
         close();
         setup(loaded);
+        if (screen) {
+          await runScreen(screen.rule);
+          if (screen.pooled) await openPortfolio();
+          const code = screen.focus.code;
+          if (code !== s.screen.focus.code && s.screen.rows.some(r => r.code === code && !r.skipped))
+            s.screen.focus = await compute("screenDetail", {key:s.screen.key, code});
+          await openTab("screen", null, true);
+        }
+        if (change) toast("已追加 " + change.days + " 个交易日。请下载更新后的快照。");
         return;
       }
       case "pick-report":
@@ -2384,6 +2396,10 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     for (const key of Object.keys(fileNames)) {
       const file = data.get(key);
       if (file?.name) files[key] = await readFile(file);
+    }
+    if (form.dataset.form === "append") {
+      cleanOnly();
+      return preview({format: "append", base: s.info.dataId, files, confirmed: data.has("confirmed")});
     }
     const meta = Object.fromEntries(
       ["code", "name", "source", "tick", "lot"].map((k) => [k, data.get(k)?.trim() || ""]),

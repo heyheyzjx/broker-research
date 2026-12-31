@@ -174,6 +174,80 @@ export function localBook(key) {
     },
   };
 }
+function importFiles(kinds, required) {
+  return (
+    '<div class="lab-file-grid">' +
+    kinds
+      .map((k) => {
+        const need = required.includes(k);
+        return label(
+          fileNames[k] + (need ? " *" : ""),
+          `<input type="file" name="${k}" accept=".csv,text/csv" ${need ? "required" : ""} aria-label="${h(fileNames[k])}">`,
+        );
+      })
+      .join("") +
+    "</div>"
+  );
+}
+
+function appendForm(s) {
+  const data = s.info;
+  if (s.dirty) return note("请先运行回测或撤回未运行的修改。", "warn");
+  if (s.result.to !== data.to)
+    return note("请先将区间参照标的回测到当前数据末日 " + data.to + "，再追加新交易日。", "warn");
+  const kinds = ["calendar", "bars", "dividends", "factors"];
+  return (
+    '<form data-form="append">' +
+    heading(
+      "追加交易日",
+      btn("export", "备份原研究包", { arg: "report", icon: "down" }),
+      data.source +
+        " · 当前截至 " +
+        data.to +
+        " · " +
+        (data.simulated ? "仅追加相同演练样本" : "沿用当前来源和标的清单"),
+    ) +
+    note(
+      "只选新增行。日历与日线必填，停牌也要有记录。分红和外部指标只填新增资料。换标的或修订历史时，请另行导入完整快照。",
+    ) +
+    importFiles(kinds, ["calendar", "bars"]) +
+    details(
+      "CSV 表头与存续日期",
+      kinds.map((k) => `<p><b>${fileNames[k]}</b><br><code>${columns[k].join(",")}</code></p>`).join("") +
+        "<p>未指定截止日的标的在快照中也会显示数据末日。截止日等于原末日的标的将一起延长，其他有效期保留。多只标的请填写代码。</p>" +
+        "<p>交易日历请独立核验，程序无法发现日历和日线同时漏掉的交易日。若未选分红或指标文件，原记录保留，不补造新增记录。</p>",
+    ) +
+    '<label class="lab-check"><input type="checkbox" name="confirmed" required>已核对同源未复权行情、交易日历和分红，原末日到期的标的均继续存续</label>' +
+    flex('<button type="submit" class="lab-button primary">核对新增数据</button>', "end") +
+    "</form>"
+  );
+}
+
+function changePreview(c) {
+  return (
+    heading(
+      "新增 " + c.days + " 个交易日",
+      btn("export", "备份原研究包", { arg: "report", icon: "down" }),
+      c.first +
+        " 至 " +
+        c.last +
+        " · " +
+        c.instruments +
+        " 只标的 · " +
+        c.bars +
+        " 条日线及修订 · " +
+        c.dividends +
+        " 次分红 · " +
+        c.factors +
+        " 条指标",
+    ) +
+    note(
+      c.code + " 自 " + c.start + " 至 " + c.oldEnd + " 的历史和回测结果核对一致。确认后沿用原起点、规则和交易假设。",
+    ) +
+    note("原笔记留在原方案下，文件带入的笔记请先备份。只更新当前页面，离开前请另存新快照。", "warn")
+  );
+}
+
 export function dataPane(s) {
   const d = s.preview?.info || s.info;
   const count = d.summaries.length;
@@ -211,8 +285,9 @@ export function dataPane(s) {
   if (s.preview) {
     const p = s.preview;
     return (
+      (p.change ? changePreview(p.change) : "") +
       summary +
-      heading("日线前四条") +
+      heading(p.change ? "新增日线前四条" : "日线前四条") +
       table(
         ["代码", "日期", "开", "高", "低", "收", "可用时间"],
         p.sample.map((r) => [
@@ -226,14 +301,19 @@ export function dataPane(s) {
         ]),
         "日线预览",
       ) +
-      (p.verified
-        ? note(
-            "已按文件数据复算，曲线、委托和流水与原结果一致。文件带有 " + p.notes + " 条笔记，确认后仅载入当前页面。",
-          )
-        : toggle("keep", true, "沿用当前已运行的规则和交易假设")) +
+      (p.change
+        ? ""
+        : p.verified
+          ? note(
+              "已按文件数据复算，曲线、委托和流水与原结果一致。文件带有 " + p.notes + " 条笔记，确认后仅载入当前页面。",
+            )
+          : toggle("keep", true, "沿用当前已运行的规则和交易假设")) +
       flex(
         btn("discard", "返回修改") +
-          btn("accept", p.verified ? "载入复算结果" : "确认数据并回测", { cls: "primary", icon: "play" }),
+          btn("accept", p.change ? "确认追加并回测" : p.verified ? "载入复算结果" : "确认数据并回测", {
+            cls: "primary",
+            icon: "play",
+          }),
         "end sticky",
       )
     );
@@ -249,6 +329,7 @@ export function dataPane(s) {
           btn("data-tab", "导入新数据", { cls: "primary", arg: "csv", after: "arrow" }),
         "wrap",
       ),
+    append: () => appendForm(s),
     csv: () =>
       '<form data-form="csv">' +
       heading(
@@ -256,22 +337,7 @@ export function dataPane(s) {
         btn("export", "下载五表示例", { icon: "down", arg: "example" }),
         "UTF-8 CSV · 日线必选，其他文件可分开补充。",
       ) +
-      '<div class="lab-file-grid">' +
-      Object.keys(fileNames)
-        .map((k) =>
-          label(
-            fileNames[k] + (k === "bars" ? " *" : ""),
-            '<input type="file" name="' +
-              k +
-              '" accept=".csv,text/csv" ' +
-              (k === "bars" ? "required" : "") +
-              ' aria-label="' +
-              h(fileNames[k]) +
-              '">',
-          ),
-        )
-        .join("") +
-      "</div>" +
+      importFiles(Object.keys(fileNames), ["bars"]) +
       '<div class="lab-axis">' +
       label("来源说明", '<input name="source" placeholder="数据来源及版本" maxlength="100">') +
       label("单标的代码", '<input name="code" maxlength="28" placeholder="日线无代码时填写">') +
@@ -325,7 +391,14 @@ export function dataPane(s) {
   };
   return (
     tabs(
-      { source: "当前数据", csv: "导入 CSV", factors: "追加指标", json: "载入文件", demo: "示例数据" },
+      {
+        source: "当前数据",
+        append: "追加交易日",
+        csv: "导入 CSV",
+        factors: "追加指标",
+        json: "载入文件",
+        demo: "示例数据",
+      },
       tab,
       "data-tab",
       "inset",
