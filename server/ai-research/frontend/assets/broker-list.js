@@ -22,19 +22,7 @@
         other: "其他",
     };
 
-    const dateFormat = new Intl.DateTimeFormat("zh-CN", {
-            timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
-            hour: "2-digit", minute: "2-digit", weekday: "short", hour12: false,
-        });
-    function bj(value) {
-        const d = new Date(value);
-        if (isNaN(d)) return null;
-        const p = dateFormat.formatToParts(d).reduce((a, x) => (a[x.type] = x.value, a), {});
-        return {
-            dayKey: `${p.year}-${p.month}-${p.day}`, date: `${p.month}-${p.day}`,
-            week: p.weekday, time: `${p.hour}:${p.minute}`,
-        };
-    }
+    const {readSet, markRead, dated, sections, bj} = BrokerReading;
 
     function relTime(value) {
         if (!value) return "";
@@ -53,15 +41,85 @@
         return `<span class="bl-score ${cls}" title="原始资讯评分">${Number(score).toFixed(0)}</span>`;
     }
 
-    function readSet() {
-        try { return new Set(JSON.parse(localStorage.getItem("broker_read") || "[]")); }
-        catch (e) { return new Set(); }
-    }
+    // The directory only narrows the loaded batch. The URL and server total
+    // still describe the original search, and folded rows stay recoverable.
+    function pageIndex(host, render) {
+        const desktop = matchMedia("(min-width: 1100px)");
+        const choices = host.querySelector(".bl-choices");
+        const input = host.querySelector("input");
+        const label = host.querySelector("summary span");
+        const modes = host.querySelectorAll("[data-index]");
+        let mode = "date", selected = null;
+        host.open = desktop.matches;
 
-    function markRead(id) {
-        const ids = readSet();
-        ids.add(id);
-        localStorage.setItem("broker_read", JSON.stringify([...ids].slice(-2000)));
+        function reset() {
+            selected = null;
+            input.value = "";
+            choices.scrollTop = 0;
+        }
+        function search() {
+            const query = input.value.trim().toLowerCase();
+            let matches = 0;
+            for (const option of choices.querySelectorAll("[data-entry]")) {
+                option.hidden = !option.firstElementChild.textContent.toLowerCase().includes(query);
+                if (!option.hidden) matches++;
+            }
+            choices.querySelector(".bl-none").hidden = matches > 0;
+        }
+        input.oninput = search;
+        function select(value) {
+            const top = host.parentElement.getBoundingClientRect().top;
+            selected = value;
+            render();
+            if (!desktop.matches) {
+                host.open = false;
+                host.querySelector("summary").focus({preventScroll:true});
+            } else {
+                choices.querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+            }
+            const inset = parseFloat(getComputedStyle(host.parentElement).scrollMarginTop) || 0;
+            if (top < inset) host.parentElement.scrollIntoView({block: "start"});
+        }
+        modes.forEach(button => button.onclick = () => {
+            if (mode === button.dataset.index) return;
+            mode = button.dataset.index;
+            reset();
+            render();
+        });
+        function filter(rows) {
+            host.hidden = !rows.length;
+            if (!rows.length) {
+                reset();
+                return rows;
+            }
+            const byDate = mode === "date";
+            const key = row => byDate ? row.day.date : row.source;
+            const counts = new Map();
+            for (const row of rows) counts.set(key(row), (counts.get(key(row)) || 0) + 1);
+            if (!counts.has(selected)) selected = null;
+            const entries = Array.from(counts.keys());
+            if (byDate) entries.sort((a,b) => Number(!/^\d/.test(a)) - Number(!/^\d/.test(b)) || b.localeCompare(a));
+            else entries.sort((a,b) => counts.get(b) - counts.get(a));
+            modes.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.index === mode)));
+            input.hidden = byDate || entries.length <= 6;
+            if (input.hidden) input.value = "";
+            const option = (name, i, n) => `<button type="button" ${i < 0 ? "" : `data-entry="${i}"`}
+                aria-pressed="${i < 0 ? selected === null : selected === name}"><span>${App.esc(name)}</span><b>${n}</b></button>`;
+            const offset = choices.scrollTop;
+            choices.innerHTML = option("全部", -1, rows.length)
+                + entries.map((name, i) => option(name, i, counts.get(name))).join("")
+                + '<p hidden class="bl-none">本页没有该来源</p>';
+            choices.onclick = ev => {
+                const button = ev.target.closest("button");
+                if (button) select(entries[button.dataset.entry] ?? null);
+            };
+            search();
+            choices.scrollTop = offset;
+            label.textContent = selected ? selected + " · " + counts.get(selected) + " 条"
+                : byDate ? "按日期 · " + counts.size + " 组" : counts.size + " 个来源";
+            return selected === null ? rows : rows.filter(row => key(row) === selected);
+        }
+        return {filter, reset};
     }
 
     function mount(root, options) {
@@ -154,7 +212,21 @@
             <details class="bl-guide"><summary>筛选与反馈规则</summary>
             <p>反馈筛选仅作用于已加载的内容，不改变搜索总数。规则复查可查看例行名单调整、一般投教、防骗声明及其他疑似低相关内容。标为有用可在全部动态中保留，不会自动进入精选或同业工作台。每人每条保留一次反馈，可改选或撤销。</p>
             <p>不相关的内容会移至本页底部。至少 3 人且有用或不相关票中占比达 75% 才影响他人展示。分类建议单独统计，不修改原始分类和评分。</p></details></div>
-            <div class="bl-list" aria-live="polite"></div>
+            <div class="bl-workspace">
+                <details class="bl-index" hidden>
+                    <summary><strong>本页目录</strong><span></span></summary>
+                    <div class="bl-index-inner">
+                        <div class="bl-switch" role="group" aria-label="目录分组">
+                            <button type="button" data-index="date" aria-pressed="true">按日期</button>
+                            <button type="button" data-index="source" aria-pressed="false">按来源</button>
+                        </div>
+                        <input type="search" placeholder="查找来源" aria-label="在本页目录查找来源" hidden>
+                        <div class="bl-choices" role="group" aria-label="查看已加载的动态"></div>
+                        <p>限已加载内容，含收起的动态</p>
+                    </div>
+                </details>
+                <div class="bl-list" aria-live="polite"></div>
+            </div>
             <div class="bl-pager"></div>
             <div class="bl-more">
                 <button type="button" class="bl-more-btn" hidden>加载更多</button>
@@ -170,6 +242,7 @@
             relevanceSort: root.querySelector(".bl-relevance-sort"),
             result: root.querySelector(".bl-result"),
             chips: root.querySelector(".bl-active-chips"),
+            index: root.querySelector(".bl-index"),
             list: root.querySelector(".bl-list"),
             pager: root.querySelector(".bl-pager"),
             more: root.querySelector(".bl-more-btn"),
@@ -271,7 +344,7 @@
 
         const review = root.querySelector(".bl-review");
         const labels = [...review.options].map(option => option.text);
-        review.onchange = renderPool;
+        review.onchange = () => { directory.reset(); renderPool(); };
 
         function feedbackGroup(record) {
             const feedback = (record.item || record).feedback;
@@ -280,33 +353,45 @@
             return ["useful", "irrelevant"].includes(feedback.mine) ? feedback.mine : "corrected";
         }
 
+        const directory = pageIndex(els.index, renderPool);
+        function applyBatch(records) {
+            pool = dated(records, recordTime);
+            for (const row of pool) {
+                row.item = row.record.item || row.record;
+                const source = row.item.source;
+                const name = typeof source === "string" ? source : source?.name;
+                row.source = (typeof name === "string" && name.trim()) || "未知信源";
+            }
+            renderPool();
+        }
+
         function renderPool() {
-            const groups = pool.map(feedbackGroup);
-            const flagged = pool.filter(r => (r.item || r).noise).length;
-            review.hidden = !groups.some(Boolean) && !flagged;
+            const counts = new Map();
+            for (const row of pool) {
+                row.feedback = feedbackGroup(row.record);
+                if (row.feedback) counts.set(row.feedback, (counts.get(row.feedback) || 0) + 1);
+                if (row.item.noise) counts.set("noise", (counts.get("noise") || 0) + 1);
+            }
+            review.hidden = !counts.size;
             if (review.hidden) review.value = "";
             [...review.options].forEach((option, i) => {
-                const count = option.value === "noise" ? flagged : i ? groups.filter(key => key === option.value).length : pool.length;
-                option.text = labels[i] + " · " + count;
+                option.text = labels[i] + " · " + (option.value ? counts.get(option.value) || 0 : pool.length);
             });
             const mode = review.value;
             const expanded = new Set([...els.list.querySelectorAll(".bl-row.is-open")].map(row => row.dataset.id));
-            const visible = [], folded = [];
-            for (const record of pool) {
-                const it = record.item || record;
+            const rows = !mode ? pool : pool.filter(row => mode === "noise" ? row.item.noise : row.feedback === mode);
+            const visible = [], folded = [], readIds = readSet();
+            for (const row of directory.filter(rows)) {
+                const it = row.item;
                 const f = it.feedback || {};
-                if (mode) {
-                    if (mode === "noise" ? it.noise : feedbackGroup(record) === mode) visible.push(record);
-                    continue;
-                }
                 const low = f.mine === "irrelevant" || (!f.mine && f.consensus === "irrelevant");
                 const muted = state.view === "all" && focusMode && it.noise && !f.mine && f.consensus !== "useful";
                 const reviewing = state.topic && state.scope === "review";
-                if (!reviewing && (low || muted)) folded.push(record);
-                else visible.push(record);
+                if (!mode && !reviewing && (low || muted)) folded.push(row);
+                else visible.push(row);
             }
-            els.list.innerHTML = renderDayList(visible) +
-                (folded.length ? `<details class="bl-fold"><summary>本页已收起 ${folded.length} 条 · 查看或撤销</summary>${renderDayList(folded)}</details>` : "")
+            els.list.innerHTML = renderDayList(visible, readIds) +
+                (folded.length ? `<details class="bl-fold"><summary>本页已收起 ${folded.length} 条 · 查看或撤销</summary>${renderDayList(folded, readIds)}</details>` : "")
                 || emptyHtml(mode ? "已加载的动态中没有此类反馈，选择「本页全部」返回" : "没有匹配的动态，试试其他关键词或清空筛选");
             for (const row of els.list.querySelectorAll(".bl-row")) {
                 if (!expanded.has(row.dataset.id)) continue;
@@ -321,7 +406,7 @@
         const saving = new Set();
         async function vote(control, choice) {
             const card = control.closest(".bl-row");
-            const it = pool.map(r => r.item || r).find(x => String(x.id) === card.dataset.id);
+            const it = pool.find(row => String(row.item.id) === card.dataset.id)?.item;
             if (!it || !choice || saving.has(it)) return;
             saving.add(it);
             const busy = card.querySelector(".bl-feedback");
@@ -330,7 +415,7 @@
                 const url = "/api/broker/feedback/" + encodeURIComponent(it.id) + "?key=" + encodeURIComponent(it.key);
                 it.feedback = await App.fetchJson(url, {method:"POST", headers:{"Content-Type":"application/json"},
                     body:JSON.stringify({choice})});
-                if (!pool.some(r => (r.item || r) === it) || els.list.querySelector(".bl-skeleton")) return;
+                if (!pool.some(row => row.item === it) || els.list.querySelector(".bl-skeleton")) return;
                 renderPool();
                 App.toast(choice === "clear" ? "已撤销" : choice === "irrelevant" && !review.value && !(state.topic && state.scope === "review") ? "已收至本页底部，可展开撤销" : "已保存反馈");
             } catch (e) {
@@ -341,8 +426,7 @@
             }
         }
 
-        function itemHtml(record, day, readIds) {
-            const it = record.item || record;
+        function itemHtml({record, day, item: it, source}, readIds) {
             const line = it.businessLine || LEGACY_LINES[it.category] || "";
             const cat = LINE_LABELS[line]
                 ? `<a href="/broker-feed.html?businessLine=${encodeURIComponent(line)}">${LINE_LABELS[line]}</a>` : "";
@@ -354,7 +438,6 @@
             const title = App.esc(it.title || "");
             const linkedTitle = /^(https?:\/\/|\/api\/broker\/original\/)/i.test(it.url || "")
                 ? `<a href="${attr(it.url)}" target="_blank" rel="noopener">${title}</a>` : `<span>${title}</span>`;
-            const source = (it.source || {}).name || it.source || "未知信源";
             const selected = it.selected || state.view === "selected" ? '<span class="bl-selected">精选</span>' : "";
             const same = it.sameEvent
                 ? `<div class="bl-same">同一件事，精选收录的是《${App.esc(it.sameEvent.title)}》</div>` : "";
@@ -385,25 +468,13 @@
             </article>`;
         }
 
-        function renderDayList(records) {
-            const counts = {}, readIds = readSet();
-            const dates = records.map(r => bj(recordTime(r)));
-            records.forEach((record, i) => {
-                const day = dates[i];
-                if (day) counts[day.dayKey] = (counts[day.dayKey] || 0) + 1;
-            });
-            const today = bj(new Date().toISOString());
-            let html = "", lastDay = null;
-            records.forEach((record, i) => {
-                const day = dates[i];
-                if (!day) return;
-                if (day.dayKey !== lastDay) {
-                    html += `<div class="bl-day"><span class="bl-day-date">${day.date}</span><span>${day.week} · ${counts[day.dayKey]} 条</span><span class="bl-spacer"></span>${today && day.dayKey === today.dayKey ? '<span class="bl-today">今天</span>' : ""}</div>`;
-                    lastDay = day.dayKey;
-                }
-                html += itemHtml(record, day, readIds);
-            });
-            return html;
+        function renderDayList(rows, readIds) {
+            const today = bj(new Date().toISOString()).dayKey;
+            return sections(rows).map(({day, rows: entries}) => {
+                const label = (day.week ? day.week + " · " : "") + entries.length + " 条";
+                return `<div class="bl-day"><span class="bl-day-date">${day.date}</span><span>${label}</span><span class="bl-spacer"></span>${day.dayKey === today ? '<span class="bl-today">今天</span>' : ""}</div>`
+                    + entries.map(row => itemHtml(row, readIds)).join("");
+            }).join("");
         }
 
         function emptyHtml(message) {
@@ -436,6 +507,9 @@
             els.end.hidden = true;
             if (reset) {
                 review.hidden = true;
+                pool = [];
+                directory.reset();
+                els.index.hidden = true;
                 els.pager.innerHTML = "";
                 els.result.textContent = "正在加载…";
                 els.list.innerHTML = '<div class="bl-skeleton" aria-hidden="true"></div>'.repeat(3);
@@ -528,8 +602,7 @@
                 if (d.profile) showProfile(topic, d.profile);
                 els.topicHead.hidden = false;
                 const records = d.items || [];
-                pool = records;
-                renderPool();
+                applyBatch(records);
                 const pages = Math.max(1, Number(d.pageCount) || 1);
                 els.result.textContent = `第 ${state.page}/${pages} 页`;
                 renderPager(pages);
@@ -554,7 +627,6 @@
         }
 
         async function loadContracts(signal) {
-            pool = [];
             beforeLoad(true);
             try {
                 const me = await App.ready;
@@ -581,7 +653,6 @@
         }
 
         async function loadSeries(signal) {
-            pool = [];
             beforeLoad(true);
             try {
                 const {series} = await App.fetchJson("/api/broker/margin-series", {signal});
@@ -737,8 +808,7 @@
                 const d = await App.fetchJson("/api/broker/pool?" + query, {signal});
                 if (signal.aborted) return;
                 const records = d.items || [];
-                pool = records;
-                renderPool();
+                applyBatch(records);
                 const pages = Math.max(1, Number(d.pageCount) || 1);
                 const total = d.total == null ? records.length : d.total;
                 els.result.textContent = `找到 ${total} 条 · 第 ${state.page}/${pages} 页`;
@@ -769,8 +839,7 @@
                     return true;
                 });
                 state.cursor = d.nextCursor || null;
-                pool = state.records;
-                renderPool();
+                applyBatch(state.records);
                 els.result.textContent = `已加载 ${state.records.length} 条精选`;
                 els.more.hidden = !state.cursor;
                 els.end.hidden = !!state.cursor || !state.records.length;
