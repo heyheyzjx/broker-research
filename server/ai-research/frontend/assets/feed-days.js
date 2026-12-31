@@ -1,4 +1,4 @@
-/* 只使用当前管理员按需获取的聚合计数。选择日期、查看细项和导出均在本页完成。 */
+/* 只读核对。按信源切换时间窗口时重查，筛选、选行和逐日导出均使用当前快照。 */
 (() => {
     "use strict";
     const articles = {
@@ -26,14 +26,17 @@
     const cn = new Intl.DateTimeFormat("zh-CN", {timeZone: "Asia/Shanghai", year: "numeric",
         month: "2-digit", day: "2-digit", hourCycle: "h23", hour: "2-digit", minute: "2-digit"});
     const fmt = n => n.toLocaleString("zh-CN");
+    function validCounts(d, columns) {
+        return columns.every(k => Number.isSafeInteger(d[k]) && d[k] >= 0)
+            && d.recovered_visible <= d.browseable && d.recovered_search <= d.search_only
+            && d.recovered_outside <= d.outside_pool;
+    }
     function valid(report) {
         const when = Date.parse(report?.checked_at);
         if (!Number.isFinite(when) || !Array.isArray(report.days) || report.days.length !== 31) return false;
         const china = when + 8 * 3600000;
         return report.days.every((d, i) => d?.day === new Date(china - i * 86400000).toISOString().slice(0, 10)
-            && keys.every(k => Number.isSafeInteger(d[k]) && d[k] >= 0)
-            && d.recovered_visible <= d.browseable && d.recovered_search <= d.search_only
-            && d.recovered_outside <= d.outside_pool);
+            && validCounts(d, keys));
     }
     function download(rows) {
         const lines = [["北京时间", ...Object.values(fields)].join(","),
@@ -44,10 +47,10 @@
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     }
-    function group(title, data, labels, unit, omitZero = false) {
-        const parts = Object.entries(labels).filter(([key]) => !omitZero || data[key]);
+    function group(title, data, labels, unit, empty = "") {
+        const parts = Object.entries(labels).filter(([key]) => !empty || data[key]);
         const dl = parts.map(([key, label]) => `<div><dt>${label}</dt><dd>${fmt(data[key])} ${unit}</dd></div>`).join("");
-        return `<section><h5>${title}</h5>${dl ? `<dl>${dl}</dl>` : "<p>当日没有此类失败稿。</p>"}</section>`;
+        return `<section><h5>${title}</h5>${dl ? `<dl>${dl}</dl>` : `<p>${empty}</p>`}</section>`;
     }
     function recoveryNote(d) {
         const n = d.recovered_visible + d.recovered_search + d.recovered_outside;
@@ -60,7 +63,7 @@
             ${recoveryNote(row)}
             <div class="fd-grid">
                 ${group("当日入库稿件的当前去向", row, articles, "篇")}
-                ${group("其中失败且无发布记录的原因", row, holds, "篇", true)}
+                ${group("其中失败且无发布记录的原因", row, holds, "篇", "当日没有此类失败稿。")}
                 ${group("当日发起的资讯分析", row, calls, "次")}
                 ${group("当日已结束的抓取", row, fetches, "次")}
             </div>`;
@@ -74,13 +77,58 @@
         return items.length ? `<ul class="feed-notes">${items.map(s => `<li>${s}</li>`).join("")}</ul>` : "";
     }
 
+    const periods = selected => [7,14,31].map(n =>
+        `<option value="${n}" ${n === selected ? "selected" : ""}>近 ${n} 天</option>`).join("");
+    const summary = items => `<div class="fd-sum">${items.map(([k, n, unit]) =>
+        `<div>${k}<strong>${fmt(n)} ${unit}</strong></div>`).join("")}</div>`;
+
+    // Keep the selected record visible without scrolling the admin page or its tabs.
+    function picker(box, opener, item, show) {
+        const list = box.querySelector("[data-days-list]");
+        const panel = box.querySelector("#fd-detail");
+        let selected;
+        function choose(row, button) {
+            selected = row;
+            list.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+            button.setAttribute("aria-pressed", "true");
+            show(panel, row);
+        }
+        function center() {
+            const button = list.querySelector("[aria-pressed=true]");
+            if (button && list.clientHeight) list.scrollTop = button.offsetTop - (list.clientHeight - button.offsetHeight) / 2;
+        }
+        new ResizeObserver(center).observe(list);
+        box.querySelector("[data-close]").onclick = () => {
+            box.hidden = true;
+            box.replaceChildren();
+            document.getElementById(opener).focus();
+        };
+        return rows => {
+            const current = rows.includes(selected) ? selected : rows.find(row => row.failed_unpublished) || rows[0];
+            list.replaceChildren();
+            panel.replaceChildren();
+            for (const row of rows) {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = "fd-item";
+                b.setAttribute("aria-controls", "fd-detail");
+                b.setAttribute("aria-pressed", "false");
+                item(b, row);
+                b.onclick = () => choose(row, b);
+                list.append(b);
+                if (row === current) choose(row, b);
+            }
+            center();
+        };
+    }
+
     window.showFeedDays = (box, report) => {
         if (!valid(report)) throw new Error("缺少日期或计数");
         const span = cn.format(new Date(report.checked_at));
         const { days } = report;
         box.innerHTML = `<div class="fd-tools">
             <h4>逐日核对</h4>
-            <label>范围 <select data-days>${[7,14,31].map(n => `<option value="${n}" ${n === 14 ? "selected" : ""}>近 ${n} 天</option>`).join("")}</select></label>
+            <label>范围 <select data-days>${periods(14)}</select></label>
             <button class="mini-btn" type="button" data-export>导出所选日期 CSV</button>
             <button class="mini-btn" type="button" data-close>收起</button>
         </div>
@@ -99,52 +147,106 @@
 
         const find = sel => box.querySelector(sel);
         const period = find("[data-days]");
-        const list = find("[data-days-list]");
-        const panel = find("#fd-detail");
-        let selected;
-        function choose(day) {
-            selected = day;
-            for (const button of list.children) button.setAttribute("aria-pressed", String(button.dataset.day === day.day));
-            panel.innerHTML = detail(day);
-        }
-        // Keep the selected date visible without scrolling the admin page or its tabs.
-        function center() {
-            const button = list.querySelector("[aria-pressed=true]");
-            if (button && list.clientHeight) {
-                list.scrollTop = button.offsetTop - (list.clientHeight - button.offsetHeight) / 2;
-            }
-        }
+        const render = picker(box, "feed-by-day", (b, row) => {
+            b.dataset.day = row.day;
+            b.setAttribute("aria-label", `${row.day} 入库 ${row.arrived} 可见 ${row.browseable} 失败未发 ${row.failed_unpublished}`);
+            b.innerHTML = `<span>${row.day}</span><span>${fmt(row.arrived)}</span><span>${fmt(row.browseable)}</span>
+                <span class="${row.failed_unpublished ? "fd-alert" : ""}">${fmt(row.failed_unpublished)}</span>`;
+        }, (panel, row) => { panel.innerHTML = detail(row); });
         function draw() {
             const rows = days.slice(0, Number(period.value));
             const totals = Object.fromEntries(keys.map(k => [k, rows.reduce((sum, row) => sum + row[k], 0)]));
             const big = [["入库", totals.arrived, "篇"], ["当前默认可见", totals.browseable, "篇"],
                 ["失败未发", totals.failed_unpublished, "篇"], ["其中未决", totals.unresolved, "篇"],
                 ["分析有返回", totals.received, "次"], ["抓取失败", totals.fetch_failed, "次"]];
-            find("[data-totals]").innerHTML = `<div class="fd-sum">${big.map(([k, n, unit]) =>
-                `<div>${k}<strong>${fmt(n)} ${unit}</strong></div>`).join("")}</div>${recoveryNote(totals)}${note(totals)}`;
-            list.replaceChildren();
-            for (const row of rows) {
-                const b = document.createElement("button");
-                b.type = "button";
-                b.dataset.day = row.day;
-                b.setAttribute("aria-controls", "fd-detail");
-                b.setAttribute("aria-label", `${row.day} 入库 ${row.arrived} 可见 ${row.browseable} 失败未发 ${row.failed_unpublished}`);
-                b.innerHTML = `<span>${row.day}</span><span>${fmt(row.arrived)}</span><span>${fmt(row.browseable)}</span>
-                    <span class="${row.failed_unpublished ? "fd-alert" : ""}">${fmt(row.failed_unpublished)}</span>`;
-                b.onclick = () => choose(row);
-                list.append(b);
-            }
-            choose(rows.includes(selected) ? selected : rows.find(row => row.failed_unpublished) || rows[0]);
-            center();
+            find("[data-totals]").innerHTML = summary(big) + recoveryNote(totals) + note(totals);
+            render(rows);
             find("[data-export]").onclick = () => download(rows);
         }
-        find("[data-close]").onclick = () => {
-            box.hidden = true;
-            box.replaceChildren();
-            document.getElementById("feed-by-day").focus();
-        };
         period.onchange = draw;
         draw();
-        new ResizeObserver(center).observe(list);
+    };
+
+    const sourceKeys = keys.filter(k => !Object.hasOwn(calls, k));
+    const lastFailed = row => row.latest !== null && row.latest !== "ok";
+    const latestText = row => row.latest === null ? "无抓取结果" :
+        lastFailed(row) ? fetches[row.latest] : row.fetch_failed ? "失败后抓取成功" : "抓取成功";
+    const filters = {
+        "全部信源": () => true,
+        "有失败未发": r => r.failed_unpublished,
+        "有未决稿": r => r.unresolved,
+        "上次抓取失败": lastFailed,
+        "抓取均失败": r => r.fetch_failed && !r.fetch_ok,
+        "失败后抓取成功": r => r.fetch_failed && r.latest === "ok",
+        "无抓取结果": r => r.latest === null,
+    };
+    function validSource(row) {
+        const date = v => v === null || Number.isFinite(Date.parse(v));
+        return row && typeof row.id === "string" && row.id && typeof row.name === "string" && typeof row.kind === "string"
+            && validCounts(row, sourceKeys) && date(row.last_at) && date(row.last_ok_at)
+            && (row.latest === null) === (row.last_at === null) && (row.fetch_ok === 0) === (row.last_ok_at === null)
+            && (row.latest === null || row.latest === "ok" ||
+                (Object.hasOwn(fetches, row.latest) && row.latest !== "fetch_ok" && row.latest !== "fetch_failed" && row[row.latest]));
+    }
+    function describeSource(panel, row, findSource) {
+        const time = v => v ? cn.format(new Date(v)) : "期间无记录";
+        panel.innerHTML = `<div class="fd-tools"><h4>${App.esc(row.name)}</h4></div>
+            <p>${App.esc(row.kind)} · ${App.esc(row.id)}</p>
+            <p>最近抓取 · ${latestText(row)} · ${time(row.last_at)}<br>最近抓取成功 · ${time(row.last_ok_at)}</p>
+            ${note(row)}
+            <div class="fd-grid">
+                ${group("入库稿件的当前去向", row, articles, "篇")}
+                ${group("期间已结束的抓取", row, fetches, "次")}
+                ${group("其中失败未发的原因", row, holds, "篇", "期间没有此类失败稿。")}
+                ${group("其中由补稿处理", row, recovery, "篇")}
+            </div>`;
+        if (/^[a-z0-9][a-z0-9-]{2,79}$/.test(row.id)) {
+            const go = document.createElement("button");
+            go.type = "button";
+            go.textContent = "按编号查信源";
+            go.className = "mini-btn";
+            go.onclick = () => findSource(row.id);
+            panel.querySelector(".fd-tools").append(go);
+        }
+    }
+    window.showFeedSources = (box, report, span, reload, findSource) => {
+        const rows = report?.sources;
+        if (!Array.isArray(rows) || report.span !== span || ![7,14,31].includes(span) ||
+            !Number.isFinite(Date.parse(report.checked_at)) || !rows.every(validSource) ||
+            new Set(rows.map(r => r.id)).size !== rows.length) throw new Error("信源记录不完整");
+        box.innerHTML = `<div class="fd-tools"><h4>信源核对 · ${fmt(rows.length)} 个</h4>
+            <label>范围 <select data-period>${periods(span)}</select></label>
+            <button type="button" class="mini-btn" data-close>收起</button></div>
+            <p>截至 ${cn.format(new Date(report.checked_at))}（北京时间）。只看当前启用的资讯信源。抓取按发起时间排序，排除运行中和跳过的记录。成功抓取后稿件仍可能处理失败。</p>
+            <div data-totals></div>
+            <p>上方按全部信源统计。各项可重叠，抓取和入库分别核对。</p>
+            <div class="fd-tools">
+                <input type="search" class="bt-input" placeholder="搜索名称或编号" aria-label="搜索信源名称或编号">
+                <select aria-label="按信源状态筛选" data-filter>${Object.keys(filters).map(k => `<option>${k}</option>`).join("")}</select>
+                <span data-matched role="status"></span>
+            </div>
+            <div class="fd-body">
+                <div data-days-list role="group" aria-label="选择信源查看去向"></div>
+                <div id="fd-detail" aria-live="polite"></div>
+            </div>`;
+        const find = sel => box.querySelector(sel);
+        const count = label => rows.filter(filters[label]).length;
+        find("[data-totals]").innerHTML = summary(Object.keys(filters).slice(1).map(label => [label, count(label), "个"]));
+        const render = picker(box, "feed-by-source", (b, row) => {
+            b.dataset.source = row.id;
+            b.innerHTML = `<span><strong>${App.esc(row.name)}</strong><small>${App.esc(row.id)}</small></span>
+                <span class="${row.failed_unpublished ? "fd-alert" : ""}">失败未发 ${fmt(row.failed_unpublished)} 篇
+                <small>${latestText(row)}</small></span>`;
+        }, (panel, row) => describeSource(panel, row, findSource));
+        const search = find("input"), status = find("[data-filter]");
+        function draw() {
+            const query = search.value.trim().toLowerCase();
+            const subset = rows.filter(r => filters[status.value](r) && (r.name + " " + r.id).toLowerCase().includes(query));
+            find("[data-matched]").textContent = subset.length ? `匹配 ${fmt(subset.length)} 个信源` : "没有符合条件的信源";
+            render(subset);
+        }
+        find("[data-period]").onchange = e => reload(Number(e.target.value));
+        search.oninput = status.onchange = draw;
+        draw();
     };
 })();

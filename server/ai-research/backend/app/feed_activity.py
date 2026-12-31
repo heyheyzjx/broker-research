@@ -8,7 +8,7 @@ from app import wechat_pool
 # 采集、处理与展示各有自己的时钟。调度每分钟一次，待处理扫描每五分钟一次。
 # 比照采集端 publication/scope.ts 的 listedCondition、browsedCondition 与 selectedCondition。
 # 浏览下限与 industry/selection.ts 及 series_coverage.py 一致。关键词搜索不使用浏览下限。
-ACTIVE_SQL = """  SELECT id, kind, next_fetch_at FROM sources
+ACTIVE_SQL = """  SELECT id, name, kind, next_fetch_at FROM sources
   WHERE enabled AND participation_mode='editorial' AND id NOT LIKE 'app-%'
 """
 SCOPE_SQL = """  SELECT p.article_id, p.analysis_id, p.timeline_at,

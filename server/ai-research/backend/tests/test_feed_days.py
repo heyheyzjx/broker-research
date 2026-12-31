@@ -95,3 +95,80 @@ class FeedDaysTest(TestCase):
                     endpoint(None, Response())
                 self.assertEqual(err.exception.status_code, 503)
                 self.assertNotIn("private", str(err.exception.detail))
+
+
+def source(**overrides):
+    row = next(sample())._mapping
+    row.update(source_id="source-one", name="同名演示", kind="rss", last_at=NOW, last_ok_at=NOW,
+               latest="ok", config="private", error="private", detail="private")
+    row.update(overrides)
+    return SimpleNamespace(_mapping=row)
+
+
+class SourceTraceTest(TestCase):
+    def read(self, *records, span=14):
+        with patch.object(feed.wechat_pool, "enabled", return_value=True), \
+                patch.object(feed.wechat_pool, "ledger_rows", return_value=(r for r in records)) as query:
+            report = feed.source_report(span)
+            query.assert_called_once_with(feed.SOURCE_SQL[span])
+            return report
+
+    def test_same_name_stays_distinct_and_only_fixed_fields_leave(self):
+        for span in (7, 14, 31):
+            second = source(source_id="other", latest="not_feed", last_ok_at=NOW - timedelta(days=1))
+            report = self.read(source(), second, span=span)
+            self.assertEqual(report["checked_at"], NOW)
+            self.assertEqual(report["span"], span)
+            self.assertEqual([s["id"] for s in report["sources"]], ["source-one", "other"])
+            self.assertNotIn("private", repr(report))
+            for row in report["sources"]:
+                self.assertEqual(set(row), {"id", "name", "kind", "last_at", "last_ok_at", "latest", *feed.SOURCE_COLUMNS})
+                self.assertNotIn("calls", row)
+            statement = feed.SOURCE_SQL[span]
+            self.assertIn("f.last_ok_at", statement)
+            self.assertEqual(text(statement).compile().params, {})
+            self.assertNotRegex(statement, r"(?i)\b(update|insert|delete|create|alter|drop|grant|copy|call)\b")
+
+    def test_empty_source_window_is_not_a_failure(self):
+        self.assertEqual(self.read(source(source_id=None))["sources"], [])
+        quiet = source(fetch_ok=0, fetch_failed=0, not_feed=0, last_at=None, last_ok_at=None, latest=None)
+        self.assertIsNone(self.read(quiet)["sources"][0]["latest"])
+        missed = source(fetch_ok=0, latest="not_feed", last_ok_at=None)
+        self.assertEqual(self.read(missed)["sources"][0]["latest"], "not_feed")
+
+    def test_reject_duplicate_source_wrong_clock_or_changed_denominator(self):
+        for bad in [(), (source(), source()), (source(source_id=None), source()),
+                    (source(), source(source_id="other", checked_at=NOW + timedelta(seconds=1)))]:
+            with self.assertRaises(ValueError):
+                self.read(*bad)
+        for invalid in (dict(last_ok_at=NOW + timedelta(hours=1)), dict(latest="unknown message"),
+                        dict(last_at=None), dict(last_ok_at=None), dict(latest="feed_syntax"),
+                        dict(latest="ok", last_ok_at=NOW - timedelta(hours=1)),
+                        dict(fetch_failed=9), dict(unresolved=2), dict(recovered_visible=5)):
+            with self.subTest(row=invalid), self.assertRaises(ValueError):
+                self.read(source(**invalid))
+
+    def test_no_access_outside_admin_and_fixed_windows_only(self):
+        from app.routers.admin import feed_sources
+
+        with patch("app.deps.current_user") as who, patch.object(feed, "source_report") as report:
+            for user, span, status in [(None, 14, 401), ({"is_admin": False}, 14, 403), ({"is_admin": True}, 29, 400)]:
+                who.return_value = user
+                with self.assertRaises(HTTPException) as err:
+                    feed_sources(None, Response(), span)
+                self.assertEqual(err.exception.status_code, status)
+                report.assert_not_called()
+            response = Response()
+            report.return_value = {"sources": []}
+            self.assertEqual(feed_sources(None, response), {"sources": []})
+            report.assert_called_once_with(14)
+            self.assertIn("no-store", response.headers["Cache-Control"])
+            report.side_effect = SQLAlchemyError("private")
+            with self.assertRaises(HTTPException) as err:
+                feed_sources(None, Response(), 7)
+            self.assertEqual(err.exception.status_code, 503)
+            self.assertNotIn("private", err.exception.detail)
+
+        with patch.object(feed.wechat_pool, "enabled", return_value=False), patch.object(feed.wechat_pool, "ledger_rows") as read:
+            self.assertIsNone(feed.source_report(14))
+            read.assert_not_called()
