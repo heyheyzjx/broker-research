@@ -424,7 +424,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
   async function runScreen(rule) {
     cleanOnly();
     check(!s.blind, "请先结束盲复盘");
-    screenUI ??= await import("./screen.js?v=pool1");
+    screenUI ??= await import("./screen.js?v=cohort1");
     const pooled = s.screen?.pooled;
     const report = await compute("screen", rule);
     s.screen = report;
@@ -435,7 +435,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     if (pooled) await openPortfolio();
   }
   async function openPortfolio() {
-    portfolioUI ??= await import("./portfolio.js?v=pool1");
+    portfolioUI ??= await import("./portfolio.js?v=cohort1");
     const screen = s.screen;
     screen.portfolio ??= await compute("portfolio", { key: screen.key });
     screen.pooled = true;
@@ -584,21 +584,24 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
         const file = el.files?.[0];
         el.remove();
         if (!file) return;
-        if (type === "etf") {
+        if (type === "etf" || type === "etf-pool") {
           cleanOnly();
           const screen = s.screen;
+          const pooled = type === "etf-pool";
           check(
-            !s.blind && s.view === "screen" && s.screenPane === "forward" &&
-            screen?.key === target.key && screen.focus.code === target.code,
-            "请重新选择要续验的标的",
+            !s.blind && s.view === "screen" && screen?.key === target.key &&
+            (pooled ? screen.pooled && screen.portfolio?.screenKey === target.key :
+              !screen.pooled && s.screenPane === "forward" && screen.focus.code === target.code),
+            pooled ? "请重新选择共用账户" : "请重新选择要续验的标的",
           );
-          if (screen.follow) {
-            delete screen.follow;
+          const field = pooled ? "poolFollow" : "follow";
+          if (screen[field]) {
+            delete screen[field];
             render();
           }
-          const report = await compute("extendScreen", {...target, file: await readJSON(file, 2)});
-          screen.follow = report;
+          screen[field] = await compute(pooled ? "extendPool" : "extendScreen", {...target, file: await readJSON(file, 2)});
           render();
+          if (pooled) $(".book-follow").scrollIntoView({block:"start"});
           return;
         }
         const raw = await readJSON(file, type === "report" ? 120 : 2);
@@ -1217,6 +1220,9 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     cleanOnly();
     check(!s.blind && s.screen && s.view === "screen", "请先运行 ETF 筛选");
     const {key, focus} = s.screen;
+    if (act.startsWith("etf-pool-")) {
+      check(s.screen.pooled && s.screen.portfolio?.screenKey === key, "请先重新计算共用账户");
+    }
     switch (act) {
       case "etf-portfolio":
         await openPortfolio();
@@ -1229,6 +1235,17 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
         break;
       case "etf-book-export":
         return download("ETF共用账户-" + key + "-" + arg + ".csv", portfolioUI.portfolioCSV(s, arg), "text/csv;charset=utf-8");
+      case "etf-pool-save": {
+        const file = await compute("savePool", {key});
+        return download("ETF观察池-" + file.request.end + "-冻结-" + file.id + ".json", file);
+      }
+      case "etf-pool-open":
+        return chooseFile("etf-pool", {key});
+      case "etf-pool-report": {
+        const report = s.screen.poolFollow;
+        check(report, "请先导入观察池冻结文件");
+        return download("ETF观察池-" + report.end + "-续验-" + report.checkpoint.id + ".json", report);
+      }
       case "etf-settings":
       case "etf-defaults":
         return modal("低频入场条件",screenUI.screenSettings(act === "etf-defaults" ? undefined : screenRule),"etf");

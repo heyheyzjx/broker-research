@@ -109,8 +109,8 @@ function breakdown(book, quotes) {
   });
 }
 
-export function portfolio(lab, result, input, progress = () => {}) {
-  const { requests, rule } = poolInputs(lab, result, input);
+// Explicit, ordered members let forward validation retain the frozen cohort.
+export function replayPool(lab, result, { requests, rule }, progress = () => {}) {
   const calendar = result.days.map(({ date }) => ({
     date,
     missing: 0,
@@ -137,6 +137,13 @@ export function portfolio(lab, result, input, progress = () => {}) {
   }
   const alternate = conflicts.length ? replay(result, calendar, quotes, rule, true) : book;
   progress(requests.length + 2, requests.length + 2);
+  return { book, alternate, calendar, quotes, conflicts };
+}
+
+export function portfolio(lab, result, input, progress) {
+  const pool = poolInputs(lab, result, input);
+  const { rule } = pool;
+  const { book, alternate, calendar, quotes, conflicts } = replayPool(lab, result, pool, progress);
   const gate = book.days.filter((r) => r.block === "quota").length;
   const held = book.days.filter((r) => r.held && r.candidates.length).length;
   const key = idFor(["one-slot/1", input.key, [...quotes.keys()]]);

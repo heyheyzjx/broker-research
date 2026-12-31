@@ -57,7 +57,7 @@ export function saveScreen(lab, result, input) {
   return checkpoint(lab, request, rule, pair, pair.account.days.length - 1);
 }
 
-function review(book, request, start) {
+export function review(book, request, start) {
   const cutoff = book.days[start - 1].date;
   const window = accountWindow({ ...book, request }, start);
   const closed = book.trades.filter((t) => t.signal > cutoff);

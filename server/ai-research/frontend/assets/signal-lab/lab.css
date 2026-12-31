@@ -3097,7 +3097,7 @@
 .siglab .book-state small { color:var(--muted); font-size:12px; }
 .siglab .etf-book :is(.book-state,.lab-stat,.lab-sub) { overflow-wrap:anywhere; }
 .siglab .etf-book :is(.book-check,.book-summary) .lab-detail { margin-top:14px; }
-.siglab .etf-book .etf-records { scroll-margin-top:68px; }
+.siglab .etf-book :is(.etf-records,.book-follow) { scroll-margin-top:68px; }
 .siglab .etf-book .etf-switch { grid-template-columns:repeat(5, minmax(0,1fr)); }
 .siglab .etf-book .book-table td { max-width:320px; white-space:normal; overflow-wrap:anywhere; min-width:95px; }
 .siglab .etf-book .book-table th { white-space:nowrap; }

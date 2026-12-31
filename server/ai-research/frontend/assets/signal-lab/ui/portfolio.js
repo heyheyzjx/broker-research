@@ -1,7 +1,7 @@
 import { check } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
 import { reasons } from "../engine/matching.js?v=pool1";
-import { accountCurve } from "./screen.js?v=pool1";
+import { accountCurve, checkpointNotes, followTables } from "./screen.js?v=cohort1";
 import {
   h,
   compact,
@@ -330,6 +330,38 @@ function records(s, book) {
   );
 }
 
+function followUp(s) {
+  const report = s.screen.poolFollow;
+  const title = heading(
+    "共用账户续验",
+    flex(
+      btn("etf-pool-save", "冻结当前观察池", { icon: "freeze" }) +
+        btn("etf-pool-open", "导入观察池冻结文件", { icon: "upload" }) +
+        (report ? btn("etf-pool-report", "导出账户续验", { icon: "down" }) : ""),
+    ),
+    "当前方案截至 " + s.result.to + "。保留原行情并延长研究区间，再导入本机保存的冻结文件。",
+  );
+  if (!report)
+    return title + note("续验锁定同期可比成员、基准和入场条件。保留原持仓、分红和挂单。事先看过后续行情时，仅作历史复核。");
+  const { primary: a, reverse: b, checkpoint: file, outside } = report;
+  const { codes, request, rule } = file;
+  const summary =
+    (file.simulated ? "合成示例" : "本地数据") + " · 冻结于 " + request.end + " · 新增 " + a.window.sessions + " 个交易日";
+  const stats = "升序账户新信号平仓 " + a.sample.n + " 笔，盈利 " + a.sample.wins + " 笔。";
+  return (
+    title +
+    `<div class="etf-verdict" data-pool-follow><strong>${h(summary)}</strong><small>${h(stats + checkpointNotes(a, rule))}</small></div>` +
+    (!report.sameSettings ? note("当前设置与原文件不同。以下只复算冻结时的区间起点、基准、策略与成本。", "warn") : "") +
+    note("沿用 " + codes.length + " 只 ETF，基准 " + request.code + "。新增区间升序账户同日冲突 " +
+      report.conflicts.length + " 次，因频次限制跳过 " + report.quota + " 次。降序账户仅改变同日优先级。") +
+    (report.missing || report.suspended
+      ? note("新增区间有 " + report.missing + " 日缺少部分或全部报价，" + report.suspended + " 日有停牌。请核对数据。", "warn")
+      : "") +
+    details("冻结成员与未纳入标的", note("原顺序 · " + names(codes)) + note("本次数据中未纳入续验 · " + names(outside))) +
+    followTables(file, a, b, a.window.net - b.window.net)
+  );
+}
+
 export function portfolioView(s) {
   const book = active(s);
   const buttons = btn("etf-individual", "返回单只观察") + btn("etf-settings", "调整条件", { icon: "cog" });
@@ -349,6 +381,7 @@ export function portfolioView(s) {
     heading("共用账户", flex(buttons), subtitle) +
     exclusions(s) +
     overview(s, book) +
+    panel(followUp(s), "book-follow") +
     panel(
       heading(
         "同日通过，按代码升序选第一只",

@@ -218,9 +218,9 @@ export function accountCurve(rows, aName, aReturn, bName, bReturn) {
     </figure>`;
 }
 
-function pairs(head, stats, a, b) {
+function pairs(head, stats, a, b, columns = ["筛选后", "原策略"]) {
   return table(
-    ["指标", "筛选后", "原策略"],
+    ["指标", ...columns],
     stats.map(([name, render]) => [name, render(a), render(b)]),
     head,
   );
@@ -332,7 +332,7 @@ function logbook(s, f) {
   );
 }
 
-function checkpointNotes(r, rule) {
+export function checkpointNotes(r, rule) {
   const { n, wins, interval, withoutTop } = r.sample;
   if (!n) return "尚无新信号完成买卖，暂不评价胜率。";
   if (n < rule.minimum) return "还差 " + (rule.minimum - n) + " 笔新信号平仓，才够冻结时设定的最低样本数。";
@@ -358,12 +358,8 @@ function followUp({ focus, follow }) {
       instructions +
       note("文件用于核对冻结日以前的数据和两本账。若导出前已看过后面的行情，结果只作历史复核。")
     );
-  const { filtered: a, base: b, checkpoint: file, end, tests } = follow;
-  const { request, rule } = file;
-  const line = (x) =>
-    x.carried
-      ? (x.carried.side === "buy" ? "买入" : "卖出") + " · " + (x.carried.status === "filled" ? "已成交" : "未成交")
-      : "无委托";
+  const { filtered: a, base: b, checkpoint: file, tests } = follow;
+  const { rule } = file;
   const action = tests.length
     ? "冻结后有 " + tests.length + " 次开仓判断，放行 " + a.entries.admitted + " 次，成交 " + a.entries.filled + " 次。"
     : "冻结后没有新的开仓判断。";
@@ -380,11 +376,25 @@ function followUp({ focus, follow }) {
     (follow.sameSettings
       ? ""
       : note("当前设置与原文件有差异。以下只用文件中的起点、规则和成本，当前方案保持不变。", "warn")) +
+    followTables(file, a, b, follow.difference)
+  );
+}
+
+export function followTables(file, a, b, difference) {
+  const { request, rule } = file;
+  const pooled = file.format === "lab-etf-pool-checkpoint/1";
+  const columns = pooled ? ["代码升序", "代码降序"] : undefined;
+  const line = (x) =>
+    x.carried
+      ? (pooled ? h(x.carried.code) + " · " : "") +
+        (x.carried.side === "buy" ? "买入" : "卖出") + " · " + (x.carried.status === "filled" ? "已成交" : "未成交")
+      : "无委托";
+  return (
     note(
       "续验区间 " +
         a.window.from +
         " 至 " +
-        end +
+        a.window.until +
         "。冻结目标为至少 " +
         rule.minimum +
         " 笔平仓，胜率 ≥ " +
@@ -415,11 +425,12 @@ function followUp({ focus, follow }) {
       ],
       a,
       b,
+      columns,
     ) +
     note(
       "只统计冻结日后发出买入信号并已卖出的交易。冻结日挂单、旧持仓和未了结交易不计入胜率。交易可能相关，胜率区间仅作参考。",
     ) +
-    `<h4>连续账户 · 同期净收益相差 ${num(follow.difference)} 个百分点</h4>` +
+    `<h4>连续账户 · 同期净收益相差 ${num(difference)} 个百分点</h4>` +
     pairs(
       "冻结日收盘起的连续账户",
       [
@@ -438,6 +449,7 @@ function followUp({ focus, follow }) {
       ],
       a,
       b,
+      columns,
     ) +
     note(
       "从冻结日收盘权益起算，含此前仓位、待执行订单、分红和浮动盈亏。买入持有同期收益 " +
@@ -469,13 +481,13 @@ function followUp({ focus, follow }) {
     ) +
     (a.closed.length
       ? details(
-          "筛选后的新平仓 · 最近十笔",
+          pooled ? "升序账户的新平仓 · 最近十笔" : "筛选后的新平仓 · 最近十笔",
           table(
-            ["信号", "买入", "卖出", "退出原因", "净盈亏"],
+            [...(pooled ? ["代码"] : []), "信号", "买入", "卖出", "退出原因", "净盈亏"],
             a.closed
               .slice(-10)
               .reverse()
-              .map((t) => [h(t.signal), h(t.entry), h(t.exit), h(reasons[t.reason]), money(t.pnl)]),
+              .map((t) => [...(pooled ? [h(t.code)] : []), h(t.signal), h(t.entry), h(t.exit), h(reasons[t.reason]), money(t.pnl)]),
             "续验新平仓",
           ),
         )

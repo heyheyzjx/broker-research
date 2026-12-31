@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Workspace } from "../../assets/signal-lab/engine/service.js";
 import { code, make, quote, strategy, div, cond } from "./fixture.mjs";
-import { cutAt } from "../../assets/signal-lab/engine/common.js";
+import { cutAt, idFor } from "../../assets/signal-lab/engine/common.js";
 import { csvRows } from "../../assets/signal-lab/engine/csv.js";
 import { portfolioView, portfolioCSV } from "../../assets/signal-lab/ui/portfolio.js";
 
@@ -315,4 +315,146 @@ test("空仓报价缺口按日期去重，与停牌分列，不因当天无买�
   only.bars[2].available_at = cutAt(only.calendar[2], "22:00");
   const single = run(only);
   assert.deepEqual(single.pool.stats, single.scan.focus.filtered);
+});
+
+function freeze({ w, scan }) {
+  return JSON.parse(JSON.stringify(w.handle("savePool", { key: scan.key })));
+}
+function extend({ w, scan }, file) {
+  return w.handle("extendPool", { key: scan.key, file });
+}
+
+test("共用账户在冻结日的买单跨期成交，保留原排序和买入额度，不算新信号", () => {
+  const file = freeze(run(data(9)));
+  assert.equal(file.primary.pending.code, code);
+  assert.equal(file.reverse.pending.code, other);
+  const next = run(data(19), { feeBps: 10 }, { minimum: 4, entries: 12 });
+  const before = structuredClone(next.w.result);
+  const report = extend(next, file);
+  assert.equal(report.sameSettings, false);
+  assert.deepEqual(next.w.result, before);
+  assert.equal(report.primary.carried.code, code);
+  assert.equal(report.reverse.carried.code, other);
+  assert.ok(report.quota > 0);
+  for (const account of [report.primary, report.reverse]) {
+    assert.equal(account.window.carried, 1);
+    assert.equal(account.sample.n, 0);
+    assert.equal(account.entries.filled, 0);
+    assert.deepEqual(account.attributionCents, { held: 0, queued: 18000, fresh: 0 });
+    assert.equal(account.window.pnl, 180);
+  }
+});
+
+test("新同日竞争出现在冻结日之后，不能把未来顺序带回旧账", () => {
+  const file = freeze(run(data(8)));
+  assert.deepEqual(file.primary, file.reverse);
+  const d = data(16);
+  quote(d, 9, 11);
+  const report = extend(run(d), file);
+  // The first order missed its limit. The next close still has its opening slot.
+  assert.deepEqual(report.conflicts, [d.calendar[8], d.calendar[9]]);
+  assert.equal(report.primary.entries.failed, 1);
+  assert.equal(report.primary.entries.filled, 1);
+  for (const account of [report.primary, report.reverse]) {
+    assert.equal(account.window.sample, null);
+    assert.equal(account.sample.n, 1);
+  }
+  assert.equal(report.primary.closed[0].signal, d.calendar[9]);
+  assert.equal(report.reverse.entries.filled, 1);
+  assert.equal(report.reverse.closed[0].code, other);
+  assert.ok(report.reverse.closed[0].signal > file.request.end);
+  assert.equal(report.reverse.attributionCents.fresh, 18000);
+});
+
+test("续验不吸收新成员，即便其按代码应获最高优先级，当前策略与基准也不覆盖原文件", () => {
+  const file = freeze(run(data(8)));
+  const d = data(18);
+  d.instruments.push({ ...d.instruments[0], code: "000A" });
+  d.bars.push(...d.bars.filter((b) => b.code === code).map((b) => ({ ...b, code: "000A" })));
+  const next = run(d);
+  assert.equal(next.pool.orders[0].code, "000A");
+  const { w } = next;
+  w.handle("run", { ...strategy({ hold: 3 }), code: "000A", start: d.calendar[3] });
+  const report = extend({ w, scan: w.handle("screen", {}) }, file);
+  assert.deepEqual(report.outside, ["000A"]);
+  assert.equal(report.sameSettings, false);
+  assert.equal(report.primary.closed[0].code, code);
+  assert.deepEqual(report.primary, extend(run(data(18)), file).primary);
+  assert.equal(w.result.code, "000A");
+});
+
+test("共用账户不悄悄去掉缺席、提前终止或早期行情变更的成员", () => {
+  const file = freeze(run(data(9)));
+  assert.throws(() => extend(run(data(15, false)), file), /缺少冻结成员 000Y/);
+  const early = data(15);
+  early.instruments.find((r) => r.code === other).end = early.calendar[10];
+  early.bars = early.bars.filter((b) => b.code !== other || b.date <= early.calendar[10]);
+  assert.throws(() => extend(run(early), file), /000Y.*无法覆盖/);
+  const changed = data(15);
+  quote(changed, 15, 10.01);
+  assert.throws(() => extend(run(changed), file), /成员资料/);
+});
+
+test("冻结日前仓位卖出、旧分红到账和后续换仓按分相符", () => {
+  const d = data(19);
+  div(d, 9, 13, 0.2);
+  quote(d, 10, 10.2, 9.5);
+  const cfg = strategy({ hold: 1 }, { entry: [cond("close", "gte", 10)] });
+  const options = { minimum: 4, entries: 3 };
+  const { w } = run(d);
+  for (const i of [9, 10, 11, 12, 13]) {
+    w.handle("run", { ...cfg, end: d.calendar[i] });
+    const file = freeze({ w, scan: w.handle("screen", options) });
+    w.handle("run", cfg);
+    const result = extend({ w, scan: w.handle("screen", options) }, file);
+    assert.ok(result.sameSettings);
+    for (const key of ["primary", "reverse"]) {
+      const r = result[key];
+      assert.equal(r.window.opening, file[key].equity);
+      assert.equal(
+        Math.round(r.window.pnl * 100),
+        Object.values(r.attributionCents).reduce((x, y) => x + y, 0),
+      );
+      assert.ok(r.closed.every((t) => t.signal > file.request.end));
+    }
+    if (i === 9) {
+      assert.equal(file.primary.held, code);
+      assert.equal(file.primary.pending.side, "sell");
+      assert.equal(result.primary.closed[0].code, other);
+      assert.equal(result.primary.attributionCents.held, 36000);
+    }
+    if (i === 10) {
+      assert.equal(file.primary.receivable, 180);
+      assert.equal(file.primary.pending.code, other);
+      assert.equal(result.primary.window.income, 0);
+    }
+  }
+});
+
+test("共用文件的成员次序、反序资金记录和日期都复算，拒绝错用单只文件、盲复盘与过期结果", () => {
+  const start = run(data(9));
+  const file = freeze(start);
+  const next = run(data(18));
+  const {
+    w,
+    scan: { key },
+  } = next;
+  assert.throws(() => extend(start, file), /截止日/);
+  assert.throws(() => extend(next, w.handle("saveScreen", { key, code })), /字段/);
+  assert.throws(() => extend(next, { ...file, id: "changed" }), /完整/);
+  const { id, ...base } = file;
+  for (const change of [
+    { codes: [other, code] },
+    { codes: [code, code] },
+    { reverse: { ...base.reverse, cash: 0 } },
+    { simulated: false },
+  ]) {
+    const body = { ...base, ...change };
+    assert.throws(() => extend(next, { ...body, id: idFor(body) }), /顺序|成员资料/);
+  }
+  assert.throws(() => w.handle("savePool", { key, codes: [other] }), /字段/);
+  w.handle("screen", { minimum: 10 });
+  assert.throws(() => extend(next, file), /已变化/);
+  w.handle("blind", { date: w.result.days[8].date });
+  for (const type of ["savePool", "extendPool"]) assert.throws(() => w.handle(type, { key, file }), /盲复盘/);
 });
