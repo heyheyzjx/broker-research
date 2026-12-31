@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>交易终端 · 券商动态 · 券商研究</title>
 <link rel="stylesheet" href="/assets/theme.css?v=2130">
-<link rel="stylesheet" href="/assets/broker-terminal.css?v=d026296189eb">
+<link rel="stylesheet" href="/assets/broker-terminal.css?v=5a846d3ea766">
 <script src="/assets/layout.js?v=4812da69c009"></script>
 <script defer src="/assets/app-disclosure-history.js?v=1b49baf16ef6"></script>
-<script src="/assets/broker-terminal.js?v=49d35f5242ff"></script>
+<script src="/assets/broker-terminal.js?v=3d10f64a31ce"></script>
 <script defer src="/assets/app-archive.js?v=36a381b3abe1"></script>
 </head>
 <body>
@@ -260,9 +260,14 @@
             <label class="terminal-check"><input id="evolution-distinct" type="checkbox" checked> 合并同一 APP 的相同原文</label>
             <button type="button" class="terminal-button" id="evolution-export">导出明细</button>
         </div>
-        <div id="evolution-content" aria-live="polite"><div class="empty">选择功能后查看版本演进</div></div>
-        <section id="store-clues" hidden></section>
-        <section id="wechat-clues" hidden></section>
+        <div class="release-layout">
+            <nav class="release-index" id="evolution-index" aria-label="功能演进目录" hidden></nav>
+            <div>
+                <div id="evolution-content" aria-live="polite"><div class="empty">选择功能后查看版本演进</div></div>
+                <section id="store-clues" hidden></section>
+                <section id="wechat-clues" hidden></section>
+            </div>
+        </div>
         <div class="evolution-tail" id="evolution-tail" hidden>
             <button type="button" class="terminal-button" id="evolution-more">显示更多</button>
         </div>
@@ -315,7 +320,10 @@
         </dialog>
         <dialog id="diff-dialog"><form method="dialog"><button class="terminal-button">关闭</button></form>
             <h3>版本对比</h3><div id="diff-text"></div></dialog>
-        <div id="versions-content" aria-live="polite"><div class="empty">选择筛选条件后查看版本记录</div></div>
+        <div class="release-layout">
+            <nav class="release-index" id="versions-index" aria-label="版本演进目录" hidden></nav>
+            <div id="versions-content" aria-live="polite"><div class="empty">选择筛选条件后查看版本记录</div></div>
+        </div>
         <div class="terminal-toolbar"><button id="more-versions" class="terminal-button" hidden>加载更多</button></div>
     </section>
 </main>
