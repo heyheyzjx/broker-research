@@ -989,13 +989,13 @@
         try {
             await Promise.all([
                 App.loadAsset("/assets/feed-days.css?v=52abddcb07d9"),
-                App.loadAsset("/assets/feed-days.js?v=e5c8963339d8", "showFeedDays"),
+                App.loadAsset("/assets/feed-days.js?v=13de4c8c44f2", "showFeedDays"),
             ]);
             const url = span ? "/api/admin/operations/feed/sources?span=" + span : "/api/admin/operations/feed/days";
             const report = await App.fetchJson(url, {cache: "no-store"});
             root.hidden = false;
             if (span) window.showFeedSources(root, report, span, checkFeedWindow, showSource);
-            else window.showFeedDays(root, report);
+            else window.showFeedDays(root, report, showSource);
             status.hidden = true;
             feedDay.textContent = span ? "按日核对" : "重新按日核对";
             feedSource.textContent = span ? "重新按信源核对" : "按信源核对";
