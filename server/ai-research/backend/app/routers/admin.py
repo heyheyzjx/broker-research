@@ -430,20 +430,33 @@ def operations(request: Request):
     return {**overview(), 'feedback': review()}
 
 
-@router.get("/admin/operations/feed")
-def feed_activity(request: Request, response: Response):
-    require_admin(request)
+def _read_feed(response: Response, read):
     from sqlalchemy.exc import SQLAlchemyError
-    from app.feed_activity import snapshot
 
     response.headers["Cache-Control"] = "private, no-store"
     try:
-        data = snapshot()
+        data = read()
         if data is not None:
             return data
     except (OSError, ValueError, SQLAlchemyError):
         pass
     raise HTTPException(503, "暂时无法读取动态更新状态，请检查采集库连接") from None
+
+
+@router.get("/admin/operations/feed")
+def feed_activity(request: Request, response: Response):
+    require_admin(request)
+    from app.feed_activity import snapshot
+
+    return _read_feed(response, snapshot)
+
+
+@router.get("/admin/operations/feed/days")
+def feed_days(request: Request, response: Response):
+    require_admin(request)
+    from app.feed_days import report
+
+    return _read_feed(response, report)
 
 
 @router.post("/admin/operations/features/retry")

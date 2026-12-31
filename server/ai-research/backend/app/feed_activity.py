@@ -8,11 +8,21 @@ from app import wechat_pool
 # 采集、处理与展示各有自己的时钟。调度每分钟一次，待处理扫描每五分钟一次。
 # 比照采集端 publication/scope.ts 的 listedCondition、browsedCondition 与 selectedCondition。
 # 浏览下限与 industry/selection.ts 及 series_coverage.py 一致。关键词搜索不使用浏览下限。
-ACTIVITY_SQL = """
-WITH active AS (
-  SELECT id, kind, next_fetch_at FROM sources
+ACTIVE_SQL = """  SELECT id, kind, next_fetch_at FROM sources
   WHERE enabled AND participation_mode='editorial' AND id NOT LIKE 'app-%'
-), jobs AS (
+"""
+SCOPE_SQL = """  SELECT p.article_id, p.timeline_at,
+         CASE WHEN p.url ~* '^https?://mp[.]weixin[.]qq[.]com/'
+              THEN coalesce(p.published_at, p.timeline_at) ELSE p.timeline_at END AS card_at,
+         p.visibility='public' AND p.selected AND p.visible_after<=now() AS picked,
+         p.visibility='public' AND p.eligible AND (NOT p.selected OR p.visible_after<=now()) AS listed,
+         coalesce(s.tags @> ARRAY['公众号']::text[],false) OR p.score IS NULL OR p.score>=38 AS browse_ok
+  FROM publications p LEFT JOIN sources s ON s.id=p.source_id
+"""
+
+ACTIVITY_SQL = f"""
+WITH active AS (
+{ACTIVE_SQL}), jobs AS (
   SELECT max(started_at) FILTER (WHERE job='sources.schedule') AS dispatch_at,
          max(finished_at) FILTER (WHERE job='sources.schedule' AND status='ok') AS dispatch_ok,
          max(finished_at) FILTER (WHERE job='content.sweep' AND status='ok') AS sweep_ok,
@@ -36,14 +46,7 @@ WITH active AS (
   SELECT a.id, a.processing_state, a.created_at
   FROM articles a JOIN active s ON a.source_id=s.id
 ), scope AS (
-  SELECT p.article_id, p.timeline_at,
-         CASE WHEN p.url ~* '^https?://mp[.]weixin[.]qq[.]com/'
-              THEN coalesce(p.published_at, p.timeline_at) ELSE p.timeline_at END AS card_at,
-         p.visibility='public' AND p.selected AND p.visible_after<=now() AS picked,
-         p.visibility='public' AND p.eligible AND (NOT p.selected OR p.visible_after<=now()) AS listed,
-         coalesce(s.tags @> ARRAY['公众号']::text[],false) OR p.score IS NULL OR p.score>=38 AS browse_ok
-  FROM publications p LEFT JOIN sources s ON s.id=p.source_id
-), recent AS (
+{SCOPE_SQL}), recent AS (
   SELECT count(*) AS arrived,
          count(*) FILTER (WHERE a.processing_state='new') AS waiting,
          count(*) FILTER (WHERE a.processing_state='failed') AS failed,
