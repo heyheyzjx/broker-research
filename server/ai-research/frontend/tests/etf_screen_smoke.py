@@ -166,10 +166,29 @@ def exercise(page, base):
     assert trials[0]["扣费后胜率%"] == "" and trials[0]["截止日状态"] == "模拟持仓"
     assert trials[2]["新值"] == "13" and trials[2]["截止日状态"] == "继续观察"
     assert trials[2]["首次分歧"] == "2025-04-03"
-    for width in [320, 390, 1280]:
+    costs = board.locator("details.etf-costs")
+    expect(costs).to_have_count(0)
+    act("etf-costs").click()
+    expect(costs.locator("summary")).to_be_focused()
+    expect(costs).to_contain_text("滑点 +1 档")
+    expect(costs.locator("tbody tr").first).to_contain_text("暂无平仓")
+    expect(check.locator("tbody tr")).to_have_count(11)
+    charged = downloaded("costs")
+    assert len(charged) == 7 and {r["筛选标识"] for r in charged} == {pool[0]["筛选标识"]}
+    assert charged[0]["扣费后胜率%"] == "" and charged[0]["平仓笔数"] == "0"
+    assert charged[0]["期末权益差(元)"] == "0" and charged[0]["截止日状态"] == "模拟持仓"
+    assert int(charged[1]["单边滑点(档)"]) == int(charged[0]["单边滑点(档)"]) + 1
+    for width in [320, 390, 1280, 1600]:
         page.set_viewport_size({"width": width, "height": 880})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
         assert check.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), width
+        assert costs.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), width
+        for box in (check, costs):
+            wrap = box.locator(".etf-trials")
+            assert wrap.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), width
+            assert wrap.locator(".trial-label").first.is_visible() == (wrap.evaluate("e=>e.clientWidth") <= 600)
+            if width >= 1280:
+                expect(wrap.locator(".trial-label").first).to_be_hidden()
         assert check.locator("tbody th span").evaluate_all(
             "items=>items.every(e=>e.offsetHeight < 1.5 * parseFloat(getComputedStyle(e).lineHeight))"
         )

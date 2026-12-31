@@ -2,9 +2,9 @@
 // original cohort, using the active study solely for its new closing date.
 import { ENGINE, check, codeOf, fields, idFor, list, stable } from "./common.js?v=028d5d23d73b";
 import { historyId } from "./data.js?v=651ec9bc4559";
-import { poolInputs, limits } from "./screen.js?v=16d1419ceb36";
-import { replayPool } from "./portfolio.js?v=67a9b63a1096";
-import { review } from "./forward-screen.js?v=dfd15e4fbec7";
+import { poolInputs, limits } from "./screen.js?v=2c6e18e973fe";
+import { replayPool } from "./portfolio.js?v=e11cb7e26047";
+import { review } from "./forward-screen.js?v=d4c347765f8d";
 
 const format = "lab-etf-pool-checkpoint/1";
 const order = "one-slot-ascending/1";

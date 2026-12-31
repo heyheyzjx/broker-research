@@ -3008,7 +3008,27 @@
 .siglab .etf-board .lab-heading h3 { font-size:19px; }
 .siglab .etf-board > .lab-heading { margin: 7px 3px 16px; }
 .siglab .etf-neighbors th span { display:inline-block; white-space:nowrap; }
-.siglab .etf-neighbors td small { display:block; color:#4d607f; font-size:12px; }
+.siglab .etf-neighbors td small, .siglab .etf-costs small { display:block; color:#4d607f; font-size:12px; }
+.siglab .etf-costs th small { white-space:normal; font-weight:400; }
+.siglab .etf-trials { container: trials / inline-size; }
+.siglab .trial-label { display:none; }
+@container trials (600px < width <= 880px) {
+  .siglab .etf-trials .lab-table { table-layout:fixed; width:100%; white-space:normal; }
+  .siglab .etf-trials .lab-table :is(td,th) { padding-inline:5px; font-size:12px; overflow-wrap:anywhere; }
+}
+@container trials (max-width: 600px) {
+  .siglab .etf-trials .lab-table { display:block; width:100%; white-space:normal; }
+  .siglab .etf-trials thead { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden; }
+  .siglab .etf-trials tbody { display:block; }
+  .siglab .etf-trials tbody tr { display:grid; grid-template-columns:minmax(0,1fr); }
+  .siglab .etf-trials tbody :is(td,th:first-child) {
+    position:static; padding:6px 12px; height:auto; max-width:none; overflow-wrap:anywhere; border:0;
+  }
+  .siglab .etf-trials tbody tr > th:first-child { background:var(--tb); border-block:1px solid var(--line); }
+  .siglab .etf-trials tbody td { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.2fr); align-items:center; gap:6px; }
+  .siglab .etf-trials .trial-label { display:block; text-align:left; font-size:12px; color:#4d607f; }
+  .siglab .etf-trials .trial-label::before { content:attr(data-label); }
+}
 .siglab .etf-line, .siglab .etf-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
 .siglab .etf-board .etf-line h3 { overflow-wrap:anywhere; }
 .siglab .etf-line small { letter-spacing:0; font-weight:500; }
