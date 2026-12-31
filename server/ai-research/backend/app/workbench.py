@@ -3,19 +3,22 @@
 旧版 index 页的 stance 主卡/must_read/预警统计/隔夜海外聚合已随模块下线删除
 （旧函数仅被已归档的 routers/entity.py 引用，如需恢复见 git 历史）。
 
-新版三块内容，全规则化、零 LLM，空表容错（任何一块无数据返回占位值，不抛错）：
+工作台全规则化、零 LLM，空表容错（任何一块无数据返回占位值，不抛错）：
   1. market_strip    市场状态条：恐贪指数 / 估值位置 / 宏观相位（普林格）/ 五年之锚
   2. signal_changes  最近信号变动：最近两个交易日关键指标状态/阈值穿越（≤5 条）
   3. industry        行业轮动快照：情绪 top5/bottom5 + 阶段分布 + 行业 stance 汇总
+  4. low_frequency   低频四指标近两期及可核查的行情缓存日期
 """
 import logging
 from datetime import datetime, timedelta
 
-from sqlalchemy import desc, func
+from sqlalchemy import desc, func, select
+from sqlalchemy.orm import aliased
 
 from app.industry_rotation import STAGES, compute_industry_stance
-from app.models import (IndustrySentimentDaily, LowfreqDaily, MacroCycleDaily,
-                        MainlineSignalDaily, MarketSentimentDaily,
+from app.lowfreq_reading import FUND_CODES, reading
+from app.models import (IndustrySentimentDaily, LowfreqDaily, LowfreqFundDaily, MacroCycleDaily,
+                        MainlineSignalDaily, MarketDaily, MarketSentimentDaily,
                         MarketValuationDaily, TrendSignalDaily)
 
 
@@ -23,9 +26,45 @@ def _cn_today():
     return (datetime.utcnow() + timedelta(hours=8)).date()
 
 
+_FIELDS = {
+    MarketSentimentDaily: ("fg_level", "fear_greed"),
+    MarketValuationDaily: ("position_score",),
+    MacroCycleDaily: ("cycle_phase",),
+    LowfreqDaily: ("anchor_dev", "fund_3y_ann", "equity_bond_gap", "zz500_seg_dir",
+                   "zz500_seg_amp", "zz500_seg_pct", "zz500_seg_days"),
+    MainlineSignalDaily: ("hl_zone", "hl_index", "sell_signal"),
+}
+
+
 def _latest_two(db, model):
-    """按 date 主键取最新两行（新在前），不足两行时有多少返回多少。"""
-    return db.query(model).order_by(desc(model.date)).limit(2).all()
+    """只取所需列，新在前。其他板块失败回滚时，已取出的值不触发 ORM 过期重读。"""
+    fields = [getattr(model, field) for field in _FIELDS[model]]
+    return db.query(model.date, *fields).order_by(desc(model.date)).limit(2).all()
+
+
+def _cached_through(db, cutoff):
+    """缓存截至汇总日可查到的最后行情，不追认其为当次计算所用的观测。"""
+    eq, bd = aliased(LowfreqFundDaily), aliased(LowfreqFundDaily)
+    equity = (eq.code == FUND_CODES["equity"], eq.close.is_not(None), eq.date <= cutoff)
+    # 收益差用的是两序列交易日交集，两个最新日取较早者仍可能落在单边缺失日。
+    dates = db.execute(select(
+        select(func.max(MarketDaily.date)).where(
+            MarketDaily.index_close.is_not(None), MarketDaily.date <= cutoff).scalar_subquery(),
+        select(func.max(eq.date)).where(*equity).scalar_subquery(),
+        select(func.max(eq.date)).join(bd, bd.date == eq.date).where(
+            *equity, bd.code == FUND_CODES["bond"], bd.close.is_not(None)).scalar_subquery(),
+    )).one()
+    keys = ("anchor_dev", "fund_3y_ann", "equity_bond_gap")
+    return {key: value.isoformat() if value else None for key, value in zip(keys, dates)}
+
+
+def _low_frequency(rows, cached):
+    def period(row):
+        return {"date": row.date.isoformat(), "readings": reading(row)}
+
+    return {"current": period(rows[0]) if rows else None,
+            "previous": period(rows[1]) if len(rows) > 1 else None,
+            "cache_through": cached}
 
 
 # ═══════════════ 1. 市场状态条 ═══════════════
@@ -154,13 +193,23 @@ def _signal_changes(samples):
 
 # ═══════════════ 3. 行业轮动快照 ═══════════════
 
-def _industry_snapshot(db):
+def _industry_dates(db):
+    return db.execute(select(
+        select(func.max(IndustrySentimentDaily.date)).scalar_subquery(),
+        select(func.max(TrendSignalDaily.date)).where(
+            TrendSignalDaily.object_type == "industry").scalar_subquery(),
+    )).one()
+
+
+def _industry_snapshot(db, dates):
     """最新日期行业情绪 top5/bottom5 + 阶段分布 + stance 汇总（可参与/谨慎/回避计数）。
     stance 合成逻辑复用 industry_rotation.compute_industry_stance（与 /industry/stance 同口径）。"""
     empty = {"top5": [], "bottom5": [],
              "stage_dist": [{"stage": s, "count": 0} for s in STAGES],
              "stance": {"ok": 0, "caution": 0, "avoid": 0}}
-    latest = db.query(func.max(IndustrySentimentDaily.date)).scalar()
+    if dates is None:
+        return empty
+    latest, trend_date = dates
     if not latest:
         return empty
 
@@ -184,8 +233,6 @@ def _industry_snapshot(db):
             stage_counts[s.stage] += 1
     stage_dist = [{"stage": s, "count": stage_counts[s]} for s in STAGES]
 
-    trend_date = db.query(func.max(TrendSignalDaily.date))\
-        .filter(TrendSignalDaily.object_type == "industry").scalar()
     trends = {}
     if trend_date:
         trends = {t.code: t for t in db.query(TrendSignalDaily)
@@ -235,21 +282,21 @@ def invest_brief(db):
                 model is MarketSentimentDaily and any(row.fear_greed is None for row in rows)):
             missing.append(label)
 
-    def industry_dates(session):
-        latest = session.query(func.max(IndustrySentimentDaily.date)).scalar()
-        trend = session.query(func.max(TrendSignalDaily.date)).filter(
-            TrendSignalDaily.object_type == "industry").scalar()
-        return {"行业": latest.isoformat() if latest else None,
-                "行业趋势": trend.isoformat() if trend else None}
-
-    dates.update(read("行业日期", industry_dates, {}))
+    industry = read("行业日期", _industry_dates, None)
+    if industry is not None:
+        for label, day in zip(("行业", "行业趋势"), industry):
+            dates[label] = day.isoformat() if day else None
+    low = samples[LowfreqDaily]
+    cached = read("低频底层行情", lambda session: _cached_through(session, low[0].date),
+                  {}) if low else {}
     return {
         "date": _cn_today().isoformat(),
         "source_dates": dates,
         "incomplete_signals": missing,
         "market_strip": read("市场状态", lambda _: _market_strip(samples), []),
         "signal_changes": read("信号变动", lambda _: _signal_changes(samples), []),
-        "industry": read("行业轮动", _industry_snapshot,
+        "low_frequency": read("低频判读", lambda _: _low_frequency(low, cached), None),
+        "industry": read("行业轮动", lambda session: _industry_snapshot(session, industry),
                          {"top5": [], "bottom5": [], "stage_dist": [],
                           "stance": {"ok": 0, "caution": 0, "avoid": 0}}),
         "errors": errors,
