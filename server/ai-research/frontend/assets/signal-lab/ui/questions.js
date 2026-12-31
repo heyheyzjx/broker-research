@@ -1,5 +1,5 @@
-import { h, btn, icon, opt } from "./elements.js";
-import { sections, researchModes, scenarios, reviewModes } from "./overview.js?v=rolling1";
+import { h, btn, icon, opt } from "./elements.js?v=825085204486";
+import { sections, researchModes, scenarios, reviewModes } from "./overview.js?v=f9f5c5d8de3b";
 
 const panelNames = {
   study: researchModes,

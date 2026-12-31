@@ -1,7 +1,7 @@
-import { check } from "../engine/common.js";
-import { csv } from "../engine/csv.js";
-import { reasons } from "../engine/matching.js?v=pool1";
-import { accountCurve, checkpointNotes, followTables } from "./screen.js?v=closing1";
+import { check } from "../engine/common.js?v=028d5d23d73b";
+import { csv } from "../engine/csv.js?v=d7caccf4bccc";
+import { reasons } from "../engine/matching.js?v=48eec8d683e9";
+import { accountCurve, checkpointNotes, followTables } from "./screen.js?v=4557f1849b02";
 import {
   h,
   compact,
@@ -23,7 +23,7 @@ import {
   slice,
   details,
   stats,
-} from "./elements.js";
+} from "./elements.js?v=825085204486";
 
 const block = { ...reasons, noSignal: "无入场触发", quota: "开仓次数已满", screened: "未通过低频条件" };
 const lists = { actions: "委托与成交", ties: "同日冲突", trades: "平仓", income: "分红", days: "逐日账" };

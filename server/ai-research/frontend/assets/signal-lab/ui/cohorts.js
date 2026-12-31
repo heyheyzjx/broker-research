@@ -1,14 +1,14 @@
-import { runSample, runsView } from "./trigger-runs.js?v=episodes1";
-import { episodesView } from "./episodes.js";
-import { impactView } from "./window-impact.js";
-import { balanceView } from "./calendar-balance.js";
-import { pathPanel } from "./trajectory.js";
-import { check } from "../engine/common.js";
-import { csv } from "../engine/csv.js";
-import { layers } from "../engine/policy.js";
-import { reasons } from "../engine/matching.js";
-import { cohorts, horizons } from "../engine/cohorts.js";
-import { observationLabels, points } from "./evidence.js?v=decisions1";
+import { runSample, runsView } from "./trigger-runs.js?v=b2410fcf3805";
+import { episodesView } from "./episodes.js?v=e3458251894f";
+import { impactView } from "./window-impact.js?v=cc991dca4308";
+import { balanceView } from "./calendar-balance.js?v=0aa8b387face";
+import { pathPanel } from "./trajectory.js?v=71640cea0b30";
+import { check } from "../engine/common.js?v=028d5d23d73b";
+import { csv } from "../engine/csv.js?v=d7caccf4bccc";
+import { layers } from "../engine/policy.js?v=9b6bbd1b296a";
+import { reasons } from "../engine/matching.js?v=48eec8d683e9";
+import { cohorts, horizons } from "../engine/cohorts.js?v=c965975be58b";
+import { observationLabels, points } from "./evidence.js?v=f4e82c59a626";
 import {
   btn,
   color,
@@ -30,7 +30,7 @@ import {
   slice,
   stats,
   table,
-} from "./elements.js";
+} from "./elements.js?v=825085204486";
 
 const modes = { all: "五层全部通过", raw: "仅入场层" };
 const buckets = { on: "触发", off: "未触发", unknown: "无法判断" };

@@ -16,11 +16,11 @@ import {
   pager,
   slice,
   h,
-} from "./elements.js";
-import { check, own } from "../engine/common.js";
-import { csv } from "../engine/csv.js";
-import { orderStatus } from "../engine/archive.js?v=paths1";
-import { amounts } from "../engine/capital.js";
+} from "./elements.js?v=825085204486";
+import { check, own } from "../engine/common.js?v=028d5d23d73b";
+import { csv } from "../engine/csv.js?v=d7caccf4bccc";
+import { orderStatus } from "../engine/archive.js?v=3c6a9eeab8f5";
+import { amounts } from "../engine/capital.js?v=31a5413c5d31";
 
 const scopes = { all: "全部买入尝试", small: "预算不足", failed: "执行未成交", pending: "等待执行", filled: "成交" };
 const fields = [

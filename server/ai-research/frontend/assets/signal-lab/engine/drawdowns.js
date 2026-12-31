@@ -1,4 +1,4 @@
-import { check, round } from "./common.js";
+import { check, round } from "./common.js?v=028d5d23d73b";
 
 // Decisions execute no earlier than the next session. The first close is
 // therefore the initial capital. Neither this report nor its ranks feed signals.

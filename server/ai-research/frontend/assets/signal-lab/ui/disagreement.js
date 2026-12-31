@@ -16,13 +16,13 @@ import {
   slice,
   stats,
   table,
-} from "./elements.js";
-import { observationLabels } from "./evidence.js?v=decisions1";
-import { actions, decisions } from "../engine/archive.js?v=paths1";
-import { check } from "../engine/common.js";
-import { csv } from "../engine/csv.js";
-import { bands, pairs } from "../engine/decisions.js";
-import { disagreement, scopes, readings } from "../engine/disagreement.js";
+} from "./elements.js?v=825085204486";
+import { observationLabels } from "./evidence.js?v=f4e82c59a626";
+import { actions, decisions } from "../engine/archive.js?v=3c6a9eeab8f5";
+import { check } from "../engine/common.js?v=028d5d23d73b";
+import { csv } from "../engine/csv.js?v=d7caccf4bccc";
+import { bands, pairs } from "../engine/decisions.js?v=c4be9219edf5";
+import { disagreement, scopes, readings } from "../engine/disagreement.js?v=39ce08dca25a";
 
 const mode = (v) => (v === "blind" ? "盲复盘" : "事后笔记");
 const changed = (v) => (v === null ? "" : v ? "是" : "否");

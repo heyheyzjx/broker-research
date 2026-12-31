@@ -1,4 +1,4 @@
-import { check, stable } from "./common.js";
+import { check, stable } from "./common.js?v=028d5d23d73b";
 
 // Net return and maximum drawdown are published with six decimal places.
 // Sum differences as whole units so equal and opposite windows cancel.

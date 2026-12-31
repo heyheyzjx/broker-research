@@ -1,12 +1,12 @@
 // A small checkpoint binds the chosen ETF, the information known at its
 // decision clock, both ledgers and the screen. This is a consistency check,
 // not proof of when the file was saved or whether someone saw later data.
-import { ENGINE, check, fields, stable, idFor, round } from "./common.js";
-import { historyId } from "./data.js";
-import { tradeSummary } from "./analytics.js?v=groups1";
-import { accountWindow } from "./segments.js?v=groups1";
-import { carryLedger } from "./carry.js";
-import { activeScreen, limits, pairedAccounts } from "./screen.js?v=closing1";
+import { ENGINE, check, fields, stable, idFor, round } from "./common.js?v=028d5d23d73b";
+import { historyId } from "./data.js?v=651ec9bc4559";
+import { tradeSummary } from "./analytics.js?v=f22181957f40";
+import { accountWindow } from "./segments.js?v=61da07cefc1f";
+import { carryLedger } from "./carry.js?v=df35e6cc327f";
+import { activeScreen, limits, pairedAccounts } from "./screen.js?v=4fced0d1acc9";
 
 const format = "lab-etf-checkpoint/1";
 

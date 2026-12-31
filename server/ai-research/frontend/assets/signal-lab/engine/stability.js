@@ -1,4 +1,4 @@
-import { check, idFor } from "./common.js";
+import { check, idFor } from "./common.js?v=028d5d23d73b";
 
 // The ledger publishes excess in percentage points to six decimals. Add those
 // exact units before division, including when nearly opposite windows cancel.

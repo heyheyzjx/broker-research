@@ -1,7 +1,7 @@
-import { windowSpec } from "./evidence.js?v=decisions1";
-import { check } from "../engine/common.js";
-import { csv } from "../engine/csv.js";
-import { h, heading, btn, stats, paint, num, pct, table, details } from "./elements.js";
+import { windowSpec } from "./evidence.js?v=f4e82c59a626";
+import { check } from "../engine/common.js?v=028d5d23d73b";
+import { csv } from "../engine/csv.js?v=d7caccf4bccc";
+import { h, heading, btn, stats, paint, num, pct, table, details } from "./elements.js?v=825085204486";
 
 const points = (n) => (n == null ? "—" : (n > 0 ? "+" : "") + (n && Math.abs(n) < 0.005 ? n.toExponential(2) : num(n)));
 const choice = (r) => (r.slot == null ? "无入选" : r.slot + 1 + " · " + r.name);

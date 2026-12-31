@@ -1,7 +1,7 @@
-import { check, ResearchError } from "../engine/common.js";
-import { relativeRisk } from "../engine/relative-risk.js";
-import { csv } from "../engine/csv.js";
-import { drawdownView, riskCurve } from "./drawdowns.js?v=ratio1";
+import { check, ResearchError } from "../engine/common.js?v=028d5d23d73b";
+import { relativeRisk } from "../engine/relative-risk.js?v=f7cce90aca0a";
+import { csv } from "../engine/csv.js?v=d7caccf4bccc";
+import { drawdownView, riskCurve } from "./drawdowns.js?v=40ec8d8f27e5";
 import {
   h,
   btn,
@@ -21,7 +21,7 @@ import {
   details,
   select,
   tabs,
-} from "./elements.js";
+} from "./elements.js?v=825085204486";
 
 const size = 8;
 const states = { all: "全部状态", open: "尚未收复", closed: "已收复" };

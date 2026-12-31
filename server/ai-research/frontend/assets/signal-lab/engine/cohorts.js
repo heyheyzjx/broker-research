@@ -1,6 +1,6 @@
-import { check, choice, integer, mean, median, round } from "./common.js";
-import { reviewOutcome } from "./analytics.js?v=groups1";
-import { layerKeys } from "./policy.js";
+import { check, choice, integer, mean, median, round } from "./common.js?v=028d5d23d73b";
+import { reviewOutcome } from "./analytics.js?v=f22181957f40";
+import { layerKeys } from "./policy.js?v=9b6bbd1b296a";
 
 export const horizons = [1, 5, 10, 20, 60];
 

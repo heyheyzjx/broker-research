@@ -1,9 +1,9 @@
 // Freeze selected series at first release, never substitute a final value into the past.
-import { check, choice, cmp, fields, stable } from "./common.js";
-import { tape } from "./data.js";
-import { layerKeys } from "./policy.js";
-import { Laboratory } from "./research.js?v=carry1";
-import { pairAccounts } from "./timing.js?v=vintages1";
+import { check, choice, cmp, fields, stable } from "./common.js?v=028d5d23d73b";
+import { tape } from "./data.js?v=651ec9bc4559";
+import { layerKeys } from "./policy.js?v=9b6bbd1b296a";
+import { Laboratory } from "./research.js?v=152631dd5f5d";
+import { pairAccounts } from "./timing.js?v=738df89a0206";
 
 const quoteFields = ["open", "high", "low", "close", "volume", "status", "upper", "lower"];
 

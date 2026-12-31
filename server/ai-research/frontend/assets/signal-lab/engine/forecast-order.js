@@ -1,5 +1,5 @@
 // Discrimination on already scored events. Count each winner/non-winner pair exactly once.
-import { check } from "./common.js";
+import { check } from "./common.js?v=028d5d23d73b";
 
 const year = (e) => e.exit.slice(0, 4);
 const ascending = (a, b) => a - b;

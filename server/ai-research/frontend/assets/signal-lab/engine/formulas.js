@@ -1,4 +1,4 @@
-import { check, integer, ident, identRx, own, number, list, fields, text } from "./common.js";
+import { check, integer, ident, identRx, own, number, list, fields, text } from "./common.js?v=028d5d23d73b";
 
 // A closed numeric language. Strings, property access, assignments and negative lags are not executable.
 export const inputs = {

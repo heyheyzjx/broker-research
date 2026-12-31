@@ -23,19 +23,19 @@ import {
   namesOf,
   pager,
   slice,
-} from "./elements.js";
-import { functions, inputs } from "../engine/formulas.js";
-import { check } from "../engine/common.js";
-import { csv } from "../engine/csv.js";
-import { layers, layerKeys, ops, modes, orderFields } from "../engine/policy.js";
-import { reasons } from "../engine/matching.js";
-import { templateNames } from "../engine/templates.js";
-import { orderStatus, decisions } from "../engine/archive.js?v=paths1";
-import { flowPanel, names } from "./overview.js?v=rolling1";
-import { pairedView } from "./paired.js?v=match1";
-import { touchPane } from "./first-touch.js";
-import { eventModes, executionPane } from "./disposition.js?v=episodes1";
-import { sampleSummary, observationLabels } from "./evidence.js?v=decisions1";
+} from "./elements.js?v=825085204486";
+import { functions, inputs } from "../engine/formulas.js?v=d7f3bc31021a";
+import { check } from "../engine/common.js?v=028d5d23d73b";
+import { csv } from "../engine/csv.js?v=d7caccf4bccc";
+import { layers, layerKeys, ops, modes, orderFields } from "../engine/policy.js?v=9b6bbd1b296a";
+import { reasons } from "../engine/matching.js?v=48eec8d683e9";
+import { templateNames } from "../engine/templates.js?v=90141fcd247f";
+import { orderStatus, decisions } from "../engine/archive.js?v=3c6a9eeab8f5";
+import { flowPanel, names } from "./overview.js?v=f9f5c5d8de3b";
+import { pairedView } from "./paired.js?v=4562c3ae12c3";
+import { touchPane } from "./first-touch.js?v=4177a1f244cc";
+import { eventModes, executionPane } from "./disposition.js?v=3153c47f3d2a";
+import { sampleSummary, observationLabels } from "./evidence.js?v=f4e82c59a626";
 
 export function assumptions(s) {
   const cfg = s.draft.settings;

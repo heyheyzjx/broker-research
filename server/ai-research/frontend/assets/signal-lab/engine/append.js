@@ -1,7 +1,7 @@
 // Append is deliberately narrower than replacement. A changed instrument,
 // calendar correction or historical restatement needs a separate full snapshot.
-import { check, fields, dateOf, timeOf } from "./common.js";
-import { parseCSV } from "./csv.js";
+import { check, fields, dateOf, timeOf } from "./common.js?v=028d5d23d73b";
+import { parseCSV } from "./csv.js?v=d7caccf4bccc";
 
 export function appendDays(current, result, input) {
   fields(input, ["format", "files", "confirmed", "base"], "追加交易日");

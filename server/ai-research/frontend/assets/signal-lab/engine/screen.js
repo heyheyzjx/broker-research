@@ -1,10 +1,10 @@
 // A second cash account follows the same five layers. It may decline a new
 // entry at the close. Only the unfiltered account's already closed trades are
 // samples; the filter cannot select its own winners or suppress a sell.
-import { check, fields, integer, codeOf, idFor, round } from "./common.js";
-import { tradeSummary, performance } from "./analytics.js?v=groups1";
-import { simulate } from "./matching.js?v=screen1";
-import { accountWindow } from "./segments.js?v=groups1";
+import { check, fields, integer, codeOf, idFor, round } from "./common.js?v=028d5d23d73b";
+import { tradeSummary, performance } from "./analytics.js?v=f22181957f40";
+import { simulate } from "./matching.js?v=48eec8d683e9";
+import { accountWindow } from "./segments.js?v=61da07cefc1f";
 
 export const sampleSize = 20;
 export const criteria = {

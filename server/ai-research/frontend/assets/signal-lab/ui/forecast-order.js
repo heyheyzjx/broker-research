@@ -1,10 +1,10 @@
-import { check } from "../engine/common.js";
-import { csv } from "../engine/csv.js";
-import { forecastOrder } from "../engine/forecast-order.js";
-import { rows as forecasts } from "./forecast.js";
+import { check } from "../engine/common.js?v=028d5d23d73b";
+import { csv } from "../engine/csv.js?v=d7caccf4bccc";
+import { forecastOrder } from "../engine/forecast-order.js?v=c50e9a65ea93";
+import { rows as forecasts } from "./forecast.js?v=2f7e5cabdccc";
 import {
   btn, color, details, empty, flex, h, heading, jump, label, note, num, pager, paint, pct, select, slice, stats, table,
-} from "./elements.js";
+} from "./elements.js?v=825085204486";
 
 const order = (side) => (side > 0 ? "盈利较高" : side < 0 ? "未盈利较高" : "并列");
 const format = (v) => pct(v, 2, false);

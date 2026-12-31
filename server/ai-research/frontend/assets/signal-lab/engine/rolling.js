@@ -1,6 +1,6 @@
 // Close-to-close returns on the two accounts already simulated. A window i..i+n
 // contains n changes, with day i as a valuation anchor, never another fill day.
-import { check, choice, integer } from "./common.js";
+import { check, choice, integer } from "./common.js?v=028d5d23d73b";
 
 export const lengths = [5, 10, 20, 60, 120, 250];
 

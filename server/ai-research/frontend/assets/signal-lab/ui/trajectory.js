@@ -1,8 +1,8 @@
-import { check } from "../engine/common.js";
-import { csv } from "../engine/csv.js";
-import { cohorts } from "../engine/cohorts.js";
-import { trajectory } from "../engine/trajectory.js";
-import { btn, details, empty, flex, h, heading, note, num, paint, panel, pct, plus, table } from "./elements.js";
+import { check } from "../engine/common.js?v=028d5d23d73b";
+import { csv } from "../engine/csv.js?v=d7caccf4bccc";
+import { cohorts } from "../engine/cohorts.js?v=c965975be58b";
+import { trajectory } from "../engine/trajectory.js?v=7aecb9c62717";
+import { btn, details, empty, flex, h, heading, note, num, paint, panel, pct, plus, table } from "./elements.js?v=825085204486";
 
 const selected = (s, r) => s.pathDay ?? r.horizon;
 const spread = (x) => (x == null ? "—" : plus(x) + num(x, x && Math.abs(x) < 0.005 ? 6 : 2));
