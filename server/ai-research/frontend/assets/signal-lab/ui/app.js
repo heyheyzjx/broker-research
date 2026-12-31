@@ -49,7 +49,7 @@ import { disagreementCSV } from "./disagreement.js";
 
 export function launch(root, { worker, owner, offline = false, startScreen = false, onView = null }) {
   const book = localBook(owner);
-  let screenUI, screenRule;
+  let screenUI, screenRule, portfolioUI;
   const s = {
     offline,
     loading: true,
@@ -185,7 +185,10 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     if (plot.clientWidth > 0) draw(plot, s);
   }
   function frame() {
-    if (s.view === "screen") return screenUI.screenView(s);
+    if (s.view === "screen") {
+      if (s.screen?.pooled && !s.blind && !s.dirty) return portfolioUI.portfolioView(s);
+      return screenUI.screenView(s);
+    }
     if (s.view === "study" && s.tab === "levels") return levelView(s);
     if (s.view === "study" && s.tab === "cohorts") return cohortView(s);
     if (s.view === "study") return s.tab === "events" ? events(s) : s.tab === "scan" ? scan(s) : design(s);
@@ -225,7 +228,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
       const overflow = active.getBoundingClientRect().right - menu.getBoundingClientRect().right;
       if (overflow > 0) menu.scrollLeft += overflow + 12;
     }
-    if (s.view === "screen" && !s.dirty) {
+    if (s.view === "screen" && $(".etf-items")) {
       screenUI.filterDirectory(stage);
       $(".etf-items").scrollTop = scroll;
     }
@@ -421,13 +424,22 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
   async function runScreen(rule) {
     cleanOnly();
     check(!s.blind, "请先结束盲复盘");
-    screenUI ??= await import("./screen.js?v=forward1");
+    screenUI ??= await import("./screen.js?v=pool1");
+    const pooled = s.screen?.pooled;
     const report = await compute("screen", rule);
     s.screen = report;
     screenRule = report.rule;
     s.screenSearch = s.screenFilter = "";
     s.screenLog = "all";
     clearPage();
+    if (pooled) await openPortfolio();
+  }
+  async function openPortfolio() {
+    portfolioUI ??= await import("./portfolio.js?v=pool1");
+    const screen = s.screen;
+    screen.portfolio ??= await compute("portfolio", { key: screen.key });
+    screen.pooled = true;
+    screen.ledger = "actions";
   }
   async function openTab(view, tab, move = false, tool = null) {
     const previous = s.tab;
@@ -1206,6 +1218,17 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     check(!s.blind && s.screen && s.view === "screen", "请先运行 ETF 筛选");
     const {key, focus} = s.screen;
     switch (act) {
+      case "etf-portfolio":
+        await openPortfolio();
+        break;
+      case "etf-individual":
+        s.screen.pooled = false;
+        break;
+      case "etf-ledger":
+        s.screen.ledger = arg;
+        break;
+      case "etf-book-export":
+        return download("ETF共用账户-" + key + "-" + arg + ".csv", portfolioUI.portfolioCSV(s, arg), "text/csv;charset=utf-8");
       case "etf-settings":
       case "etf-defaults":
         return modal("低频入场条件",screenUI.screenSettings(act === "etf-defaults" ? undefined : screenRule),"etf");
@@ -1243,7 +1266,12 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     }
     clearPage();
     render();
-    const el = $(".etf-right");
+    const el = s.screen.pooled ? $(".etf-book") : $(".etf-right");
+    if (act === "etf-ledger") $(".etf-records").scrollIntoView({block:"start"});
+    if (act === "etf-portfolio" || act === "etf-individual") {
+      $(".etf-board").scrollIntoView({block:"start"});
+      $('[data-act="' + (s.screen.pooled ? "etf-individual" : "etf-portfolio") + '"]').focus({preventScroll:true});
+    }
     if (act === "etf-choose" && el.getBoundingClientRect().top > innerHeight * .55)
       el.scrollIntoView({block:"start"});
     const current = el.querySelector('[data-act="' + act + '"][aria-pressed="true"]');
@@ -1486,10 +1514,10 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
         return;
       }
       case "page":
-        if (s.view === "screen" && s.screenPane === "log" && !s.dirty && !currentModal) {
+        if (s.view === "screen" && (s.screen?.pooled || s.screenPane === "log") && !s.dirty && !currentModal) {
           s.page = Number(arg);
           render();
-          $(".etf-right").scrollIntoView({block:"start"});
+          $(s.screen?.pooled ? ".etf-records" : ".etf-right").scrollIntoView({block:"start"});
           return;
         }
         if (s.view === "backtest" && s.tab === "freeze" && s.extension && !currentModal) {

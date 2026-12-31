@@ -1,6 +1,6 @@
 import { check } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
-import { criteria, defaults, sampleSize } from "../engine/screen.js?v=forward1";
+import { criteria, defaults, sampleSize } from "../engine/screen.js?v=pool1";
 import { reasons } from "../engine/matching.js?v=screen1";
 import { layers } from "../engine/policy.js";
 import {
@@ -81,7 +81,7 @@ export function screenSettings(rule = defaults) {
     )
     .join("");
   return `<form data-form="etf-settings">
-    ${note("每只 ETF 独立计算。默认值是研究假设，调整后会用相同本金与费用重新模拟整个区间。")}
+    ${note("单只观察按标的计数，共用账户把开仓次数用于全池。默认值是研究假设，调整后按相同本金与费用重新模拟整个区间。")}
     <div class="etf-fields">${fields}</div>
     ${note("固定使用原策略最近 " + sampleSize + " 笔已平仓交易。去掉最大一笔盈利后，剩余净盈亏仍需为正。仅本次会话生效。")}
     <div class="etf-actions">${btn("etf-defaults", "填回默认值")}<button type="submit" class="lab-button primary">应用并重算</button></div>
@@ -188,8 +188,7 @@ function proof(f, rule) {
   `;
 }
 
-function curve(f) {
-  const rows = f.curve;
+export function accountCurve(rows, aName, aReturn, bName, bReturn) {
   let high = 0,
     low = 0;
   for (const [, a, b] of rows) {
@@ -207,9 +206,9 @@ function curve(f) {
       .join("");
   const ticks = [high, (high + low) / 2, low];
   return `<figure class="etf-chart">
-      <figcaption class="etf-line"><h4>累计收益率</h4><span>筛选后 <b>${pct(f.filtered.returnPct)}</b>　原策略 <b>${pct(f.base.returnPct)}</b></span></figcaption>
+      <figcaption class="etf-line"><h4>累计收益率</h4><span>${h(aName)} <b>${pct(aReturn)}</b>　${h(bName)} <b>${pct(bReturn)}</b></span></figcaption>
       <div class="etf-plot"><div>${ticks.map((x) => "<small>" + rate(x) + "</small>").join("")}</div>
-      <svg viewBox="0 0 900 200" preserveAspectRatio="none" role="img" aria-label="从区间初始资金起算，紫色实线为筛选后，灰色虚线为原策略">
+      <svg viewBox="0 0 900 200" preserveAspectRatio="none" role="img" aria-label="从区间初始资金起算，紫色实线为${h(aName)}，灰色虚线为${h(bName)}">
         ${ticks.map((x) => `<path d="M0 ${y(x)}h900" stroke="#e7eaf5"/>`).join("")}
         <path d="M0 ${y(0)}h900" stroke="#b7c1d8"/>
         <path d="${path(2)}" vector-effect="non-scaling-stroke" stroke="#7987a4" stroke-dasharray="5 3" stroke-width="1.75"/>
@@ -229,7 +228,7 @@ function pairs(head, stats, a, b) {
 function compare(f) {
   const { base: b, filtered: a, tail } = f;
   return (
-    curve(f) +
+    accountCurve(f.curve, "筛选后", f.filtered.returnPct, "原策略", f.base.returnPct) +
     pairs(
       "同区间回测对比",
       [
@@ -492,6 +491,7 @@ export function screenView(s) {
   const n = rows.filter((r) => !r.skipped).length;
   const sub = "截至 " + v.date + " · 同期可比 " + n + " / " + rows.length + " · 每只 ETF 独立模拟";
   const actions =
+    btn("etf-portfolio", "共用账户", { cls: "primary", title: "全部同期标的共用一份本金与开仓额度" }) +
     btn("etf-settings", "调整条件", { icon: "cog" }) + btn("etf-export", "导出全部标的", { arg: "pool", icon: "down" });
   const headline = `<div class="etf-line"><div><h3>${h(name)} <small>${h(f.code)}</small></h3></div>${badge(d.status)}</div>
     <p data-etf-outside hidden class="lab-help">当前标的已被观察池条件隐藏。仍显示上次选择的判断，请从结果中选择标的或清空筛选。</p>
