@@ -6,6 +6,7 @@
 <title>精选 · 券商动态 · 券商研究</title>
 <link rel="stylesheet" href="/assets/theme.css?v=2130">
 <script src="/assets/layout.js?v=8769a38d75f9"></script>
+<script src="/assets/broker-reading.js?v=c0622d3fb562"></script>
 <style>
     /* ══════════ 精选（复刻 AIHOT 首页：筛选行 + 热点卡 + 按天时间轨卡片流） ══════════ */
 
@@ -177,21 +178,7 @@
         other: "其他业务", industry: "行业动态", insight: "观点复盘",
     };
 
-    function bj(dt) {
-        // ISO → 北京时间 {date:"11-19", week:"周三", time:"14:30", dayKey:"2026-11-19"}
-        const d = new Date(dt);
-        if (isNaN(d)) return null;
-        const p = new Intl.DateTimeFormat("zh-CN", {
-            timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit",
-            day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short", hour12: false,
-        }).formatToParts(d).reduce((a, x) => (a[x.type] = x.value, a), {});
-        return {
-            dayKey: `${p.year}-${p.month}-${p.day}`,
-            date: `${p.month}-${p.day}`,
-            week: p.weekday,
-            time: `${p.hour}:${p.minute}`,
-        };
-    }
+    const {readSet, markRead, dated, sections, bj} = BrokerReading;
 
     function relTime(iso) {
         const t = new Date(iso);
@@ -208,17 +195,7 @@
         return `<span class="score-chip ${cls}">${Number(score).toFixed(0)}</span>`;
     }
 
-    function readSet() {
-        try { return new Set(JSON.parse(localStorage.getItem("broker_read") || "[]")); }
-        catch (e) { return new Set(); }
-    }
-
-    function markRead(id) {
-        const s = readSet(); s.add(id);
-        localStorage.setItem("broker_read", JSON.stringify([...s].slice(-2000)));
-    }
-
-    function cardHtml(card) {
+    function cardHtml(card, time, readIds) {
         const it = card.item || {};
         const cat = CAT[it.category] ? `<a href="/broker-feed.html?category=${it.category}">${CAT[it.category]}</a>` : "";
         const tags = (it.tags || []).slice(0, 3).map(t =>
@@ -235,9 +212,9 @@
             ? `<div class="item-reason"><span class="rl">同业借鉴</span><span>${App.esc(it.reason)}</span></div>` : "";
         const title = it.title || "";
         const link = it.url ? `<a href="${App.esc(it.url)}" target="_blank" rel="noopener">` : "<span>";
-        const read = readSet().has(it.id) ? " read" : "";
+        const read = readIds.has(it.id) ? " read" : "";
         return `<li class="tl-slot">
-            <span class="tl-time">${bj(card.anchorAt || it.timelineAt || it.publishedAt)?.time || ""}</span>
+            <span class="tl-time">${time}</span>
             <span class="tl-rail"></span>
             <article class="item-card${read}" data-id="${App.esc(it.id || "")}">
                 <div class="item-head">
@@ -258,20 +235,14 @@
 
     function renderCards(cards, append) {
         const el = document.getElementById("timeline");
-        let html = "", lastDay = null;
-        for (const card of cards) {
-            const b = bj(card.anchorAt || (card.item || {}).timelineAt || (card.item || {}).publishedAt);
-            if (!b) continue;
-            if (b.dayKey !== lastDay) {
-                if (lastDay) html += "</ul>";
-                const n = cards.filter(x => (bj(x.anchorAt || (x.item || {}).timelineAt || (x.item || {}).publishedAt) || {}).dayKey === b.dayKey).length;
-                const aside = b.dayKey === bj(new Date().toISOString()).dayKey ? "今天" : "";
-                html += `<div class="day-bar"><span class="day-date">${b.date}</span><span class="day-week">${b.week} · ${n} 条</span><span class="spacer"></span><span class="day-aside">${aside}</span></div><ul class="tl">`;
-                lastDay = b.dayKey;
-            }
-            html += cardHtml(card);
-        }
-        if (lastDay) html += "</ul>";
+        const today = bj(new Date().toISOString()).dayKey, readIds = readSet();
+        const items = dated(cards, card => card.anchorAt || card.item?.timelineAt || card.item?.publishedAt);
+        const html = sections(items).map(({day, rows}) => {
+            const aside = day.dayKey === today ? "今天" : "";
+            const label = (day.week ? day.week + " · " : "") + rows.length + " 条";
+            const body = rows.map(row => cardHtml(row.record, row.day.time, readIds)).join("");
+            return `<div class="day-bar"><span class="day-date">${day.date}</span><span class="day-week">${label}</span><span class="spacer"></span><span class="day-aside">${aside}</span></div><ul class="tl">${body}</ul>`;
+        }).join("");
         if (append) el.insertAdjacentHTML("beforeend", html);
         else el.innerHTML = html || '<div class="empty" style="padding:48px 0;text-align:center;color:var(--text-faint)">该筛选条件下暂无精选</div>';
     }
