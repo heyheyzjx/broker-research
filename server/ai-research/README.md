@@ -9,7 +9,7 @@
 | 投资信号 | 从哪里看 | 核对依据 |
 | --- | --- | --- |
 | 工作台 | `briefdesk.html` | `workbench.py` 按来源保留日期。低频复核显示最近两期，支持切换四项指标、转入观察池和下载带笔记的原始快照。 |
-| 指标信号 | `signals.html` | `routers/market.py`、`signals.py` 和 `trend.py` 提供市场、指标组合与趋势记录。 |
+| 指标信号 | `signals.html#signals` 或无锚点 | 核实管理员后加载 `assets/classic-signals.js`、图表库和主题。`routers/market.py`、`signals.py` 和 `trend.py` 提供市场、指标组合与趋势记录。切换视图会保留表单。 |
 | 低频 ETF 筛选 | `signals.html#etf` | 在实验室的本机数据中逐日复算，用原策略平仓样本判断是否允许开仓，筛选账户独立记账。 |
 | 投研实验室 | `signals.html#research` | [信号研究、策略回测、逐日复盘、研究记录](research-lab/README.md)共用浏览器计算线程。服务端市场概览不作为 ETF 成交价。 |
 | 策略技巧 | `strategies.html` | `routers/strategies.py` 与 `mainline.py` 提供策略卡和主线研究。 |

@@ -445,7 +445,7 @@
     // await the same load. A failed file can be fetched again without a reload.
     const assets = new Map();
     function loadAsset(url, name) {
-        if (typeof url !== "string" || !/^\/assets\/[a-z0-9-]+\.(?:css|js)\?v=[a-f0-9]{12}$/.test(url))
+        if (typeof url !== "string" || !/^\/(?:assets\/[a-z0-9-]+\.(?:css|js)|assets\/signal-lab\/lab\.css|echarts\.min\.js)\?v=[a-f0-9]{12}$/.test(url))
             return Promise.reject(new Error("资源路径无效"));
         if (!assets.has(url)) {
             const css = url.includes(".css?");
