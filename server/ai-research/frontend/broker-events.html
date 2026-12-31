@@ -97,7 +97,6 @@
 
     function tlRow(x) {
         const src = x.source || "";
-        const link = x.id ? `/broker-feed.html?q=${encodeURIComponent(x.title || "")}` : "#";
         return `<div class="ev-tl-row">
             <span class="ev-tl-time">${fmt(x.published_at)}</span>
             <span class="ev-tl-src" title="${App.esc(src)}">${App.esc(src)}</span>

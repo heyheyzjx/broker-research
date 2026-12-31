@@ -21,7 +21,6 @@ import {
   toggle,
   empty,
   tag,
-  slice,
 } from "./elements.js";
 
 export function download(name, data, mime = "application/json") {

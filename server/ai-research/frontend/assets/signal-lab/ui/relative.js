@@ -7,7 +7,6 @@ import {
   details,
   empty,
   flex,
-  h,
   heading,
   jump,
   money,

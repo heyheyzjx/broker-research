@@ -1,11 +1,11 @@
 import { check, clone, ident, own, number } from "../engine/common.js";
 import { template } from "../engine/templates.js";
-import { layers, orderFields } from "../engine/policy.js";
+import { orderFields } from "../engine/policy.js";
 import { reviewNote, readRecipe, recipe } from "../engine/archive.js?v=paths1";
 import { csv, fileNames } from "../engine/csv.js";
 
 import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=decisions1";
-import { h, num, compact, icon, flex, heading, note, table, jump, input, label, toggle, tag, btn } from "./elements.js";
+import { h, num, compact, flex, heading, table, jump, tag, btn } from "./elements.js";
 import { appHeader, innerTabs, helpPane } from "./header.js?v=screen1";
 import { focusTool, guidePane, question, showTools } from "./questions.js?v=match1";
 import { holdingCSV, holdingLocation } from "./holdings.js";

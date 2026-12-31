@@ -312,7 +312,7 @@ function dayDetail(d) {
 }
 
 function ledger(s) {
-  const { data: t, rows, records, filter } = valid(s);
+  const { rows, records, filter } = valid(s);
   const selected = slice(rows, s);
   const body = records
     ? table(
