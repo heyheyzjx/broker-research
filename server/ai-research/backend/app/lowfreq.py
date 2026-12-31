@@ -25,13 +25,13 @@ import numpy as np
 import pandas as pd
 from sqlalchemy import desc, func
 
+from app.lowfreq_reading import FUND_CODES
 from app.market_data import fetch_index_daily
 from app.models import IndustryDaily, LowfreqFundDaily, MarketDaily
 
 ZIG_THRESHOLD = 0.08        # ZigZag 段确认阈值：自极值反向波动 ≥8% 确认新段（2026-08-03 与券源管理 PPT 对拍校准：8% 时段数 73:73、涨均 27.0%/跌均 17.1%，最接近 PPT 的 79:80 与 28.6%/18.6%；10% 时段数偏少 56:56）
 MA_ANCHOR = 1250            # 五年均线窗口（交易日）
 ANN_DAYS = 756              # 3 年 ≈ 756 个交易日
-FUND_CODES = {"equity": "930950", "bond": "H11023"}
 FUND_START = "20080101"     # 基金指数数据起点（csindex 2008 年起）
 BACKFILL_START = date_type(2008, 1, 1)
 

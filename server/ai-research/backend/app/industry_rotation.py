@@ -35,7 +35,7 @@ STANCE_BANDS = (65, 35)     # ≥65 可参与 / ≤35 回避 / 其余 谨慎
 
 def compute_industry_stance(sentiment, stage, trend_var2):
     """行业层合成结论（可解释规则）：
-    score = 0.5×情绪分 + 0.3×阶段分 + 0.2×多空 VAR2（多头位置）。
+    score = 0.5×情绪分 + 0.2×阶段分 + 0.3×多空 VAR2（多头位置）。
     ≥65 可参与 / ≤35 回避 / 其余 谨慎。缺项按可用权重归一。"""
     parts, weights = {}, {}
     if sentiment is not None and not pd.isna(sentiment):

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>投资信号工作台 · 券商研究</title>
 <link rel="stylesheet" href="/assets/theme.css?v=2130">
+<link rel="stylesheet" href="/assets/brief-lowfreq.css?v=4162677f7e26">
 <script src="/assets/layout.js?v=8769a38d75f9"></script>
 <style>
     /* ══════════ 投资信号工作台专属样式（token/通用控件见 theme.css） ══════════ */
@@ -13,6 +14,7 @@
     .strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
     .strip-item {
         padding: var(--sp4) var(--sp4) var(--sp3);
+        color: inherit; text-decoration: none; min-width: 0;
         border-left: 1px solid var(--border);
         cursor: pointer; transition: background .15s;
     }
@@ -75,7 +77,7 @@
     <header class="page-head">
         <div>
             <h1>投资信号</h1>
-            <div class="page-sub">市场状态 · 信号变动 · 行业轮动</div>
+            <div class="page-sub">低频复核 · 市场状态 · 行业轮动 · 个人复盘</div>
         </div>
         <div class="head-meta">
             <span id="clock-date"></span>
@@ -84,6 +86,8 @@
     </header>
 
     <div id="brief-error" class="error-box" style="display:none"></div>
+
+    <section id="low-check" aria-label="低频复核" hidden></section>
 
     <p class="page-sub" id="source-dates"></p>
     <!-- 市场状态条 -->
@@ -140,6 +144,7 @@
 
 </main>
 
+<script src="/assets/brief-lowfreq.js?v=168fa6f50094"></script>
 <script>
 (function () {
     "use strict";
@@ -154,11 +159,11 @@
             return;
         }
         el.innerHTML = items.map(it => `
-            <div class="strip-item" onclick="location.href='/signals.html'">
+            <a class="strip-item" href="/signals.html">
                 <div class="strip-label">${App.esc(it.label)}</div>
                 <div class="strip-value ${STATE_CLASS[it.state] || "state-neutral"}">${App.esc(it.value ?? "—")}</div>
                 <div class="strip-note">${App.esc(it.note || "")}</div>
-            </div>`).join("");
+            </a>`).join("");
     }
 
     function renderChanges(list, incomplete = true) {
@@ -233,11 +238,13 @@
             }
             renderChanges(d.signal_changes, d.errors?.includes("信号变动") || !dates.length || missing.length);
             renderIndustry(d.industry || {});
+            window.showBriefLow?.(document.getElementById("low-check"), d);
         } catch (e) {
             const box = document.getElementById("brief-error");
             box.style.display = "";
             box.textContent = "汇总数据加载失败：" + e.message;
             renderStrip([]); renderChanges([]); renderIndustry({});
+            window.showBriefLow?.(document.getElementById("low-check"), {});
         }
     }
     App.ready.then(me => { if (me?.user.is_admin) load(); });
