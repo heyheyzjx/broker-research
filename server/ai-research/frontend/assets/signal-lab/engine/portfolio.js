@@ -4,7 +4,7 @@
 import { check, idFor } from "./common.js";
 import { oneSlot } from "./matching.js?v=pool1";
 import { performance, tradeSummary } from "./analytics.js?v=groups1";
-import { poolInputs, evidenceReader, recentBuys } from "./screen.js?v=pool1";
+import { poolInputs, evidenceReader, recentBuys } from "./screen.js?v=closing1";
 
 function opportunity(lab, request, rule, calendar) {
   const prepared = lab.prepare(request);

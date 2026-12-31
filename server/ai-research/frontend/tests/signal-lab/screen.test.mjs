@@ -23,6 +23,70 @@ function workspace(data, cfg = {}, extra = {}) {
 const rule = { minimum: 4, entries: 1 };
 const scan = (data, opts = rule, cfg = {}) => workspace(data, cfg).handle("screen", opts).focus;
 
+test("上日对照保留昨日入场或退出判断，开盘回报、顺延与开仓额度按当日入账", () => {
+  const data = gains(14);
+  div(data, 9, 11, 0.1);
+  quote(data, 10, 10.2, 10.2, { status: "down_locked", lower: 10.2 });
+  const w = workspace(data);
+  let prior;
+  for (const [i, end] of data.calendar.entries()) {
+    w.handle("run", { ...strategy({ hold: 1 }), end });
+    const { rows, key } = w.handle("closingScreen", rule);
+    const { change, ...now } = rows[0];
+    const reference = w.handle("screen", rule);
+    assert.equal(key, reference.key);
+    assert.deepEqual(now, reference.rows[0]);
+    if (!i) assert.equal(change, null);
+    else {
+      assert.deepEqual(change.prior, prior.latest);
+      assert.equal(change.status, prior.current.status);
+      assert.equal(change.qty, prior.current.qty);
+      assert.equal(change.qualified, prior.current.qualified);
+      assert.equal(!!change.execution, !!prior.current.pending);
+    }
+    if (i === 8) {
+      assert.equal(change.changed, true);
+      assert.equal(change.criteria, true);
+      assert.equal(change.execution, null);
+      assert.equal(now.current.status, "buy");
+    }
+    if (i === 9) {
+      assert.equal(change.status, "buy");
+      assert.equal(change.execution.price, 10);
+      assert.equal(change.prior.entries, 0);
+      assert.equal(now.latest.entries, 1);
+      assert.equal(now.current.status, "sell");
+    }
+    if (i === 10) {
+      assert.equal(change.status, "sell");
+      assert.equal(now.current.status, "sell");
+      assert.equal(change.execution.status, "down_locked");
+      assert.equal(change.changed, true);
+      assert.equal(now.current.reason, "retry");
+      assert.equal(change.execution.price, undefined);
+    }
+    prior = now;
+  }
+});
+
+test("收盘对照表区分首日、未纳入、未成交和新委托，导出不受文本筛选影响", () => {
+  const w = workspace(gains(10));
+  const s = { result: w.full, info: w.lab.info, view: "screen", screen: w.handle("closingScreen", rule), screenSearch: "无" };
+  s.screen.rows.push({ code: "WAIT", name: "=1+2", skipped: "无历史" });
+  const [head, first, skipped] = csvRows(screenCSV(s, "changes"), "收盘对照");
+  assert.equal(first.length, head.length);
+  assert.equal(skipped.length, head.length);
+  assert.equal(skipped[head.indexOf("名称")], "'=1+2");
+  assert.equal(skipped[head.indexOf("较上日有变化")], "");
+  assert.equal(first[head.indexOf("上日状态")], "复核入场");
+  assert.equal(first[head.indexOf("本日状态")], "复核退出");
+  assert.equal(first[head.indexOf("模拟成交价")], "10");
+  for (const flag of ["blind", "dirty"]) assert.throws(() => screenCSV({ ...s, [flag]: true }, "changes"));
+  const day = workspace(make(1));
+  const one = { ...s, result: day.full, info: day.lab.info, screen: day.handle("closingScreen", rule) };
+  assert.equal(csvRows(screenCSV(one, "changes"), "首日")[1][head.indexOf("备注")], "无上个交易日");
+});
+
 test("筛选只用信号日已平仓样本，次日成交，平仓前的浮盈不补入胜率", () => {
   const d = gains(9);
   const start = scan(d);
