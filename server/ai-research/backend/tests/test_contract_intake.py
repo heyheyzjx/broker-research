@@ -1,5 +1,6 @@
 """Real requests and isolated document parsing with synthetic materials."""
 from io import BytesIO
+import json
 from hashlib import sha256
 from unittest.mock import patch
 import unittest
@@ -151,3 +152,22 @@ class IntakeTests(unittest.TestCase):
         path = URL + "/" + sha256(original).hexdigest()
         self.assertEqual(self.client.get(path).json()["analysis"]["characters"], 0)
         self.assertEqual(self.client.get(path + "/file").content, original)
+
+
+class RegistryIntegrationTests(unittest.TestCase):
+    def test_published_registry_uses_calendar_dates_and_preserves_digests(self):
+        entry = dict(legal=FIRM, business="融资融券", domains=["www.demo.example.org"])
+        registry = dict(url="https://jg.sac.net.cn/basicPublicityPub", checked="2025-03-01",
+                        entries=[entry], other=0, review=0, total=1)
+        digest = "a" * 64
+        with patch.object(intake.margin_contracts, "INDEX") as index:
+            def serve(value):
+                index.read_bytes.return_value = json.dumps(
+                    dict(registry=value, records=[dict(digest=digest)])).encode()
+            serve(None)
+            self.assertEqual(intake.issuers(), ([], {digest}))
+            serve(registry)
+            self.assertEqual(intake.issuers(), ([FIRM], {digest}))
+            serve(dict(registry, checked="2999-01-01"))
+            with self.assertRaisesRegex(ValueError, "日期"):
+                intake.issuers()

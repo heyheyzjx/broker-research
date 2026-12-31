@@ -27,7 +27,7 @@ READER = Path(__file__).with_name("contract_reader.py")
 
 def issuers():
     doc = json.loads(margin_contracts.INDEX.read_bytes())
-    approved, _ = margin_contracts.qualifications(doc["registry"], datetime.now(margin_contracts.CN).date())
+    approved, _ = margin_contracts.qualifications(doc["registry"], datetime.now(margin_contracts.CN).date().isoformat())
     return sorted(approved), {r["digest"] for r in doc["records"]}
 
 
