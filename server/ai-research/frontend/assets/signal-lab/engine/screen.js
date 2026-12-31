@@ -58,11 +58,23 @@ function decision(day, sample, entries, rule) {
 
 // At close i, only entries in [i-250,i] can share a 252-session window
 // with tomorrow's opening fill. The pending order is not an opening fill.
-function recentBuys(closed, openDate, dayIndex, i) {
+export function recentBuys(closed, openDate, dayIndex, i) {
   const inRange = (date) => i + 1 - dayIndex.get(date) < 252;
   let count = openDate && inRange(openDate) ? 1 : 0;
   for (let k = closed.length - 1; k >= 0 && inRange(closed[k].entry); k--) count++;
   return count;
+}
+
+export function evidenceReader(reference, rule) {
+  let lastClosed = -1, sample;
+  return (i, used) => {
+    const day = reference.days[i];
+    if (day.closed !== lastClosed) {
+      sample = evidence(reference.trades, day.closed);
+      lastClosed = day.closed;
+    }
+    return decision(day, sample, used, rule);
+  };
 }
 
 export function pairedAccounts(lab, request, rule, detail) {
@@ -71,18 +83,9 @@ export function pairedAccounts(lab, request, rule, detail) {
   const reference = lab.quick(request, prepared);
   const dayIndex = new Map(reference.days.map((d, i) => [d.date, i]));
   const records = [];
-  let lastClosed = -1,
-    sample,
-    tested = 0,
-    passed = 0;
-  function evaluate(i, closed, open = null) {
-    const day = reference.days[i];
-    if (day.closed !== lastClosed) {
-      sample = evidence(reference.trades, day.closed);
-      lastClosed = day.closed;
-    }
-    return decision(day, sample, recentBuys(closed, open, dayIndex, i), rule);
-  }
+  let tested = 0, passed = 0;
+  const at = evidenceReader(reference, rule);
+  const evaluate = (i, closed, open = null) => at(i, recentBuys(closed, open, dayIndex, i));
   const account = simulate(prepared, settings, start, end, {
     compact: true,
     allowEntry(i, closed) {
@@ -208,12 +211,25 @@ export function screen(lab, result, input, progress = () => {}) {
   return { key, rule, rows, focus };
 }
 
+function checked(lab, result, key) {
+  const current = latest.get(result);
+  check(current && current.key === key, "筛选结果已变化，请重新运行筛选");
+  lab.work = 0;
+  return current;
+}
+
+export function poolInputs(lab, result, input) {
+  fields(input, ["key"], "整池复核");
+  const { codes, rule } = checked(lab, result, input.key);
+  const requests = [...codes].sort().map((code) => align(lab, result, code));
+  return { requests, rule: { ...rule } };
+}
+
 export function activeScreen(lab, result, input) {
   fields(input, ["key", "code"], "标的复核");
-  const current = latest.get(result);
+  const current = checked(lab, result, input.key);
   const code = codeOf(input.code, "标的");
-  check(current && current.key === input.key && current.codes.has(code), "筛选结果已变化，请重新运行筛选");
-  lab.work = 0;
+  check(current.codes.has(code), "筛选结果已变化，请重新运行筛选");
   return { request: align(lab, result, code), rule: { ...current.rule } };
 }
 

@@ -126,7 +126,7 @@ function credit(a, row, date, atStart) {
   }
   a.claims = unpaid;
 }
-function register(a, day) {
+function register(a, day, code) {
   const event = day.register;
   if (!event || !a.open) return;
   const amount = mult(Math.round(event.cash * 1000000), a.open.qty, 10000);
@@ -139,6 +139,7 @@ function register(a, day) {
     perShare: event.cash,
     amount,
   };
+  if (code) a.entitled.code = code;
   a.events.push({ ...a.entitled, amount: cents(amount), type: "record", date: day.date });
 }
 
@@ -234,7 +235,9 @@ function exitReason(h, mark, i, cfg, signal) {
   if (i - h.index + 1 >= cfg.hold) return "hold";
   return null;
 }
-function accountDay(a, day, mark, signal, i, item, cfg, baseline, review, edge, allowEntry) {
+// First settle the opening ticket and the position. With one cash account a
+// sale can free the slot for a different symbol at this close, never earlier.
+function settle(a, day, mark, signal, i, item, cfg, baseline, review, code) {
   const { date, bar } = day;
   const row = { date, decision: "wait", reason: null, execution: null, order: null, income: 0, paid: 0, review };
   // Cash dated on a non-session is available at the next open. Same-day receipts arrive after trading.
@@ -242,7 +245,7 @@ function accountDay(a, day, mark, signal, i, item, cfg, baseline, review, edge, 
   book(a, row, day);
   processOrder(a, row, day, i, item, cfg);
   credit(a, row, date, false);
-  register(a, day);
+  register(a, day, code);
   const h = a.open,
     qty = h?.qty ?? 0;
   const market = h ? value(priceUnits(mark), qty) : 0;
@@ -251,7 +254,7 @@ function accountDay(a, day, mark, signal, i, item, cfg, baseline, review, edge, 
   const equity = safe(a.cash + market + due);
   check(a.cash >= 0 && equity === cfg.capital * 100 + a.realized + floating, "账户现金、应收和持仓对账失败", date);
   a.best = Math.max(a.best, equity);
-  if (!bar) a.stale++;
+  if (!bar && item) a.stale++;
   Object.assign(row, {
     close: bar?.close ?? null,
     mark: mark ?? null,
@@ -295,7 +298,25 @@ function accountDay(a, day, mark, signal, i, item, cfg, baseline, review, edge, 
         publish(a, row, { side: "sell", reason: h.exit.reason, qty, initial: h.exit.date, limit: null });
       }
     }
-  } else {
+  }
+  return row;
+}
+
+function bid(a, row, close, item, cfg, baseline = false) {
+  const cap = baseline ? 100 : cfg.allocation;
+  // Flat equity includes receivables, which cannot be spent before payment.
+  const equity = a.cash + (a.dividends - a.paid);
+  const budget = Math.min(a.cash, mult(equity, Math.round(cap * 10), 1000, false));
+  const maxPrice = tickLimit(close, priceUnits(item.tick), cfg);
+  const amount = size(budget, maxPrice, item, cfg);
+  row.reason = baseline ? "baseline" : "entered";
+  publish(a, row, { side: "buy", qty: amount, reason: row.reason, limit: maxPrice / 10000, budget: cents(budget) });
+}
+
+function accountDay(a, day, mark, signal, i, item, cfg, baseline, review, edge, allowEntry) {
+  const row = settle(a, day, mark, signal, i, item, cfg, baseline, review);
+  if (!row.qty) {
+    const { bar } = day;
     let reason;
     if (!bar || bar.status === "suspended") reason = bar ? "suspended" : "unavailable";
     else if (!baseline) {
@@ -308,16 +329,38 @@ function accountDay(a, day, mark, signal, i, item, cfg, baseline, review, edge, 
       else if (allowEntry && !allowEntry(i, a.trades)) reason = "screened";
     }
     if (reason) row.reason = reason;
-    else {
-      const cap = baseline ? 100 : cfg.allocation;
-      const budget = Math.min(a.cash, mult(equity, Math.round(cap * 10), 1000, false));
-      const maxPrice = tickLimit(bar.close, priceUnits(item.tick), cfg);
-      const amount = size(budget, maxPrice, item, cfg);
-      row.reason = baseline ? "baseline" : "entered";
-      publish(a, row, { side: "buy", qty: amount, reason: row.reason, limit: maxPrice / 10000, budget: cents(budget) });
-    }
+    else bid(a, row, bar.close, item, cfg, baseline);
   }
   return row;
+}
+
+// A single occupied or reserved slot. Only an actual opening execution
+// changes cash and inventory. A rejected reservation cannot be reassigned at
+// that opening. The selector sees the settled row and closed trades only.
+export function oneSlot(dates, cfg, quote, select) {
+  const a = makeAccount(cfg.capital * 100);
+  const days = [];
+  let active = null;
+  for (const [i, date] of dates.entries()) {
+    const review = i >= cfg.offset && (i - cfg.offset) % cfg.interval === 0;
+    const slot = active ? quote(active, i) : null;
+    const prior = a.closed;
+    const row = settle(a, slot?.day ?? { date }, slot?.mark, slot?.signal, i, slot?.item, cfg, false, review, active);
+    check(row.date === date, "持仓日历与资金账户不一致", date);
+    if (a.closed > prior) a.trades.at(-1).code = active;
+    row.held = a.open ? active : null;
+    const choice = select(i, row, a.trades);
+    if (choice) {
+      check(review && !row.cooldown && !a.open && !row.order, "当前仓位不允许开仓", date);
+      const next = quote(choice, i);
+      check(next.day.date === date && next.day.bar && next.day.bar.status !== "suspended", "入场日线不可用", date);
+      bid(a, row, next.day.bar.close, next.item, cfg);
+    }
+    if (row.order) a.orders[row.order - 1].code = choice ?? row.held;
+    active = a.pending?.code ?? row.held;
+    days.push(row);
+  }
+  return { days, trades: a.trades, orders: a.orders, events: a.events };
 }
 
 // Simulate separate, fully funded accounts. No fills are synthesized at the end of the sample.

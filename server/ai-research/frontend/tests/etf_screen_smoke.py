@@ -28,9 +28,9 @@ def exercise(page, base):
     def act(key, value=None):
         return lab.locator(f'[data-act="{key}"]' + (f'[data-arg="{value}"]' if value is not None else ""))
 
-    def downloaded(key):
+    def downloaded(key, action="etf-export"):
         with page.expect_download() as info:
-            act("etf-export", key).click()
+            act(action, key).click()
         with Path(info.value.path()).open(encoding="utf-8-sig", newline="") as fh:
             return list(csv.DictReader(fh))
 
@@ -54,6 +54,33 @@ def exercise(page, base):
     assert pool[0]["筛选后胜率%"] == ""
     search.fill("absent")
     expect(board.locator("[data-etf-empty]")).to_be_visible()
+    act("etf-portfolio").click()
+    book = lab.locator(".etf-book")
+    expect(book).to_contain_text("同期可比 3 / 3")
+    expect(book).to_contain_text("合成示例")
+    expect(book).to_contain_text("仓位已占用")
+    expect(book).to_contain_text("暂无平仓样本")
+    expect(search).to_have_count(0)
+    days = downloaded("days", "etf-book-export")
+    assert len(days) > 1000 and days[-1]["持仓代码"] == "SAMPLE-1"
+    assert {r["原筛选标识"] for r in days} == {pool[0]["筛选标识"]}
+    assert len(downloaded("orders", "etf-book-export")) == 1
+    assert downloaded("trades", "etf-book-export") == []
+    for key in ("ties", "trades", "income", "days"):
+        act("etf-ledger", key).click()
+        expect(act("etf-ledger", key)).to_have_attribute("aria-pressed", "true")
+    expect(book.locator(".book-table tbody tr")).to_have_count(12)
+    act("page", "1").click()
+    expect(book.locator(".book-table tbody tr").first).to_contain_text(days[-13]["日期"])
+    book.locator(".book-curve summary").click()
+    expect(book.locator(".etf-chart")).to_be_visible()
+    for width in [320, 390, 768, 900, 1280, 1600]:
+        page.set_viewport_size({"width": width, "height": 880})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        assert book.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), width
+    act("etf-individual").click()
+    expect(search).to_have_value("absent")
+    expect(board.locator(".etf-right")).to_contain_text("SAMPLE-3")
     search.fill("")
     board.locator("[data-etf-state]").select_option("hold")
     expect(board.locator("[data-etf-count]")).to_have_text("1")

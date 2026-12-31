@@ -3,8 +3,9 @@ import { fixedReview } from "./fixed-review.js";
 import { fromCSV, parseCSV } from "./csv.js";
 import { inspectValue } from "./data.js";
 import { sessions } from "./sessions.js";
-import { screen, screenDetail } from "./screen.js?v=forward1";
-import { saveScreen, extendScreen } from "./forward-screen.js";
+import { screen, screenDetail } from "./screen.js?v=pool1";
+import { portfolio } from "./portfolio.js?v=pool1";
+import { saveScreen, extendScreen } from "./forward-screen.js?v=pool1";
 import { compareCapital } from "./capital.js";
 import { compareTiming } from "./timing.js?v=vintages1";
 import { pairedStudy } from "./paired.js?v=match1";
@@ -129,6 +130,8 @@ export class Workspace {
         return study(result.days, args);
       case "screen":
         return screen(lab, result, args, progress);
+      case "portfolio":
+        return portfolio(lab, result, args, progress);
       case "screenDetail":
         return screenDetail(lab, result, args);
       case "saveScreen":
