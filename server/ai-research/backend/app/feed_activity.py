@@ -11,7 +11,7 @@ from app import wechat_pool
 ACTIVE_SQL = """  SELECT id, name, kind, next_fetch_at FROM sources
   WHERE enabled AND participation_mode='editorial' AND id NOT LIKE 'app-%'
 """
-SCOPE_SQL = """  SELECT p.article_id, p.analysis_id, p.timeline_at,
+SCOPE_SQL = """  SELECT p.article_id, p.analysis_id, p.timeline_at, p.eligible,
          CASE WHEN p.url ~* '^https?://mp[.]weixin[.]qq[.]com/'
               THEN coalesce(p.published_at, p.timeline_at) ELSE p.timeline_at END AS card_at,
          p.visibility='public' AND p.selected AND p.visible_after<=now() AS picked,

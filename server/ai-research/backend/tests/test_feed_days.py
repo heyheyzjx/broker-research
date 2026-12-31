@@ -58,6 +58,16 @@ class FeedDaysTest(TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "subset"):
                 self.read(sample(**{key: 2}))
 
+    def test_screened_and_not_eligible_share_an_upper_bound_and_selection_is_visible(self):
+        row = self.read(sample(arrived=7, outside_pool=3, recovered_outside=3, recovered_visible=1,
+                               recovered_selected=1, recovered_blocked=1, recovered_ineligible=1))["days"][0]
+        self.assertEqual([row[k] for k in feed.RECOVERY_DETAIL], [1, 1, 1])
+        self.assertEqual(sum(row[k] for k in feed.RECOVERY), 4)
+        for bad in (dict(recovered_selected=1), dict(recovered_blocked=1), dict(recovered_ineligible=1),
+                    dict(recovered_blocked=1, recovered_ineligible=1, recovered_outside=1)):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "recovery detail"):
+                self.read(sample(**bad))
+
     def test_regular_evidence_and_recovery_cannot_claim_the_same_space(self):
         row = self.read(sample(regular_verified=2, regular_visible=1, recovered_search=1))["days"][0]
         self.assertEqual(row["regular_verified"], 2)
@@ -166,7 +176,8 @@ class SourceTraceTest(TestCase):
         for invalid in (dict(last_ok_at=NOW + timedelta(hours=1)), dict(latest="unknown message"),
                         dict(last_at=None), dict(last_ok_at=None), dict(latest="feed_syntax"),
                         dict(latest="ok", last_ok_at=NOW - timedelta(hours=1)),
-                        dict(fetch_failed=9), dict(unresolved=2), dict(recovered_visible=5)):
+                        dict(fetch_failed=9), dict(unresolved=2), dict(recovered_visible=5),
+                        dict(recovered_selected=1), dict(recovered_blocked=1), dict(recovered_ineligible=1)):
             with self.subTest(row=invalid), self.assertRaises(ValueError):
                 self.read(source(**invalid))
 

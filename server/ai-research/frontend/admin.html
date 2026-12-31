@@ -989,7 +989,7 @@
         try {
             await Promise.all([
                 App.loadAsset("/assets/feed-days.css?v=52abddcb07d9"),
-                App.loadAsset("/assets/feed-days.js?v=b033d2053bdc", "showFeedDays"),
+                App.loadAsset("/assets/feed-days.js?v=e5c8963339d8", "showFeedDays"),
             ]);
             const url = span ? "/api/admin/operations/feed/sources?span=" + span : "/api/admin/operations/feed/days";
             const report = await App.fetchJson(url, {cache: "no-store"});
