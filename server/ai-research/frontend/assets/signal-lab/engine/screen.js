@@ -65,7 +65,7 @@ function recentBuys(closed, openDate, dayIndex, i) {
   return count;
 }
 
-function replay(lab, request, rule, detail) {
+export function pairedAccounts(lab, request, rule, detail) {
   const { start, end, settings } = request;
   const prepared = lab.prepare(request);
   const reference = lab.quick(request, prepared);
@@ -94,6 +94,17 @@ function replay(lab, request, rule, detail) {
       return pass;
     },
   });
+  return { reference, account, prepared, records, tested, passed, evaluate };
+}
+
+function replay(lab, request, rule, detail) {
+  const { settings } = request;
+  const { reference, account, prepared, records, tested, passed, evaluate } = pairedAccounts(
+    lab,
+    request,
+    rule,
+    detail,
+  );
   const last = account.days.at(-1);
   const order = last.order ? account.orders[last.order - 1] : null;
   const latest = evaluate(last.index, account.trades, last.entry);
@@ -197,11 +208,16 @@ export function screen(lab, result, input, progress = () => {}) {
   return { key, rule, rows, focus };
 }
 
-export function screenDetail(lab, result, input) {
+export function activeScreen(lab, result, input) {
   fields(input, ["key", "code"], "标的复核");
   const current = latest.get(result);
   const code = codeOf(input.code, "标的");
   check(current && current.key === input.key && current.codes.has(code), "筛选结果已变化，请重新运行筛选");
   lab.work = 0;
-  return replay(lab, align(lab, result, code), current.rule, true);
+  return { request: align(lab, result, code), rule: { ...current.rule } };
+}
+
+export function screenDetail(lab, result, input) {
+  const { request, rule } = activeScreen(lab, result, input);
+  return replay(lab, request, rule, true);
 }

@@ -1,6 +1,6 @@
 import { check } from "../engine/common.js";
 import { csv } from "../engine/csv.js";
-import { criteria, defaults, sampleSize } from "../engine/screen.js";
+import { criteria, defaults, sampleSize } from "../engine/screen.js?v=forward1";
 import { reasons } from "../engine/matching.js?v=screen1";
 import { layers } from "../engine/policy.js";
 import {
@@ -35,7 +35,7 @@ const states = {
   skipped: "未纳入",
 };
 const tones = { sell: "warn", buy: "ok", hold: "indigo" };
-const modes = { proof: "收盘判断", compare: "回测对比", log: "逐次复核" };
+const modes = { proof: "收盘判断", compare: "回测对比", log: "逐次复核", forward: "冻结续验" };
 const failed = {
   minimum: "样本不足",
   rate: "胜率偏低",
@@ -333,6 +333,157 @@ function logbook(s, f) {
   );
 }
 
+function checkpointNotes(r, rule) {
+  const { n, wins, interval, withoutTop } = r.sample;
+  if (!n) return "尚无新信号完成买卖，暂不评价胜率。";
+  if (n < rule.minimum) return "还差 " + (rule.minimum - n) + " 笔新信号平仓，才够冻结时设定的最低样本数。";
+  if (wins * 100 < n * rule.rate) return "这段新交易的胜率低于冻结目标。";
+  if (interval[0] < rule.floor) return "观察胜率已到目标，但估计区间的下限仍偏低。";
+  if (withoutTop <= 0) return "扣除最大一笔盈利后不再赚钱，需检查单笔依赖。";
+  return "本段平仓达到样本量和胜率要求，扣除最大盈利后仍为正。还需结合净值和回撤判断。";
+}
+
+function followUp({ focus, follow }) {
+  const tools = flex(
+    btn("etf-save", "冻结当前方案", { icon: "freeze" }) +
+      btn("etf-open", "导入冻结文件", { icon: "upload" }) +
+      (follow ? btn("etf-report", "导出续验结果", { icon: "down" }) : ""),
+  );
+  const current = "当前方案 · " + focus.code + " · 截至 " + focus.latest.date;
+  const instructions = note(
+    "先冻结当前标的、原策略、成本及低频条件。补入后续日线后，把截止日向后移并重新运行，再选择同一标的导入原文件。全程在本机计算。",
+  );
+  if (!follow)
+    return (
+      heading(current, tools) +
+      instructions +
+      note("文件用于核对冻结日以前的数据和两本账。若导出前已看过后面的行情，结果只作历史复核。")
+    );
+  const { filtered: a, base: b, checkpoint: file, end, tests } = follow;
+  const { request, rule } = file;
+  const line = (x) =>
+    x.carried
+      ? (x.carried.side === "buy" ? "买入" : "卖出") + " · " + (x.carried.status === "filled" ? "已成交" : "未成交")
+      : "无委托";
+  const action = tests.length
+    ? "冻结后有 " + tests.length + " 次开仓判断，放行 " + a.entries.admitted + " 次，成交 " + a.entries.filled + " 次。"
+    : "冻结后没有新的开仓判断。";
+  const title =
+    (file.simulated ? "合成示例" : "本地数据") +
+    " · 冻结于 " +
+    file.cutoff +
+    " · " +
+    a.window.sessions +
+    " 个新增交易日";
+  return (
+    heading(current, tools) +
+    `<div class="etf-verdict" data-etf-follow><strong>${h(title)}</strong><small>${h(action)}${h(checkpointNotes(a, rule))}</small></div>` +
+    (follow.sameSettings
+      ? ""
+      : note("当前设置与原文件有差异。以下只用文件中的起点、规则和成本，当前方案保持不变。", "warn")) +
+    note(
+      "续验区间 " +
+        a.window.from +
+        " 至 " +
+        end +
+        "。冻结目标为至少 " +
+        rule.minimum +
+        " 笔平仓，胜率 ≥ " +
+        rule.rate +
+        "%，95% 区间下限 ≥ " +
+        rule.floor +
+        "%。",
+    ) +
+    pairs(
+      "冻结后新增的入场信号",
+      [
+        ["新买单成交 / 发单", (r) => r.entries.filled + " / " + r.entries.submitted],
+        ["不足一手未发单", (r) => r.entries.tooSmall],
+        ["未成交 / 仍待执行", (r) => r.entries.failed + " / " + r.entries.pending],
+        [
+          "未成交原因",
+          (r) =>
+            Object.entries(r.missed)
+              .map(([key, n]) => h(reasons[key]) + " × " + n)
+              .join(" · ") || "—",
+        ],
+        ["新开仓尚未卖出", (r) => r.entries.open],
+        ["盈利 / 已平仓", (r) => r.sample.wins + " / " + r.sample.n],
+        ["扣费后胜率", (r) => (r.sample.n ? rate(r.sample.winRate) : "暂无平仓")],
+        ["95% 胜率区间", (r) => ci(r.sample.interval)],
+        ["新平仓净盈亏", (r) => (r.sample.n ? money(r.sample.pnl) : "—")],
+        ["剔除最大盈利后", (r) => (r.sample.n ? money(r.sample.withoutTop) : "—")],
+      ],
+      a,
+      b,
+    ) +
+    note(
+      "只统计冻结日后发出买入信号并已卖出的交易。冻结日挂单、旧持仓和未了结交易不计入胜率。交易可能相关，胜率区间仅作参考。",
+    ) +
+    `<h4>连续账户 · 同期净收益相差 ${num(follow.difference)} 个百分点</h4>` +
+    pairs(
+      "冻结日收盘起的连续账户",
+      [
+        ["起始份额", (r) => num(r.window.startQty, 0)],
+        ["原委托结果", line],
+        ["原信号在本期平仓", (r) => r.window.carried],
+        ["期初权益", (r) => money(r.window.opening)],
+        ["期末权益", (r) => money(r.window.closing)],
+        ["原持仓贡献", (r) => money(r.attributionCents.held / 100)],
+        ["冻结日买单贡献", (r) => money(r.attributionCents.queued / 100)],
+        ["后续新信号贡献", (r) => money(r.attributionCents.fresh / 100)],
+        ["本段净盈亏", (r) => paint(r.window.pnl, money(r.window.pnl))],
+        ["扣费后净收益", (r) => paint(r.window.net)],
+        ["区间最大回撤", (r) => rate(r.window.drawdown)],
+        ["期末份额", (r) => num(r.window.qty, 0)],
+      ],
+      a,
+      b,
+    ) +
+    note(
+      "从冻结日收盘权益起算，含此前仓位、待执行订单、分红和浮动盈亏。买入持有同期收益 " +
+        pct(a.window.benchmark) +
+        "。",
+    ) +
+    details(
+      "冻结时的执行条件",
+      note(
+        "自 " +
+          request.start +
+          " 起，每 " +
+          request.settings.interval +
+          " 个交易日复核。原策略当前回撤上限 " +
+          rule.drawdown +
+          "%，每 252 个交易日最多开仓 " +
+          rule.entries +
+          " 次。费率 " +
+          request.settings.feeBps +
+          " 个基点，最低佣金 " +
+          money(request.settings.minimum) +
+          "，滑点 " +
+          request.settings.slipTicks +
+          " 个价位。",
+      ) +
+        note(
+          "冻结编号 " + file.id + "。文件可在本地复算，不能证明冻结时间或未来胜率。查看过后续数据时按历史复核解读。",
+        ),
+    ) +
+    (a.closed.length
+      ? details(
+          "筛选后的新平仓 · 最近十笔",
+          table(
+            ["信号", "买入", "卖出", "退出原因", "净盈亏"],
+            a.closed
+              .slice(-10)
+              .reverse()
+              .map((t) => [h(t.signal), h(t.entry), h(t.exit), h(reasons[t.reason]), money(t.pnl)]),
+            "续验新平仓",
+          ),
+        )
+      : "")
+  );
+}
+
 export function screenView(s) {
   if (s.dirty || !s.screen || s.blind) return panel(empty("等待重新计算", "请先运行回测或撤回修改。"));
   const { focus: f, rule, rows } = s.screen;
@@ -353,7 +504,13 @@ export function screenView(s) {
     ${panel(
       headline +
         tabs(modes, s.screenPane, "etf-pane", "etf-switch") +
-        (s.screenPane === "compare" ? compare(f) : s.screenPane === "log" ? logbook(s, f) : proof(f, rule)),
+        (s.screenPane === "forward"
+          ? followUp(s.screen)
+          : s.screenPane === "compare"
+            ? compare(f)
+            : s.screenPane === "log"
+              ? logbook(s, f)
+              : proof(f, rule)),
       "etf-right",
     )}
     </div>
