@@ -15,7 +15,7 @@ from time import perf_counter
 from app.access import PUBLIC_PATHS, authorize
 from app.deps import current_user, engine, redis_client
 from app.routers import (admin, auth, market, trend, industry, mainline, workbench,
-                         lowfreq, strategies, signals, broker, app_archive)
+                         lowfreq, strategies, signals, broker, app_archive, contract_intake)
 
 app = FastAPI(title="券商研究 API", version="0.4.0", dependencies=[Depends(authorize)])
 
@@ -52,6 +52,7 @@ async def global_auth(request: Request, call_next):
 
 app.include_router(auth.router)
 app.include_router(admin.router)
+app.include_router(contract_intake.router)
 app.include_router(broker.router)
 app.include_router(app_archive.router)
 app.include_router(market.router)

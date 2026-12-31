@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Date, DateTime, Text, JSON, ForeignKey, UniqueConstraint, CheckConstraint, Boolean
+from sqlalchemy import LargeBinary, Column, Integer, String, Float, Date, DateTime, Text, JSON, ForeignKey, UniqueConstraint, CheckConstraint, Boolean
 from sqlalchemy.ext.declarative import declarative_base
 from datetime import datetime
 
@@ -1268,3 +1268,23 @@ class AppFollow(Base):
 
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     app_key = Column(String(120), primary_key=True)
+
+
+class ContractIntake(Base):
+    """Private admin working copies, deliberately outside the published catalog."""
+    __tablename__ = "contract_intake"
+    digest = Column(String(64), primary_key=True)
+    name = Column(String(200), nullable=False)
+    media = Column(String(8), nullable=False)
+    original = Column(LargeBinary, nullable=False)
+    uploader = Column(Integer, nullable=False)
+    created = Column(DateTime, nullable=False, default=datetime.utcnow)
+    legal = Column(String(80), nullable=False)
+    kind = Column(String(20), nullable=False)
+    version = Column(String(80), nullable=False)
+    effective = Column(Date)
+    note = Column(String(300), nullable=False, default="")
+    analysis = Column(JSON, nullable=False)
+    count = Column(Integer, nullable=False)
+    reviewer = Column(Integer)
+    revision = Column(Integer, nullable=False, default=1)

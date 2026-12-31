@@ -1,0 +1,25 @@
+#admin-tabs { flex-wrap:wrap; border-radius:20px; max-width:100%; }
+#tab-imports { display:grid; gap:16px; min-width:0; }
+#tab-imports .card { padding:20px; min-width:0; }
+#tab-imports h2 { font-size:18px; margin:0 0 8px; }
+#tab-imports p { color:var(--text-dim); font-size:13px; line-height:1.7; margin:6px 0; }
+#tab-imports .ci-tools { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:12px 0; }
+#tab-imports :is(button,select,input) { border:1px solid var(--border); background:var(--panel); color:inherit; border-radius:8px; padding:8px 10px; font:inherit; font-size:13px; min-width:0; max-width:100%; box-sizing:border-box; }
+#tab-imports button { cursor:pointer; }
+#tab-imports .ci-primary { color:white; background:var(--accent); }
+#tab-imports button:disabled { cursor:default; opacity:.55; }
+#tab-imports .ci-row { display:grid; align-items:center; gap:10px; grid-template-columns: minmax(0,2fr) minmax(0,1.1fr) minmax(0,1fr) auto; border-top:1px solid var(--border); padding:14px 0; font-size:13px; overflow-wrap:anywhere; }
+#tab-imports small { display:block; color:var(--text-dim); margin-top:5px; }
+#tab-imports details { font-size:13px; line-height:1.7; overflow-wrap:anywhere; }
+#tab-imports pre, #ci-log { max-height:300px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; line-height:1.65; }
+#tab-imports summary { cursor:pointer; }
+#tab-imports label { display:grid; gap:6px; font-size:13px; max-width:100%; }
+#ci-review a { color:var(--accent); }
+#ci-review:not([hidden]) { border-left:3px solid var(--accent); }
+#ci-review form { margin:15px 0; }
+@media(max-width:740px) {
+    #tab-imports .ci-row { grid-template-columns:minmax(0,1fr) auto; }
+    #tab-imports .ci-row > div { grid-column:1/-1; }
+    #tab-imports .card { padding:14px; }
+    #tab-imports .ci-tools > label { width:100%; }
+}

@@ -15,3 +15,9 @@ bcrypt==4.0.1
 
 # Kombu Redis transport imports packaging.version at worker startup.
 packaging==25.0
+
+# Local contract parsing, no cloud document service.
+pypdf==6.21.4
+defusedxml==0.7.1
+openpyxl==3.1.5
+xlrd==2.0.2
