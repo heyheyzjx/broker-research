@@ -979,7 +979,7 @@
         try {
             await Promise.all([
                 App.loadAsset("/assets/feed-days.css?v=72a689d9a0a7"),
-                App.loadAsset("/assets/feed-days.js?v=b4174598f1e2", "showFeedDays"),
+                App.loadAsset("/assets/feed-days.js?v=006efc6dbe08", "showFeedDays"),
             ]);
             const report = await App.fetchJson("/api/admin/operations/feed/days", {cache: "no-store"});
             root.hidden = false;
