@@ -75,6 +75,9 @@
     const dialog = $("report"), body = $("report-body");
     function refreshPicks() {
         $("basket").textContent = "讨论清单 · " + picks.size;
+        for (const tag of $("reading-index").querySelectorAll("[data-discussion]")) {
+            tag.hidden = !picks.has(tag.dataset.discussion);
+        }
         for (const b of document.querySelectorAll("[data-pick]")) {
             const saved = picks.has(b.dataset.pick);
             b.textContent = saved ? "已加入讨论" : "加入讨论";
@@ -205,9 +208,12 @@
     $("brief").onclick = () => showReport(true);
     $("basket").onclick = () => showReport(false);
     $("close-report").onclick = () => dialog.close();
-    function card(row) {
+    function card(row, i) {
         const box = add($("stream"), "article", "", "card");
-        add(box, "small", [row.day, row.source, row.domains[0]].filter(Boolean).join(" · "), "meta");
+        const line = add(box, "header", "", "reading-line");
+        add(line, "small", [row.day, row.source, row.domains[0]].filter(Boolean).join(" · "), "meta");
+        const open = button(line, "研读", () => read(i, true));
+        open.setAttribute("aria-label", "研读第 " + (i + 1) + " 篇");
         add(box, "h2", row.title);
         if ((row.selected && !fields.selected.checked) || row.action) {
             const tags = add(box, "div", "", "tags");
@@ -215,6 +221,8 @@
             if (row.action) add(tags, "span", (row.practice ? "具体做法 · " : "创新候选 · ") + row.stage, "case");
         }
         if (row.summary) add(box, "p", row.summary);
+        const context = [...new Set([...row.steps, ...row.views, ...row.tech])];
+        if (context.length) add(box, "div", context.join(" · "), "reading-context");
         if (row.action) {
             const details = add(box, "details", "", "basis");
             add(details, "summary", "研究依据");
@@ -227,6 +235,74 @@
         pickButton(actions,row);
         evidenceButton(actions, row);
     }
+
+    // Both layouts use the same cards, including any open evidence and pending link lookups.
+    const pane = $("reading-pane"), index = $("reading-index"), stream = $("stream");
+    const modes = $("reading-modes"), step = $("reading-step"), contents = index.querySelector("nav");
+    const desktop = matchMedia("(min-width: 1100px)");
+    let reader = false, position = 0;
+    function revealIndex() {
+        if (!index.open) return;
+        const current = contents.children[position];
+        if (!current) return;
+        const row = current.getBoundingClientRect(), bounds = contents.getBoundingClientRect();
+        if (row.top < bounds.top) contents.scrollTop += row.top - bounds.top;
+        else if (row.bottom > bounds.bottom) contents.scrollTop += row.bottom - bounds.bottom;
+    }
+    function read(i, focus = false) {
+        if (!stream.children[i]) return;
+        if (!contents.childElementCount) {
+            for (const [n, row] of data.items.entries()) {
+                const jump = button(contents, "", () => read(n, true));
+                const line = add(jump, "small", (n + 1) + " · " + (row.day || "日期待核"));
+                add(line, "b", "已选").dataset.discussion = String(row.id);
+                add(jump, "span", row.title);
+            }
+            refreshPicks();
+        }
+        reader = true;
+        position = i;
+        pane.classList.add("in-reader");
+        index.hidden = step.hidden = false;
+        index.open = desktop.matches;
+        modes.children[0].setAttribute("aria-pressed", "false");
+        modes.children[1].setAttribute("aria-pressed", "true");
+        for (const [n, card] of Array.from(stream.children).entries()) {
+            card.hidden = n !== i;
+            contents.children[n].setAttribute("aria-current", String(n === i));
+        }
+        const count = data.items.length;
+        index.querySelector("summary span").textContent = count + " 篇";
+        step.firstElementChild.disabled = !i;
+        step.lastElementChild.disabled = i === count - 1;
+        step.querySelector("span").textContent = "本页 " + (i + 1) + " / " + count;
+        revealIndex();
+        if (focus) {
+            const heading = stream.children[i].querySelector("h2");
+            heading.tabIndex = -1;
+            heading.focus({preventScroll:true});
+            $("research-page").scrollIntoView({block:"start"});
+        }
+    }
+    function showStream() {
+        pane.classList.remove("in-reader");
+        index.hidden = step.hidden = true;
+        modes.children[0].setAttribute("aria-pressed", "true");
+        modes.children[1].setAttribute("aria-pressed", "false");
+        for (const card of stream.children) card.hidden = false;
+    }
+    modes.children[0].onclick = () => {
+        if (!reader) return;
+        reader = false;
+        showStream();
+        stream.children[position].querySelector("header button").focus({preventScroll:true});
+        stream.children[position].scrollIntoView({block:"nearest"});
+    };
+    modes.children[1].onclick = () => read(position, true);
+    step.firstElementChild.onclick = () => read(position - 1, true);
+    step.lastElementChild.onclick = () => read(position + 1, true);
+    index.ontoggle = revealIndex;
+    desktop.onchange = () => { index.open = desktop.matches; };
     function evidenceButton(actions, row) {
         const link = url => {
             const a = add(actions, "a", "查看原文 ↗");
@@ -325,6 +401,8 @@
             (fields.org.value || "全部机构") + " · " + d.total + " 条";
         if (!d.total) add($("stream"), "article", "未找到符合条件的动态，试试放宽筛选范围。", "card");
         d.items.forEach(card);
+        modes.hidden = !d.items.length;
+        if (reader && d.items.length) read(0);
         refreshPicks();
         $("brief").textContent = fields.days.value === "7" ? "查看周报" : "查看简报";
         $("brief").disabled = !d.briefing || !d.total;
@@ -335,13 +413,13 @@
         }
         if (!d.orgs.length) $("rank").textContent = "暂无机构匹配";
         if (d.pages > 1) {
-            button($("pages"), "上一页", () => load(d.page - 1)).disabled = d.page === 1;
+            button($("pages"), "上一页", () => load(d.page - 1, false, true)).disabled = d.page === 1;
             add($("pages"), "span", d.page + " / " + d.pages);
-            button($("pages"), "下一页", () => load(d.page + 1)).disabled = d.page === d.pages;
+            button($("pages"), "下一页", () => load(d.page + 1, false, true)).disabled = d.page === d.pages;
         }
         $("download").disabled = !d.items.length;
     }
-    async function load(page = 1, initial = false) {
+    async function load(page = 1, initial = false, turn = false) {
         const current = ++generation;
         pendingResearch?.abort();
         pendingResearch = new AbortController();
@@ -354,12 +432,17 @@
         $("brief").disabled = true;
         $("download").disabled = true;
         for (const id of ["stream","metrics","pages","rank","matrix","activity-grid"]) $(id).replaceChildren();
+        contents.replaceChildren();
+        position = 0;
+        modes.hidden = true;
+        showStream();
         $("notice").textContent = "正在读取公开资讯…";
         try {
             const result = await App.fetchJson("/api/broker/research?" + params, {signal: pendingResearch.signal});
             if (current !== generation) return;
             data = result;
             render(data);
+            if (turn) $("research-page").scrollIntoView({block:"start"});
         } catch (e) {
             if (current !== generation) return;
             $("notice").textContent = "读取失败 · " + e.message;
