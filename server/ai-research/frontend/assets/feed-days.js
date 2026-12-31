@@ -21,7 +21,8 @@
         recovered_visible: "其中补稿默认可见", recovered_search: "其中补稿仅搜索可见",
         recovered_outside: "其中补稿未公开、未入池或待展示",
     };
-    const fields = { ...articles, ...holds, ...calls, ...fetches, ...recovery };
+    const regular = { regular_verified: "常规分析有回执", regular_visible: "其中常规分析默认可见" };
+    const fields = { ...articles, ...holds, ...calls, ...fetches, ...recovery, ...regular };
     const keys = Object.keys(fields);
     const cn = new Intl.DateTimeFormat("zh-CN", {timeZone: "Asia/Shanghai", year: "numeric",
         month: "2-digit", day: "2-digit", hourCycle: "h23", hour: "2-digit", minute: "2-digit"});
@@ -36,7 +37,11 @@
         if (!Number.isFinite(when) || !Array.isArray(report.days) || report.days.length !== 31) return false;
         const china = when + 8 * 3600000;
         return report.days.every((d, i) => d?.day === new Date(china - i * 86400000).toISOString().slice(0, 10)
-            && validCounts(d, keys));
+            && validCounts(d, keys)
+            && d.regular_visible + d.recovered_visible <= d.browseable
+            && d.regular_visible <= d.regular_verified
+            && d.regular_verified - d.regular_visible + d.recovered_search + d.recovered_outside
+                <= d.search_only + d.outside_pool);
     }
     function download(rows) {
         const lines = [["北京时间", ...Object.values(fields)].join(","),
@@ -58,8 +63,18 @@
         return `<p class="fd-recovered"><strong>入库稿件中的补稿 ${fmt(n)} 篇</strong> · 默认可见 ${fmt(d.recovered_visible)} 篇
             · 仅搜索可见 ${fmt(d.recovered_search)} 篇 · 未公开、未入池或待展示 ${fmt(d.recovered_outside)} 篇</p>`;
     }
+    function regularNote(d, rows) {
+        const last = rows?.find(r => r.regular_verified)?.day;
+        const suffix = last ? ` · 最近入库日 ${last}` : "";
+        if (!d.regular_verified) {
+            return `<p class="fd-regular">${d.arrived ? "暂未核实到有常规分析回执的稿件。" : "没有入库稿件可供核对。"}</p>`;
+        }
+        return `<p class="fd-regular"><strong>常规分析有回执 ${fmt(d.regular_verified)} 篇</strong>
+            · 其中默认可见 ${fmt(d.regular_visible)} 篇${suffix}</p>`;
+    }
     function detail(row) {
         return `<h4>${row.day} 的记录</h4>
+            ${regularNote(row)}
             ${recoveryNote(row)}
             <div class="fd-grid">
                 ${group("当日入库稿件的当前去向", row, articles, "篇")}
@@ -142,7 +157,7 @@
             <div id="fd-detail" aria-live="polite" aria-atomic="true"></div>
         </div>
         <p>“失败未发”只统计处理失败且无发布记录的稿件，包含结果未决的情况。能否重试还需检查原文、人工操作和回执。</p>
-        <p>补稿计入上方稿件总数，只统计当前发布记录仍引用同一篇、同一修订且带补稿标记的分析。判断日常通道是否恢复，还要核对新稿的处理记录。</p>
+        <p>常规分析与补稿都按当前发布记录指向的稿件和修订核对。常规分析须有实际返回的回执，排除补稿和历史重评，可能包含人工重试。最近入库日不代表任务执行时间。</p>
         <p>稿件和抓取只看当前启用的资讯信源。分析按请求发起日计算，包含补稿、重试和多个处理步骤，排除历史重评、回放和 APP 抽取。收到返回后，稿件仍可能被筛掉。</p>`;
 
         const find = sel => box.querySelector(sel);
@@ -159,7 +174,7 @@
             const big = [["入库", totals.arrived, "篇"], ["当前默认可见", totals.browseable, "篇"],
                 ["失败未发", totals.failed_unpublished, "篇"], ["其中未决", totals.unresolved, "篇"],
                 ["分析有返回", totals.received, "次"], ["抓取失败", totals.fetch_failed, "次"]];
-            find("[data-totals]").innerHTML = summary(big) + recoveryNote(totals) + note(totals);
+            find("[data-totals]").innerHTML = summary(big) + regularNote(totals, rows) + recoveryNote(totals) + note(totals);
             render(rows);
             find("[data-export]").onclick = () => download(rows);
         }
@@ -167,7 +182,7 @@
         draw();
     };
 
-    const sourceKeys = keys.filter(k => !Object.hasOwn(calls, k));
+    const sourceKeys = keys.filter(k => !Object.hasOwn(calls, k) && !Object.hasOwn(regular, k));
     const lastFailed = row => row.latest !== null && row.latest !== "ok";
     const latestText = row => row.latest === null ? "无抓取结果" :
         lastFailed(row) ? fetches[row.latest] : row.fetch_failed ? "失败后抓取成功" : "抓取成功";

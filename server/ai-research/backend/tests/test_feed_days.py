@@ -58,6 +58,28 @@ class FeedDaysTest(TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "subset"):
                 self.read(sample(**{key: 2}))
 
+    def test_regular_evidence_and_recovery_cannot_claim_the_same_space(self):
+        row = self.read(sample(regular_verified=2, regular_visible=1, recovered_search=1))["days"][0]
+        self.assertEqual(row["regular_verified"], 2)
+        self.assertEqual(row["arrived"], 5)
+        for invalid in (dict(regular_visible=1), dict(regular_verified=3),
+                        dict(regular_verified=1, regular_visible=1, recovered_visible=1),
+                        dict(regular_verified=2, recovered_outside=1)):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "regular subset"):
+                self.read(sample(**invalid))
+        self.assertIn("r.id=ANY(n.receipt_ids)", feed.SQL)
+        self.assertIn("w.attempt=r.attempts", feed.SQL)
+        self.assertNotIn("receipt_attempts", feed.SOURCE_SQL[31])
+
+    def test_a_live_response_may_follow_arrival_but_never_precede_it(self):
+        rows = list(sample())
+        rows[1]._mapping.update(arrived=1, browseable=1, regular_visible=1, regular_verified=1)
+        self.assertEqual(self.read(row for row in rows)["days"][1]["regular_verified"], 1)
+        rows[0]._mapping.update(received=0, calls=5)
+        rows[2]._mapping.update(calls=2, received=2)
+        with self.assertRaisesRegex(ValueError, "insufficient"):
+            self.read(row for row in rows)
+
     def test_groups_and_calendar_must_reconcile(self):
         for why in ({"day": TODAY - timedelta(days=1)}, {"checked_at": NOW.replace(tzinfo=None)},
                     {"auth_error": 1}, {"unpublished": 3}, {"fetch_ok": True}, {"not_feed": -5},
