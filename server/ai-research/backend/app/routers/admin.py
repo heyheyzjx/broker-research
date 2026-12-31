@@ -469,6 +469,18 @@ def feed_sources(request: Request, response: Response, span: int = 14):
     return _read_feed(response, lambda: source_report(span))
 
 
+@router.get("/admin/operations/feed/days/{day}/sources")
+def feed_day_sources(request: Request, response: Response, day: str):
+    require_admin(request)
+    from app.feed_days import day_window, source_report
+
+    try:
+        span, target = day_window(day)
+    except (ValueError, OverflowError):
+        raise HTTPException(400, "请从最近 31 个北京时间自然日中选择一天") from None
+    return _read_feed(response, lambda: source_report(span, day=target))
+
+
 @router.post("/admin/operations/features/retry")
 def retry_features(request: Request):
     """只登记下一轮重试意愿，不在 HTTP 进程中调用模型。"""

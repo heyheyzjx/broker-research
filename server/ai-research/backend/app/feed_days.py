@@ -41,8 +41,14 @@ _REGULAR = f"""jsonb_typeof(n.output)='object' AND n.output->'history' IS NULL
          ) AS verified,"""
 
 
-def _window(span, *, daily=False):
+def _window(span, *, daily=False, one_day=False):
     """入库和抓取各自聚合。按日和按来源共享范围与分类，避免多次抓取放大入库数。"""
+    def within(stamp):
+        bounds = f"{stamp} BETWEEN (SELECT cutoff FROM window_start) AND now()"
+        if one_day:
+            bounds += f" AND {stamp} < (SELECT cutoff + interval '24 hours' FROM window_start)"
+        return bounds
+
     return f"""
 WITH active AS (
 {ACTIVE_SQL}), scope AS (
@@ -69,7 +75,7 @@ WITH active AS (
     LEFT JOIN scope p ON p.article_id=a.id
     LEFT JOIN analyses n ON n.id=p.analysis_id AND n.article_id=a.id
                          AND n.input_revision=a.revision AND n.origin='model'
-  WHERE a.created_at BETWEEN (SELECT cutoff FROM window_start) AND now()
+  WHERE {within('a.created_at')}
 ), fetch_window AS (
   SELECT f.id, f.source_id, f.started_at, (f.started_at AT TIME ZONE 'Asia/Shanghai')::date AS day,
          CASE WHEN f.status='ok' THEN NULL
@@ -79,7 +85,7 @@ WITH active AS (
               WHEN f.error ~* 'connect|fetch failed|network|tls|socket|time.?out|timed out' THEN 'fetch_network'
               ELSE 'fetch_other' END AS issue
   FROM fetch_runs f JOIN active s ON f.source_id=s.id
-  WHERE f.started_at BETWEEN (SELECT cutoff FROM window_start) AND now() AND f.status IN ('ok','failed')
+  WHERE {within('f.started_at')} AND f.status IN ('ok','failed')
 )
 """
 
@@ -130,7 +136,7 @@ ORDER BY day DESC
 
 # 只列已结束且有结果的抓取，按发起时间排列。同刻的两条以记录编号定序。
 # 来源窗口不连接模型请求。重试数、跨来源归组都不能归成某一个来源的失败文章。
-SOURCE_SQL = {span: _window(span) + f""", arrivals AS (
+_SOURCES = f""", arrivals AS (
   SELECT source_id, {_ARRIVALS} FROM articles_in_window GROUP BY source_id
 ), fetches AS (
   SELECT source_id, {_FETCHES},
@@ -145,7 +151,18 @@ FROM (SELECT 1) clock LEFT JOIN active a ON true
 LEFT JOIN arrivals ar ON ar.source_id=a.id
 LEFT JOIN fetches f ON f.source_id=a.id
 ORDER BY failed_unpublished DESC, fetch_failed DESC, a.name, a.id
-""" for span in (7, 14, 31)}
+"""
+SOURCE_SQL = {span: _window(span) + _SOURCES for span in (7, 14, 31)}
+DAY_SOURCES = {n: _window(n, one_day=True) + _SOURCES for n in range(1, SPAN + 1)}
+
+
+def day_window(value):
+    """只用日期选择固定查询，不向查询传浏览器参数。"""
+    day = date.fromisoformat(value)
+    span = (datetime.now(CN).date() - day).days + 1
+    if value != day.isoformat() or span not in DAY_SOURCES:
+        raise ValueError("outside feed calendar")
+    return span, day
 
 
 def _metrics(raw, columns):
@@ -174,16 +191,19 @@ def _metrics(raw, columns):
     return values
 
 
-def source_report(span):
+def source_report(span, *, day=None):
     if not wechat_pool.enabled():
         return None
     checked, out, seen = None, [], set()
-    with closing(wechat_pool.ledger_rows(SOURCE_SQL[span])) as rows:
+    query = SOURCE_SQL[span] if day is None else DAY_SOURCES[span]
+    with closing(wechat_pool.ledger_rows(query)) as rows:
         for record in rows:
             row = record._mapping
             checked = checked or row["checked_at"]
             if not isinstance(checked, datetime) or checked.utcoffset() is None or row["checked_at"] != checked:
                 raise ValueError("inconsistent source snapshot")
+            if day is not None and (checked.astimezone(CN).date() - day).days != span - 1:
+                raise ValueError("inconsistent feed calendar")
             source = row["source_id"]
             if source is None:  # No active sources. The left join still supplies database time.
                 if out or next(rows, None) is not None:
@@ -197,6 +217,8 @@ def source_report(span):
             for stamp in (last, ok):
                 if stamp is not None and (not isinstance(stamp, datetime) or stamp.utcoffset() is None or stamp > checked):
                     raise ValueError("invalid feed clock")
+                if day is not None and stamp is not None and stamp.astimezone(CN).date() != day:
+                    raise ValueError("wrong source day")
             if (latest not in (None, "ok", *FETCH) or (last is None) != (latest is None)
                     or bool(values["fetch_ok"]) != (ok is not None)
                     or bool(values["fetch_ok"] + values["fetch_failed"]) != (last is not None)
@@ -207,6 +229,8 @@ def source_report(span):
                         "last_ok_at": ok, "latest": latest, **values})
     if not checked:
         raise ValueError("missing source clock")
+    if day is not None:
+        return {"checked_at": checked, "span": 1, "day": day.isoformat(), "sources": out}
     return {"checked_at": checked, "span": span, "sources": out}
 
 

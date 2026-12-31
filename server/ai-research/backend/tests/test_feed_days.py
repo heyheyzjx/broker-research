@@ -138,6 +138,52 @@ def source(**overrides):
 
 
 class SourceTraceTest(TestCase):
+    def test_single_day_uses_only_fixed_windows_and_one_snapshot(self):
+        for offset in (0, 1, 30):
+            day = TODAY - timedelta(days=offset)
+            stamp = NOW - timedelta(days=offset)
+            records = (r for r in (source(last_at=stamp, last_ok_at=stamp),))
+            with patch.object(feed.wechat_pool, "enabled", return_value=True), \
+                    patch.object(feed.wechat_pool, "ledger_rows", return_value=records) as query:
+                snapshot = feed.source_report(offset + 1, day=day)
+            statement = feed.DAY_SOURCES[offset + 1]
+            query.assert_called_once_with(statement)
+            self.assertEqual(snapshot["day"], day.isoformat())
+            self.assertEqual(snapshot["span"], 1)
+            self.assertNotIn("private", repr(snapshot))
+            self.assertNotIn("receipt_attempts", statement)
+            self.assertEqual(text(statement).compile().params, {})
+            self.assertNotIn(day.isoformat(), statement)
+            self.assertNotRegex(statement, r"(?i)\b(update|insert|delete|create|alter|drop|grant|copy|call)\b")
+        self.assertEqual(set(feed.DAY_SOURCES), set(range(1, 32)))
+        # Midnight passed before the database snapshot. Never relabel the next day's articles.
+        with patch.object(feed.wechat_pool, "enabled", return_value=True), \
+                patch.object(feed.wechat_pool, "ledger_rows", return_value=(r for r in [source()])):
+            with self.assertRaisesRegex(ValueError, "calendar"):
+                feed.source_report(1, day=TODAY - timedelta(days=1))
+
+    def test_day_opened_from_browser_keeps_admin_and_calendar_boundary(self):
+        from app.routers.admin import feed_day_sources
+        with patch("app.deps.current_user") as who, patch.object(feed, "source_report") as read:
+            for account, error in ((None, 401), ({"is_admin": False}, 403)):
+                who.return_value = account
+                with self.assertRaises(HTTPException) as exc:
+                    feed_day_sources(None, Response(), "bad")
+                self.assertEqual(exc.exception.status_code, error)
+            who.return_value = {"is_admin": True}
+            with patch.object(feed, "datetime", wraps=datetime) as clock:
+                clock.now.return_value = NOW.astimezone(feed.CN)
+                for bad in ("2026-02-02", "2026-01-01", "20260131", "2026-01-31'", "2026-02-29"):
+                    with self.assertRaises(HTTPException) as exc:
+                        feed_day_sources(None, Response(), bad)
+                    self.assertEqual(exc.exception.status_code, 400)
+                read.assert_not_called()
+                response = Response()
+                read.return_value = {"sources": []}
+                self.assertEqual(feed_day_sources(None, response, "2026-01-02"), {"sources": []})
+                read.assert_called_once_with(31, day=date(2026, 1, 2))
+                self.assertIn("no-store", response.headers["Cache-Control"])
+
     def read(self, *records, span=14):
         with patch.object(feed.wechat_pool, "enabled", return_value=True), \
                 patch.object(feed.wechat_pool, "ledger_rows", return_value=(r for r in records)) as query:

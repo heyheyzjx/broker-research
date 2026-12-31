@@ -62,6 +62,7 @@ def exercise(page, base):
     page.on("pageerror", lambda err: errors.append(str(err)))
     payload = sample()
     sources, searches, summaries = [], [], []
+    drill = []
 
     def route(r):
         req = r.request
@@ -74,6 +75,21 @@ def exercise(page, base):
             if len(calls) == 2:
                 return r.fulfill(status=503, json={"detail": "private sample"})
             return r.fulfill(json=payload)
+        if url.path == "/api/admin/operations/feed/days/2025-12-24/sources":
+            drill.append(url.query)
+            if len(drill) == 1:
+                return r.fulfill(status=503, json={"detail": "private response"})
+            report = feeds(1)
+            report["day"] = "2025-12-25" if len(drill) == 2 else "2025-12-24"
+            if len(drill) == 4:
+                report["sources"][0]["not_found"] += 1
+            if len(drill) == 5:
+                report["checked_at"] = "2026-01-24T00:00:00Z"
+            for row in report["sources"]:
+                for field in ("last_at", "last_ok_at"):
+                    if row[field] and len(drill) != 3:
+                        row[field] = "2025-12-23T16:00:00Z"
+            return r.fulfill(json=report)
         if url.path == "/api/admin/operations/feed/sources":
             span = int(parse_qs(url.query)["span"][0])
             sources.append(span)
@@ -136,6 +152,55 @@ def exercise(page, base):
     expect(root.locator("[data-totals] .fd-regular")).to_contain_text("没有入库稿件")
     expect(root.locator("[data-totals] .fd-regular")).not_to_contain_text("2025-12-24")
     root.locator("[data-days]").select_option("31")
+    root.locator('[data-day="2025-12-24"]').click()
+    day_button = root.locator("[data-source-day]")
+    assert drill == []
+    for _ in range(5):
+        day_button.click()
+        expect(day_button).to_be_enabled()
+        expect(root.locator("[data-source-message]")).to_contain_text("未读到当日信源")
+        expect(root.locator("[data-source]")).to_have_count(0)
+        expect(root).not_to_contain_text("private")
+    for width in (1440, 390, 320):
+        page.set_viewport_size({"width": width, "height": 855})
+        day_button.click()
+        expect(root).to_contain_text("2025-12-24 · 信源核对")
+        expect(root.locator("[data-totals]")).to_contain_text("与逐日记录的统计已有变化")
+        expect(root.locator("[data-period]")).to_have_count(0)
+        pick = root.locator("[data-filter]")
+        assert "结果未决" not in pick.locator("option").all_text_contents()
+        for label, count, term in [("HTTP 404", 1, "HTTP 404 3 篇"), ("有未决稿", 1, "结果未决 1 篇"),
+                                  ("有补稿被筛选排除", 2, "筛选排除 7 篇"),
+                                  ("有补稿默认可见", 1, "补稿可见 2 篇")]:
+            pick.select_option(label=label)
+            expect(root.locator("[data-source]")).to_have_count(count)
+            expect(root.locator("[data-source]").first).to_contain_text(term)
+            assert root.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), (width, label)
+        root.get_by_role("button", name="返回逐日记录").click()
+        expect(day_button).to_be_focused()
+        expect(root.locator("[data-days]")).to_have_value("31")
+        expect(root.locator('[data-day="2025-12-24"]')).to_have_attribute("aria-pressed", "true")
+        expect(root.locator("#fd-detail")).to_contain_text("1,201")
+    # A slow request completing after a date change must not replace the new selection.
+    page.evaluate("""() => {
+      const original = window.fetch;
+      window.fetch = async (...args) => {
+        const response = await original(...args);
+        if (String(args[0]).endsWith('/2025-12-24/sources')) {
+          await new Promise(done => {window.releaseDay = done;});
+        }
+        return response;
+      };
+    }""")
+    day_button.click()
+    page.wait_for_function("typeof window.releaseDay === 'function'")
+    old = day_button.element_handle()
+    root.locator('[data-day="2026-01-05"]').click()
+    page.evaluate("window.releaseDay()")
+    page.wait_for_function("old => !old.disabled", arg=old)
+    expect(root.locator("#fd-detail")).to_contain_text("2026-01-05")
+    expect(root.locator("[data-source]")).to_have_count(0)
+    assert drill == [""] * 9
     with page.expect_download() as out:
         root.locator("[data-export]").click()
     rows = list(csv.reader(out.value.path().read_text(encoding="utf-8-sig").splitlines()))

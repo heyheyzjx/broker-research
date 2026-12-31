@@ -31,8 +31,16 @@
     const cn = new Intl.DateTimeFormat("zh-CN", {timeZone: "Asia/Shanghai", year: "numeric",
         month: "2-digit", day: "2-digit", hourCycle: "h23", hour: "2-digit", minute: "2-digit"});
     const fmt = n => n.toLocaleString("zh-CN");
+    const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
+    const chinaDay = value => new Date(Date.parse(value) + 8 * 3600000).toISOString().slice(0, 10);
+    const totalFor = (d, parts) => parts.reduce((n, key) => n + d[key], 0);
+    const blockers = Object.keys(holds);
+    const failures = Object.keys(fetches).filter(k => !["fetch_ok", "fetch_failed"].includes(k));
     function validCounts(d, columns) {
         return columns.every(k => Number.isSafeInteger(d[k]) && d[k] >= 0)
+            && d.arrived === d.browseable + d.search_only + d.outside_pool + d.unpublished
+            && d.failed_unpublished <= d.unpublished && d.failed_unpublished === totalFor(d, blockers)
+            && d.fetch_failed === totalFor(d, failures)
             && d.recovered_visible <= d.browseable && d.recovered_search <= d.search_only
             && d.recovered_outside <= d.outside_pool && d.recovered_selected <= d.recovered_visible
             && d.recovered_blocked + d.recovered_ineligible <= d.recovered_outside;
@@ -43,6 +51,7 @@
         const china = when + 8 * 3600000;
         return report.days.every((d, i) => d?.day === new Date(china - i * 86400000).toISOString().slice(0, 10)
             && validCounts(d, keys)
+            && d.calls === d.received + d.request_failed + d.request_unknown + d.in_progress
             && d.regular_visible + d.recovered_visible <= d.browseable
             && d.regular_visible <= d.regular_verified
             && d.regular_verified - d.regular_visible + d.recovered_search + d.recovered_outside
@@ -82,7 +91,9 @@
             · 其中默认可见 ${fmt(d.regular_visible)} 篇${suffix}</p>`;
     }
     function detail(row) {
-        return `<h4>${row.day} 的记录</h4>
+        return `<div class="fd-tools"><h4>${row.day} 的记录</h4>
+            <button type="button" class="mini-btn" data-source-day>查看当日信源</button></div>
+            <p role="status" data-source-message hidden></p>
             ${regularNote(row)}
             ${recoveryNote(row)}
             <div class="fd-grid">
@@ -107,7 +118,7 @@
         `<div>${k}<strong>${fmt(n)} ${unit}</strong></div>`).join("")}</div>`;
 
     // Keep the selected record visible without scrolling the admin page or its tabs.
-    function picker(box, opener, item, show) {
+    function picker(box, opener, item, show, back) {
         const list = box.querySelector("[data-days-list]");
         const panel = box.querySelector("#fd-detail");
         let selected;
@@ -123,6 +134,7 @@
         }
         new ResizeObserver(center).observe(list);
         box.querySelector("[data-close]").onclick = () => {
+            if (back) return back();
             box.hidden = true;
             box.replaceChildren();
             document.getElementById(opener).focus();
@@ -146,7 +158,37 @@
         };
     }
 
-    window.showFeedDays = (box, report) => {
+    // Retain the actual day picker, CSV snapshot and selected date. Only commit a complete drill-down.
+    async function openDay(box, panel, row, findSource) {
+        const button = panel.querySelector("[data-source-day]");
+        const message = panel.querySelector("[data-source-message]");
+        if (button.disabled) return;
+        button.disabled = true;
+        message.hidden = false;
+        message.textContent = "正在核对当日信源…";
+        try {
+            const data = await App.fetchJson("/api/admin/operations/feed/days/" + row.day + "/sources", {cache: "no-store"});
+            if (!box.contains(button)) return;
+            const view = document.createElement("div");
+            const previous = document.createDocumentFragment();
+            const back = () => {
+                if (!box.contains(view)) return;
+                box.replaceChildren(previous);
+                button.focus();
+            };
+            window.showFeedSources(view, data, 1, null, findSource, {row, back});
+            message.hidden = true;
+            previous.append(...box.childNodes);
+            box.append(view);
+            view.querySelector("[data-close]").focus();
+        } catch {
+            message.textContent = "未读到当日信源。请重试，跨日后可重新按日核对。";
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    window.showFeedDays = (box, report, findSource) => {
         if (!valid(report)) throw new Error("缺少日期或计数");
         const span = cn.format(new Date(report.checked_at));
         const { days } = report;
@@ -176,10 +218,13 @@
             b.setAttribute("aria-label", `${row.day} 入库 ${row.arrived} 可见 ${row.browseable} 失败未发 ${row.failed_unpublished}`);
             b.innerHTML = `<span>${row.day}</span><span>${fmt(row.arrived)}</span><span>${fmt(row.browseable)}</span>
                 <span class="${row.failed_unpublished ? "fd-alert" : ""}">${fmt(row.failed_unpublished)}</span>`;
-        }, (panel, row) => { panel.innerHTML = detail(row); });
+        }, (panel, row) => {
+            panel.innerHTML = detail(row);
+            panel.querySelector("[data-source-day]").onclick = () => openDay(box, panel, row, findSource);
+        });
         function draw() {
             const rows = days.slice(0, Number(period.value));
-            const totals = Object.fromEntries(keys.map(k => [k, rows.reduce((sum, row) => sum + row[k], 0)]));
+            const totals = Object.fromEntries(keys.map(k => [k, sum(rows, k)]));
             const big = [["入库", totals.arrived, "篇"], ["当前默认可见", totals.browseable, "篇"],
                 ["失败未发", totals.failed_unpublished, "篇"], ["其中未决", totals.unresolved, "篇"],
                 ["分析有返回", totals.received, "次"], ["抓取失败", totals.fetch_failed, "次"]];
@@ -203,8 +248,20 @@
         "失败后抓取成功": r => r.fetch_failed && r.latest === "ok",
         "无抓取结果": r => r.latest === null,
     };
-    const screened = "有补稿被筛选排除";
-    const filters = { "全部信源": () => true, ...sourceMetrics, [screened]: r => r.recovered_blocked };
+    const reasons = {
+        "有补稿被筛选排除": ["recovered_blocked", "筛选排除"],
+        "有补稿通过筛选但未入池": ["recovered_ineligible", "未入池"],
+        "有补稿默认可见": ["recovered_visible", "补稿可见"],
+        ...Object.fromEntries(Object.entries(holds).map(([key, label]) =>
+            [key === "unresolved" ? "有未决稿" : label, [key, label]])),
+    };
+    const filters = { "全部信源": () => true, ...sourceMetrics,
+        ...Object.fromEntries(Object.entries(reasons).map(([label, [key]]) => [label, r => r[key]])) };
+    function fitsDay(report, day) {
+        const age = (Date.parse(chinaDay(report.checked_at)) - Date.parse(day)) / 86400000;
+        return age >= 0 && age < 31 && report.sources.every(row =>
+            [row.last_at, row.last_ok_at].every(v => !v || chinaDay(v) === day));
+    }
     function validSource(row) {
         const date = v => v === null || Number.isFinite(Date.parse(v));
         return row && typeof row.id === "string" && row.id && typeof row.name === "string" && typeof row.kind === "string"
@@ -234,14 +291,25 @@
             panel.querySelector(".fd-tools").append(go);
         }
     }
-    window.showFeedSources = (box, report, span, reload, findSource) => {
+    function focusSummary(rows, original) {
+        const totals = Object.fromEntries(sourceKeys.map(k => [k, sum(rows, k)]));
+        const changed = sourceKeys.some(k => totals[k] !== original[k]);
+        return summary([["入库", totals.arrived, "篇"], ["默认可见", totals.browseable, "篇"],
+            ["失败未发", totals.failed_unpublished, "篇"], ["其中未决", totals.unresolved, "篇"],
+            ["其中 404", totals.not_found, "篇"], ["补稿筛选排除", totals.recovered_blocked, "篇"]])
+            + (changed ? "<p><strong>与逐日记录的统计已有变化。</strong>本页采用刚查到的结果，返回后可重新按日核对。</p>" : "");
+    }
+    window.showFeedSources = (box, report, span, reload, findSource, focus) => {
         const rows = report?.sources;
-        if (!Array.isArray(rows) || report.span !== span || ![7,14,31].includes(span) ||
+        const day = focus?.row.day;
+        if (!Array.isArray(rows) || report.span !== span || (focus ? span !== 1 || report.day !== day :
+            ![7,14,31].includes(span) || report.day != null) ||
             !Number.isFinite(Date.parse(report.checked_at)) || !rows.every(validSource) ||
+            (day && !fitsDay(report, day)) ||
             new Set(rows.map(r => r.id)).size !== rows.length) throw new Error("信源记录不完整");
-        box.innerHTML = `<div class="fd-tools"><h4>信源核对 · ${fmt(rows.length)} 个</h4>
-            <label>范围 <select data-period>${periods(span)}</select></label>
-            <button type="button" class="mini-btn" data-close>收起</button></div>
+        box.innerHTML = `<div class="fd-tools"><h4>${day ? day + " · " : ""}信源核对 · ${fmt(rows.length)} 个</h4>
+            ${day ? "" : `<label>范围 <select data-period>${periods(span)}</select></label>`}
+            <button type="button" class="mini-btn" data-close>${day ? "返回逐日记录" : "收起"}</button></div>
             <p>截至 ${cn.format(new Date(report.checked_at))}（北京时间）。只看当前启用的资讯信源。抓取按发起时间排序，排除运行中和跳过的记录。成功抓取后稿件仍可能处理失败。</p>
             <div data-totals></div>
             <p>上方按全部信源统计。各项可重叠，抓取和入库分别核对。</p>
@@ -256,24 +324,26 @@
             </div>`;
         const find = sel => box.querySelector(sel);
         const count = label => rows.filter(filters[label]).length;
-        find("[data-totals]").innerHTML = summary(Object.keys(sourceMetrics).map(label => [label, count(label), "个"]));
+        find("[data-totals]").innerHTML = day ? focusSummary(rows, focus.row) :
+            summary(Object.keys(sourceMetrics).map(label => [label, count(label), "个"]));
         const search = find("input"), status = find("[data-filter]");
         const render = picker(box, "feed-by-source", (b, row) => {
             b.dataset.source = row.id;
-            const metric = status.value === screened ? `筛选排除 ${fmt(row.recovered_blocked)} 篇` :
-                `失败未发 ${fmt(row.failed_unpublished)} 篇`;
+            const [key, label] = reasons[status.value] || ["failed_unpublished", "失败未发"];
+            const highlight = key !== "recovered_visible" && key !== "recovered_blocked" && row[key];
             b.innerHTML = `<span><strong>${App.esc(row.name)}</strong><small>${App.esc(row.id)}</small></span>
-                <span class="${status.value !== screened && row.failed_unpublished ? "fd-alert" : ""}">${metric}
+                <span class="${highlight ? "fd-alert" : ""}">${label} ${fmt(row[key])} 篇
                 <small>${latestText(row)}</small></span>`;
-        }, (panel, row) => describeSource(panel, row, findSource));
+        }, (panel, row) => describeSource(panel, row, findSource), focus?.back);
         function draw() {
             const query = search.value.trim().toLowerCase();
             const subset = rows.filter(r => filters[status.value](r) && (r.name + " " + r.id).toLowerCase().includes(query));
-            if (status.value === screened) subset.sort((a, b) => b.recovered_blocked - a.recovered_blocked);
+            const key = reasons[status.value]?.[0];
+            if (key) subset.sort((a, b) => b[key] - a[key]);
             find("[data-matched]").textContent = subset.length ? `匹配 ${fmt(subset.length)} 个信源` : "没有符合条件的信源";
             render(subset);
         }
-        find("[data-period]").onchange = e => reload(Number(e.target.value));
+        if (!day) find("[data-period]").onchange = e => reload(Number(e.target.value));
         search.oninput = status.onchange = draw;
         draw();
     };
