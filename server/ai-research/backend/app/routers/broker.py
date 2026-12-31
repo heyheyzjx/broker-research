@@ -1054,7 +1054,6 @@ def broker_pool(channel: str = Query("all"),
 # AIHOT 原生主题是一文一组；这里基于文章池自建多归属聚合：
 #   机构主题：标题/摘要命中主题名或别名即归属（可同时命中多家）
 #   媒体主题：按信源名归属（示例刊物甲、示例刊物乙等）
-#   方向主题：按 category / 标签归属（财富管理、融资融券等）
 
 _TOPIC_META = {
     # slug: (别名列表)。未列出的主题用 AIHOT 主题名本身做关键词。
@@ -1075,12 +1074,6 @@ _MEDIA_TOPICS = [
     {"slug": "media-demo-d", "name": "示例刊物丁", "sources": ["示例刊物丁"]},
     {"slug": "media-demo-e", "name": "示例刊物戊", "sources": ["示例刊物戊"]},
 ]
-_FIELD_TAG_MAP = {
-    "client-service": ["客户服务"],
-    "internal-enablement": ["内部赋能"],
-    "system-building": ["系统建设"],
-    "app-features": ["APP功能", "APP新功能", "APP 功能"],
-}
 
 _POOL_LOCK = threading.Lock()
 _POOL_CACHE = {"ts": 0.0, "items": []}
@@ -1159,25 +1152,17 @@ def _topic_keywords(topic):
     return [key.casefold() for key in [name] + _TOPIC_META.get(topic.get("slug") or "", []) if key.strip()]
 
 
-def _match_company(rec, topic):
-    hay = (rec["title"] + " " + rec["summary"]).casefold()
-    return any(k in hay for k in _topic_keywords(topic))
+def _company_text(rec):
+    return (rec["title"] + " " + rec["summary"]).casefold()
+
+
+def _match_company(rec, keywords):
+    text = _company_text(rec)
+    return any(k in text for k in keywords)
 
 
 def _match_media(rec, mt):
     return any(src and src in rec["source"] for src in mt["sources"])
-
-
-def _match_field(rec, topic):
-    slug = topic.get("slug") or ""
-    cat_map = {"wealth": "wealth", "margin": "margin", "fintech": "fintech",
-               "cross": "cross", "industry": "industry", "insight": "insight"}
-    if slug in cat_map and rec["category"] == cat_map[slug]:
-        return True
-    for tag in _FIELD_TAG_MAP.get(slug, []):
-        if tag in rec["tags"]:
-            return True
-    return False
 
 
 def _topic_items(matcher):
@@ -1193,8 +1178,7 @@ _COMPANY_SUB_NAMES = {
     "fintech": ["恒生电子", "同花顺", "金证股份", "财富趋势", "顶点软件", "赢时胜",
                 "融航信息", "迅投"],
 }
-_GROUP_NAMES = {"cn_broker": "国内券商", "fintech": "金融科技",
-                "media": "财经媒体", "field": "业务与技术方向"}
+_GROUP_NAMES = {"cn_broker": "国内券商", "fintech": "金融科技", "media": "财经媒体"}
 
 
 def _company_sub(topic):
@@ -1251,7 +1235,7 @@ def broker_topic_hub():
     terms = [(key, i) for i, t in enumerate(company) for key in _topic_keywords(t)]
     today = _cn_today()
     for row in pool:
-        text = (row["title"] + " " + row["summary"]).casefold()
+        text = _company_text(row)
         hits = [company_s[i] for i in {i for key, i in terms if key in text}]
         hits.extend(media_s[i] for i, mt in enumerate(_MEDIA_TOPICS) if _match_media(row, mt))
         if not hits:
@@ -1289,7 +1273,8 @@ def broker_topic_hub_detail(slug: str, request: Request, page: int = Query(1, ge
                             if t.get("slug") == slug and t.get("group") == "company"), None)
             if not company:
                 raise HTTPException(404, "机构不存在")
-            items = _topic_items(lambda r: _match_company(r, company))
+            keywords = _topic_keywords(company)
+            items = _topic_items(lambda r: _match_company(r, keywords))
             topic = _topic_summary(slug, company["name"], "company", company.get("definition") or "",
                                    items, sub=_company_sub(company))
     except (ValueError, AIHOTUpstreamError):

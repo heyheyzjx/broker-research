@@ -56,13 +56,15 @@ class InstitutionTests(TestCase):
     @patch.object(broker.broker_feedback,"attach")
     def test_filtered_pagination_and_visibility(self, attach, pool, *_):
         req = SimpleNamespace(state=SimpleNamespace(user={"id":9}))
-        result = broker.broker_topic_hub_detail("citic",req,2,"cases")
+        with patch.object(broker, "_topic_keywords", wraps=broker._topic_keywords) as keys:
+            result = broker.broker_topic_hub_detail("citic",req,2,"cases")
+            keys.assert_called_once()
         self.assertEqual(len(result["items"]),6)
         self.assertEqual(result["profile"]["counts"]["cases"],26)
         self.assertEqual(len(result["profile"]["highlights"]),20)
         attach.assert_called_once_with(result["items"],9)
         pool.assert_called_once()
-        for name in ("schwab","unlisted"):
+        for name in ("schwab", "unlisted", "margin", "app-features"):
             with self.assertRaises(HTTPException) as err:
                 broker.broker_topic_hub_detail(name,req,1)
             self.assertEqual(err.exception.status_code,404)
