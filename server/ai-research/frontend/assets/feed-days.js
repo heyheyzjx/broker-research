@@ -22,7 +22,11 @@
         recovered_outside: "其中补稿未公开、未入池或待展示",
     };
     const regular = { regular_verified: "常规分析有回执", regular_visible: "其中常规分析默认可见" };
-    const fields = { ...articles, ...holds, ...calls, ...fetches, ...recovery, ...regular };
+    const recoveryDetail = {
+        recovered_selected: "补稿默认可见中已精选", recovered_blocked: "补稿中筛选排除",
+        recovered_ineligible: "补稿中通过筛选但未入池",
+    };
+    const fields = { ...articles, ...holds, ...calls, ...fetches, ...recovery, ...regular, ...recoveryDetail };
     const keys = Object.keys(fields);
     const cn = new Intl.DateTimeFormat("zh-CN", {timeZone: "Asia/Shanghai", year: "numeric",
         month: "2-digit", day: "2-digit", hourCycle: "h23", hour: "2-digit", minute: "2-digit"});
@@ -30,7 +34,8 @@
     function validCounts(d, columns) {
         return columns.every(k => Number.isSafeInteger(d[k]) && d[k] >= 0)
             && d.recovered_visible <= d.browseable && d.recovered_search <= d.search_only
-            && d.recovered_outside <= d.outside_pool;
+            && d.recovered_outside <= d.outside_pool && d.recovered_selected <= d.recovered_visible
+            && d.recovered_blocked + d.recovered_ineligible <= d.recovered_outside;
     }
     function valid(report) {
         const when = Date.parse(report?.checked_at);
@@ -60,8 +65,12 @@
     function recoveryNote(d) {
         const n = d.recovered_visible + d.recovered_search + d.recovered_outside;
         if (!n) return "<p>当前发布记录中未查到匹配的补稿。</p>";
-        return `<p class="fd-recovered"><strong>入库稿件中的补稿 ${fmt(n)} 篇</strong> · 默认可见 ${fmt(d.recovered_visible)} 篇
-            · 仅搜索可见 ${fmt(d.recovered_search)} 篇 · 未公开、未入池或待展示 ${fmt(d.recovered_outside)} 篇</p>`;
+        const rest = d.recovered_outside - d.recovered_blocked - d.recovered_ineligible;
+        const split = d.recovered_outside ? `<br>其中筛选排除 ${fmt(d.recovered_blocked)} 篇
+            · 通过筛选但未入池 ${fmt(d.recovered_ineligible)} 篇 · 其他 ${fmt(rest)} 篇` : "";
+        return `<p class="fd-recovered"><strong>入库稿件中的补稿 ${fmt(n)} 篇</strong>
+            · 默认可见 ${fmt(d.recovered_visible)} 篇（含精选 ${fmt(d.recovered_selected)} 篇）
+            · 仅搜索可见 ${fmt(d.recovered_search)} 篇 · 未公开、未入池或待展示 ${fmt(d.recovered_outside)} 篇${split}</p>`;
     }
     function regularNote(d, rows) {
         const last = rows?.find(r => r.regular_verified)?.day;
@@ -186,8 +195,7 @@
     const lastFailed = row => row.latest !== null && row.latest !== "ok";
     const latestText = row => row.latest === null ? "无抓取结果" :
         lastFailed(row) ? fetches[row.latest] : row.fetch_failed ? "失败后抓取成功" : "抓取成功";
-    const filters = {
-        "全部信源": () => true,
+    const sourceMetrics = {
         "有失败未发": r => r.failed_unpublished,
         "有未决稿": r => r.unresolved,
         "上次抓取失败": lastFailed,
@@ -195,6 +203,8 @@
         "失败后抓取成功": r => r.fetch_failed && r.latest === "ok",
         "无抓取结果": r => r.latest === null,
     };
+    const screened = "有补稿被筛选排除";
+    const filters = { "全部信源": () => true, ...sourceMetrics, [screened]: r => r.recovered_blocked };
     function validSource(row) {
         const date = v => v === null || Number.isFinite(Date.parse(v));
         return row && typeof row.id === "string" && row.id && typeof row.name === "string" && typeof row.kind === "string"
@@ -213,7 +223,7 @@
                 ${group("入库稿件的当前去向", row, articles, "篇")}
                 ${group("期间已结束的抓取", row, fetches, "次")}
                 ${group("其中失败未发的原因", row, holds, "篇", "期间没有此类失败稿。")}
-                ${group("其中由补稿处理", row, recovery, "篇")}
+                <section><h5>其中由补稿处理</h5>${recoveryNote(row)}</section>
             </div>`;
         if (/^[a-z0-9][a-z0-9-]{2,79}$/.test(row.id)) {
             const go = document.createElement("button");
@@ -246,17 +256,20 @@
             </div>`;
         const find = sel => box.querySelector(sel);
         const count = label => rows.filter(filters[label]).length;
-        find("[data-totals]").innerHTML = summary(Object.keys(filters).slice(1).map(label => [label, count(label), "个"]));
+        find("[data-totals]").innerHTML = summary(Object.keys(sourceMetrics).map(label => [label, count(label), "个"]));
+        const search = find("input"), status = find("[data-filter]");
         const render = picker(box, "feed-by-source", (b, row) => {
             b.dataset.source = row.id;
+            const metric = status.value === screened ? `筛选排除 ${fmt(row.recovered_blocked)} 篇` :
+                `失败未发 ${fmt(row.failed_unpublished)} 篇`;
             b.innerHTML = `<span><strong>${App.esc(row.name)}</strong><small>${App.esc(row.id)}</small></span>
-                <span class="${row.failed_unpublished ? "fd-alert" : ""}">失败未发 ${fmt(row.failed_unpublished)} 篇
+                <span class="${status.value !== screened && row.failed_unpublished ? "fd-alert" : ""}">${metric}
                 <small>${latestText(row)}</small></span>`;
         }, (panel, row) => describeSource(panel, row, findSource));
-        const search = find("input"), status = find("[data-filter]");
         function draw() {
             const query = search.value.trim().toLowerCase();
             const subset = rows.filter(r => filters[status.value](r) && (r.name + " " + r.id).toLowerCase().includes(query));
+            if (status.value === screened) subset.sort((a, b) => b.recovered_blocked - a.recovered_blocked);
             find("[data-matched]").textContent = subset.length ? `匹配 ${fmt(subset.length)} 个信源` : "没有符合条件的信源";
             render(subset);
         }

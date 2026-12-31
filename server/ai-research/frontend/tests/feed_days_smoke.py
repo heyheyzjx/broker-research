@@ -26,6 +26,7 @@ def sample():
                        failed_unpublished=711, unresolved=50, not_found=661, fetch_ok=1, fetch_failed=9,
                        not_feed=5, feed_syntax=4, calls=1201, received=10, request_failed=1191,
                        recovered_visible=7, recovered_search=5, recovered_outside=2,
+                       recovered_selected=3, recovered_blocked=1, recovered_ineligible=1,
                        regular_verified=23, regular_visible=19)
         row["error"] = "private sample"
         days.append(row)
@@ -42,10 +43,12 @@ def feeds(span):
 
     now = "2026-01-04T16:15:00Z"
     rows = [
-        item("same-01", arrived=8, browseable=3, recovered_visible=2, unpublished=5,
+        item("same-01", arrived=12, browseable=3, recovered_visible=2, unpublished=5, outside_pool=4,
+             recovered_outside=4, recovered_selected=1, recovered_blocked=2, recovered_ineligible=1,
              failed_unpublished=4, not_found=3, unresolved=1, fetch_failed=2, fetch_ok=1,
              not_feed=2, last_ok_at=now, last_at=now, latest="ok"),
-        item("same-02", fetch_failed=5, feed_syntax=5, last_at=now, latest="feed_syntax"),
+        item("same-02", fetch_failed=5, feed_syntax=5, last_at=now, latest="feed_syntax",
+             arrived=7, outside_pool=7, recovered_outside=7, recovered_blocked=7),
         item("mixed-03", name="资管动态", fetch_ok=4, fetch_failed=1, fetch_denied=1, last_at=now,
              last_ok_at="2026-01-03T13:41:20Z", latest="fetch_denied"),
         item("empty-04", name="<img src=x onerror=fail()> 仅作演示"),
@@ -107,6 +110,8 @@ def exercise(page, base):
     expect(root.locator("#fd-detail")).to_contain_text("1,201")
     expect(root.locator("[data-totals] .fd-recovered")).to_contain_text("入库稿件中的补稿 14 篇")
     expect(root.locator("#fd-detail .fd-recovered")).to_contain_text("默认可见 7 篇")
+    expect(root.locator("#fd-detail .fd-recovered")).to_contain_text("含精选 3 篇")
+    expect(root.locator("[data-totals] .fd-recovered")).to_contain_text("通过筛选但未入池 1 篇")
     expect(root.locator("#fd-detail .fd-regular")).to_contain_text("常规分析有回执 23 篇")
     expect(root.locator("#fd-detail .fd-regular")).to_contain_text("其中默认可见 19 篇")
     expect(root.locator("[data-totals] .fd-regular")).to_contain_text("最近入库日 2025-12-24")
@@ -136,8 +141,9 @@ def exercise(page, base):
     rows = list(csv.reader(out.value.path().read_text(encoding="utf-8-sig").splitlines()))
     assert len(rows) == 32 and len(rows[0]) == len(COLUMNS) + 1
     assert rows[13][0] == "2025-12-24" and rows[13][rows[0].index("入库")] == "800"
-    assert rows[13][-5:] == ["7", "5", "2", "23", "19"]
-    assert rows[0][-2:] == ["常规分析有回执", "其中常规分析默认可见"]
+    assert rows[13][-8:] == ["7", "5", "2", "23", "19", "3", "1", "1"]
+    assert rows[0][-5:] == ["常规分析有回执", "其中常规分析默认可见", "补稿默认可见中已精选",
+                            "补稿中筛选排除", "补稿中通过筛选但未入池"]
     assert all(n.isdigit() for row in rows[1:] for n in row[1:])
     assert "private" not in repr(rows) and len(calls) == 1 and len(scripts) == 2
     open_days.click()
@@ -161,18 +167,25 @@ def exercise(page, base):
     expect(root).to_be_hidden()
     payload["days"][12]["regular_visible"] = 19
     payload["days"][12]["recovered_visible"] = 7
+    for field in ("recovered_selected", "recovered_blocked", "recovered_ineligible"):
+        payload["days"][0][field] = 1
+        open_days.click()
+        expect(open_days).to_be_enabled()
+        expect(root).to_be_hidden()
+        payload["days"][0][field] = 0
     open_days.click()
     expect(root).to_be_visible()
     root.locator("[data-close]").click()
     expect(open_days).to_be_focused()
-    assert not root.inner_text() and len(calls) == 6 and len(scripts) == 2
+    assert not root.inner_text() and len(calls) == 9 and len(scripts) == 2
     assert not sources and not searches
     button = page.locator("#feed-by-source")
     button.click()
     detail = root.locator("#fd-detail")
     expect(detail).to_contain_text("HTTP 404")
     expect(detail).to_contain_text("最近抓取成功 · 2026/01/05 00:15")
-    expect(detail).to_contain_text("其中补稿默认可见")
+    expect(detail).to_contain_text("默认可见 2 篇（含精选 1 篇）")
+    expect(detail).to_contain_text("其他 1 篇")
     expect(root.locator("[data-source]")).to_have_count(4)
     expect(root.locator("img")).to_have_count(0)
     expect(root).not_to_contain_text("private response")
@@ -187,6 +200,13 @@ def exercise(page, base):
         root.locator('[data-source="same-02"]').click()
         expect(detail).to_contain_text("最近抓取成功 · 期间无记录")
         expect(detail).to_contain_text("订阅解析失败")
+        pick.select_option(label="有补稿被筛选排除")
+        expect(root.locator("[data-source]")).to_have_count(2)
+        expect(root.locator("[data-source]").first).to_contain_text("筛选排除 7 篇")
+        expect(detail.locator(".fd-recovered")).to_contain_text("筛选排除 7 篇")
+        assert root.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), width
+        pick.select_option(label="全部信源")
+        expect(root.locator("[data-source]").first).to_contain_text("失败未发 4 篇")
     search = root.get_by_role("searchbox")
     search.fill("信用")
     expect(root.locator("[data-source]")).to_have_count(2)

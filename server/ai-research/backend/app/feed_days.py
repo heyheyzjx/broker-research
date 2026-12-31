@@ -13,9 +13,10 @@ FETCH = ("not_feed", "feed_syntax", "fetch_denied", "fetch_network", "fetch_othe
 ATTEMPTS = ("received", "request_failed", "request_unknown", "in_progress")
 RECOVERY = {"recovered_visible": "browseable", "recovered_search": "search_only",
             "recovered_outside": "outside_pool"}
+RECOVERY_DETAIL = ("recovered_selected", "recovered_blocked", "recovered_ineligible")
 COMMON = ("arrived", *PUBLICATION, "failed_unpublished", *BLOCKERS, "fetch_ok", "fetch_failed", *FETCH)
-COLUMNS = (*COMMON, "calls", *ATTEMPTS, *RECOVERY, "regular_verified", "regular_visible")
-SOURCE_COLUMNS = (*COMMON, *RECOVERY)
+COLUMNS = (*COMMON, "calls", *ATTEMPTS, *RECOVERY, "regular_verified", "regular_visible", *RECOVERY_DETAIL)
+SOURCE_COLUMNS = (*COMMON, *RECOVERY, *RECOVERY_DETAIL)
 
 
 def counts(values):
@@ -50,7 +51,7 @@ WITH active AS (
           AT TIME ZONE 'Asia/Shanghai' AS cutoff
 ), articles_in_window AS {'MATERIALIZED' if daily else ''} (
   SELECT a.source_id, (a.created_at AT TIME ZONE 'Asia/Shanghai')::date AS day,
-         p.article_id IS NULL AS missing, p.listed, p.browse_ok,
+         p.article_id IS NULL AS missing, p.listed, p.browse_ok, p.picked, p.eligible, n.relevance,
          n.output->'history'->>'scope'='daily-recovery' AS recovered,
          {_REGULAR if daily else ''}
          CASE
@@ -91,6 +92,10 @@ _ARRIVALS = f"""count(*) AS arrived,
          count(*) FILTER (WHERE recovered AND listed AND browse_ok) AS recovered_visible,
          count(*) FILTER (WHERE recovered AND listed AND NOT browse_ok) AS recovered_search,
          count(*) FILTER (WHERE recovered AND listed IS NOT TRUE) AS recovered_outside,
+         count(*) FILTER (WHERE recovered AND listed AND browse_ok AND picked) AS recovered_selected,
+         count(*) FILTER (WHERE recovered AND listed IS NOT TRUE AND relevance='block') AS recovered_blocked,
+         count(*) FILTER (WHERE recovered AND listed IS NOT TRUE AND relevance='pass'
+                          AND eligible IS FALSE) AS recovered_ineligible,
          count(issue) AS failed_unpublished, {counts(BLOCKERS)}"""
 _FETCHES = f"""count(*) FILTER (WHERE issue IS NULL) AS fetch_ok, count(issue) AS fetch_failed,
          {counts(FETCH)}"""
@@ -155,6 +160,10 @@ def _metrics(raw, columns):
         raise ValueError("inconsistent feed backlog")
     if any(values[key] > values[total] for key, total in RECOVERY.items()):
         raise ValueError("inconsistent recovery subset")
+    # 有发布记录但未展示也可能是延迟或撤回，不能把差额都归到筛选排除。
+    if (values["recovered_selected"] > values["recovered_visible"] or
+            values["recovered_blocked"] + values["recovered_ineligible"] > values["recovered_outside"]):
+        raise ValueError("inconsistent recovery detail")
     if "regular_verified" in values:
         visible = values["regular_visible"]
         other = values["regular_verified"] - visible
