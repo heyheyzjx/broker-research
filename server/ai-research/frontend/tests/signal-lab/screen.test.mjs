@@ -1,0 +1,261 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Workspace } from "../../assets/signal-lab/engine/service.js";
+import { limits, defaults } from "../../assets/signal-lab/engine/screen.js";
+import { make, strategy, quote, code, div } from "./fixture.mjs";
+import { cutAt } from "../../assets/signal-lab/engine/common.js";
+import { demonstration } from "../../assets/signal-lab/engine/demo.js";
+import { screenView, screenCSV, screenSettings } from "../../assets/signal-lab/ui/screen.js";
+import { csvRows } from "../../assets/signal-lab/engine/csv.js";
+
+function gains(n) {
+  const data = make(n);
+  for (let i = 2; i < n; i += 2) quote(data, i, 10.2);
+  return data;
+}
+function workspace(data, cfg = {}, extra = {}) {
+  const w = new Workspace();
+  w.handle("preview", data);
+  w.handle("accept");
+  w.handle("run", { ...strategy({ hold: 1, ...cfg }), ...extra });
+  return w;
+}
+const rule = { minimum: 4, entries: 1 };
+const scan = (data, opts = rule, cfg = {}) => workspace(data, cfg).handle("screen", opts).focus;
+
+test("筛选只用信号日已平仓样本，次日成交，平仓前的浮盈不补入胜率", () => {
+  const d = gains(9);
+  const start = scan(d);
+  assert.equal(start.latest.n, 4);
+  assert.equal(start.latest.wins, 4);
+  assert.equal(start.latest.lastExit, d.calendar[8]);
+  assert.equal(start.filtered.n, 0);
+  assert.equal(start.filtered.winRate, null);
+  assert.equal(start.current.status, "buy");
+  assert.equal(start.current.pending.status, "pending");
+  assert.equal(start.current.pending.qty, 900);
+  assert.equal(start.current.pending.execution, null);
+  assert.equal(start.current.pending.signal, d.calendar[8]);
+  assert.equal(start.latest.entries, 0);
+  assert.deepEqual(
+    start.decisions.slice(0, 8).map((x) => x.n),
+    [0, 0, 1, 1, 2, 2, 3, 3],
+  );
+  const next = scan(gains(10));
+  assert.equal(next.current.status, "sell");
+  assert.equal(next.latest.entries, 1);
+  assert.ok(next.latest.fails.includes("entries"));
+  assert.equal(next.current.pending.side, "sell");
+  assert.equal(next.orders[0].status, "filled");
+  assert.equal(next.filtered.winRate, null);
+  const closed = scan(gains(11));
+  assert.equal(closed.filtered.n, 1);
+  assert.equal(closed.trades[0].pnl, 180);
+  assert.equal(closed.filtered.equity, 10180);
+  assert.equal(closed.current.reason, "screened");
+  assert.equal(closed.decisions.at(-1).entries, 1);
+});
+
+test("按真实开仓计频次，滚动 252 日到边界放行，未成交不占额度", () => {
+  const d = gains(264);
+  const r = scan(d);
+  assert.deepEqual(
+    r.orders.filter((o) => o.side === "buy").map((o) => d.calendar.indexOf(o.execution)),
+    [9, 261],
+  );
+  assert.equal(r.decisions.find((x) => x.date === d.calendar[259]).entries, 1);
+  assert.equal(r.decisions.find((x) => x.date === d.calendar[260]).entries, 0);
+  const missed = gains(10);
+  quote(missed, 9, 11.5);
+  const q = scan(missed);
+  assert.equal(q.orders[0].status, "limit");
+  assert.equal(q.latest.entries, 0);
+  assert.equal(q.current.pending.side, "buy");
+  assert.equal(q.filtered.unfilled, 1);
+  assert.equal(q.filtered.filled, 0);
+  assert.equal(q.decisions.at(-2).execution, missed.calendar[9]);
+  const tiny = scan(gains(12), rule, { capital: 100 });
+  assert.equal(tiny.filtered.filled, 0);
+  assert.equal(tiny.latest.n, 0);
+  assert.equal(tiny.latest.winRate, null);
+  assert.equal(tiny.latest.interval, null);
+});
+
+test("盈利次数多但单笔亏损大、依赖唯一大单、区间下限不足，均不能放行", () => {
+  const d = gains(9);
+  quote(d, 8, 8);
+  const risk = scan(d, { ...rule, drawdown: 10 });
+  assert.equal(risk.latest.winRate, 75);
+  assert.ok(risk.latest.pnl < 0);
+  assert.deepEqual(risk.latest.fails, ["floor", "profit", "drawdown"]);
+  assert.equal(risk.current.reason, "screened");
+  const q = gains(9);
+  quote(q, 8, 9.5);
+  const few = scan(q, { ...rule, floor: 0 });
+  assert.ok(few.latest.pnl > 0 && few.latest.withoutTop < 0);
+  assert.deepEqual(few.latest.fails, ["profit"]);
+  const one = scan(gains(9), { ...rule, floor: 52 });
+  assert.equal(one.latest.winRate, 100);
+  assert.deepEqual(one.latest.fails, ["floor"]);
+  const cost = scan(gains(10), rule, { minimum: 110 });
+  assert.equal(cost.latest.wins, 0);
+  assert.equal(cost.passed, 0);
+  const flat = scan(make(9));
+  assert.equal(flat.latest.winRate, 0);
+  assert.equal(flat.latest.wins, 0);
+  assert.equal(flat.latest.withoutTop, 0);
+});
+
+test("决策对未来修改不敏感，最多读最近二十笔，成交状态在事后另列", () => {
+  const before = gains(49);
+  const after = gains(87);
+  for (let i = 49; i < after.calendar.length; i++) quote(after, i, 10 - 0.01 * i);
+  const a = scan(before, { ...rule, entries: 24 });
+  const b = scan(after, { ...rule, entries: 24 });
+  assert.equal(a.sample.length, 20);
+  assert.equal(a.latest.n, 20);
+  assert.equal(a.sample[0].id, 5);
+  const evidence = ({ status, execution, ...x }) => x;
+  assert.deepEqual(b.decisions.slice(0, a.decisions.length).map(evidence), a.decisions.map(evidence));
+  assert.deepEqual(b.curve.slice(0, before.calendar.length), a.curve);
+  const q = workspace(after, {}, { end: before.calendar.at(-1) }).handle("screen", { ...rule, entries: 24 });
+  assert.deepEqual(q.focus, a);
+  assert.equal(q.focus.tail.filtered.from, before.calendar[32]);
+  assert.equal(q.focus.tail.filtered.opening, a.curve[31][1] * 100 + 10000);
+});
+
+test("分红、真实交易成本和遭遇跌停的退出沿用撮合账户，开仓名额不能拦截卖单", () => {
+  const d = gains(12);
+  div(d, 9, 11, 0.1);
+  quote(d, 10, 10.2, 10.2, { status: "down_locked", lower: 10.2 });
+  const r = scan(d, rule, { minimum: 2 });
+  assert.deepEqual(
+    r.orders.map((x) => x.status),
+    ["filled", "down_locked", "filled"],
+  );
+  assert.equal(r.trades.length, 1);
+  assert.equal(r.trades[0].reason, "hold");
+  assert.equal(r.trades[0].dividends, 90);
+  assert.equal(r.trades[0].commission, 4);
+  assert.equal(r.trades[0].pnl, 86);
+  assert.equal(r.filtered.realized, 86);
+  assert.equal(r.filtered.equity, 10086);
+});
+
+test("同池同日复算，缺区间、停牌、延迟数据各有原因，单只复核不串用账户", () => {
+  const d = gains(9);
+  for (const id of ["OLD", "LATE", "HALT", "FULL"]) {
+    d.instruments.push({ ...d.instruments[0], code: id, name: id, ...(id === "OLD" ? { end: d.calendar[7] } : {}) });
+    for (const b of d.bars.slice(0, id === "OLD" ? 8 : 9)) {
+      const bar = { ...b, code: id };
+      if (bar.date === d.calendar[8]) {
+        if (id === "HALT") {
+          bar.status = "suspended";
+          bar.volume = 0;
+        }
+        if (id === "LATE") bar.available_at = cutAt(bar.date, "21:00");
+      }
+      d.bars.push(bar);
+    }
+  }
+  const w = workspace(d);
+  const previous = structuredClone(w.result);
+  const progress = [];
+  const a = w.handle("screen", rule, (now, total) => progress.push([now, total]));
+  const get = (id) => a.rows.find((x) => x.code === id);
+  assert.deepEqual(progress.at(-1), [5, 5]);
+  assert.match(get("OLD").skipped, /区间/);
+  assert.equal(get("HALT").current.status, "missing");
+  assert.equal(get("LATE").current.status, "missing");
+  assert.equal(get("LATE").current.close, null);
+  assert.equal(get("FULL").current.status, "buy");
+  const detail = w.handle("screenDetail", { key: a.key, code: "FULL" });
+  assert.deepEqual(detail.decisions, a.focus.decisions);
+  assert.equal(detail.code, "FULL");
+  assert.deepEqual(w.result, previous);
+  assert.throws(() => w.handle("screenDetail", { key: a.key, code: "OLD" }), /变化/);
+  assert.throws(() => w.handle("screenDetail", { key: a.key, code, orders: [] }), /字段/);
+  w.handle("screen", { minimum: 7 });
+  assert.throws(() => w.handle("screenDetail", { key: a.key, code }), /变化/);
+  w.handle("blind", { date: d.calendar[6] });
+  assert.throws(() => w.handle("screen", rule), /盲复盘/);
+  assert.throws(() => w.handle("screenDetail", { key: a.key, code }), /盲复盘/);
+  w.handle("back");
+  const b = w.handle("screen", rule);
+  w.handle("run", w.result.request);
+  assert.throws(() => w.handle("screenDetail", { key: b.key, code }), /变化/);
+});
+
+test("校验门槛并拒绝伪造内容，不在短区间强算后段收益", () => {
+  assert.deepEqual(limits(), defaults);
+  assert.equal(limits({ minimum: "8" }).minimum, 8);
+  for (const bad of [
+    { minimum: 3 },
+    { minimum: 21 },
+    { floor: -1 },
+    { rate: 49 },
+    { rate: NaN },
+    { entries: 25 },
+    { drawdown: 0 },
+    { drawdown: 1.1 },
+    { entries: "" },
+    { future: true },
+    null,
+    [],
+    { minimum: null },
+  ]) {
+    assert.throws(() => limits(bad));
+  }
+  const r = scan(make(1));
+  assert.equal(r.tail, null);
+  assert.equal(r.current.status, "wait");
+  assert.equal(r.latest.n, 0);
+});
+
+test("当时证据独立于事后成交，跨行文本不会变成标签或表格公式，未运行和盲复盘均不能导出", () => {
+  const w = new Workspace();
+  const s = { ...w.handle("start"), view: "screen", screenPane: "proof", screenLog: "all", screen: w.handle("screen") };
+  const { rows, focus } = s.screen;
+  assert.equal(focus.filtered.winRate, null);
+  rows[0].name = '=1+3,<img src="x">';
+  rows.push({ code: "SHORT", name: "无行情", skipped: "<short>" });
+  const view = screenView(s);
+  assert.doesNotMatch(view, /<img|<short>/);
+  assert.match(view, /&lt;img/);
+  assert.match(view, /原策略近 12 笔/);
+  assert.doesNotMatch(view, /undefined|NaN/);
+  assert.doesNotMatch(screenSettings(), /undefined|NaN/);
+  s.screenPane = "compare";
+  assert.match(screenView(s), /暂无平仓/);
+  s.screenPane = "log";
+  assert.ok(!screenView(s).includes("undefined"));
+  const [head, ...pool] = csvRows(screenCSV(s, "pool"), "观察池");
+  assert.equal(pool.length, 4);
+  assert.ok(pool.every((r) => r.length === head.length));
+  assert.equal(pool[0][head.indexOf("名称")], "'" + rows[0].name);
+  assert.equal(pool[0][head.indexOf("筛选后胜率%")], "");
+  assert.equal(pool.at(-1)[head.indexOf("当前状态")], "未纳入");
+  const [cols, ...items] = csvRows(screenCSV(s, "log"), "明细");
+  assert.equal(items.length, focus.tested);
+  assert.equal(items.filter((r) => r[cols.indexOf("入场判断")] === "通过").length, focus.passed);
+  assert.ok(items.every((r) => r.length === cols.length && r[0] === s.screen.key));
+  for (const flag of ["dirty", "blind"]) {
+    assert.throws(() => screenCSV({ ...s, [flag]: true }, "pool"));
+    assert.doesNotMatch(screenView({ ...s, [flag]: true }), /原策略近/);
+  }
+  assert.throws(() => screenCSV(s, "unknown"));
+});
+
+test("持仓遇停牌时，交易仓位不覆盖行情状态，参考价不冒充收盘价", () => {
+  const d = demonstration();
+  const bar = d.bars.findLast((b) => b.code === "SAMPLE-1");
+  Object.assign(bar, { status: "suspended", volume: 0, open: bar.close, high: bar.close, low: bar.close });
+  const w = new Workspace();
+  w.handle("preview", d);
+  const s = { ...w.handle("accept"), view: "screen", screenPane: "proof", screen: w.handle("screen") };
+  assert.ok(s.screen.focus.current.qty > 0);
+  assert.equal(s.screen.focus.current.reason, "occupied");
+  assert.match(screenView(s), /今日停牌，仍有.+份模拟持仓/);
+  assert.match(screenView(s), /停牌参考价/);
+  assert.match(screenCSV(s, "pool"), /今日停牌，仍有/);
+});

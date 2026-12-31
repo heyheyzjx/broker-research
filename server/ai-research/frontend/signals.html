@@ -111,7 +111,7 @@
         .gauge-divider { display: none; }
     }
 </style>
-<link rel="stylesheet" href="/assets/signal-lab/lab.css?v=match1">
+<link rel="stylesheet" href="/assets/signal-lab/lab.css?v=screen1">
 <style>
     #signals-retry[hidden], #signals-mode[hidden], #legacy-signals[hidden], #investment-lab[hidden] {display:none}
     .research-entry {display:flex; width:fit-content; max-width:100%; gap:4px; padding:4px; margin:18px 0 3px;
@@ -1060,7 +1060,15 @@ window.addEventListener("DOMContentLoaded", async () => {
     let stopped = false, masked = false, started = false, opening = false, instance = null, epoch = 0;
     let lastCheck = Date.now();
     const timers = [];
-    const selected = () => location.hash === "#research";
+    const selected = () => ["#research", "#etf"].includes(location.hash);
+    let wasScreen = false;
+    function followView(view) {
+        const isScreen = view === "screen";
+        if (display() && selected() && (wasScreen || isScreen) && isScreen !== wasScreen) {
+            history.replaceState(history.state, "", isScreen ? "#etf" : "#research");
+        }
+        wasScreen = isScreen;
+    }
     const display = () => !stopped && !masked && !document.hidden;
     function startClassic() {
         if (started) {
@@ -1109,15 +1117,18 @@ window.addEventListener("DOMContentLoaded", async () => {
             return;
         }
         closeDrawer();
-        if (instance || opening) return;
+        if (instance || opening) {
+            if (location.hash === "#etf") instance?.enterScreen();
+            return;
+        }
         opening = true;
         lab.textContent = "正在载入投研实验室…";
         let worker;
         try {
-            const {launch} = await import("/assets/signal-lab/ui/app.js?v=match1");
+            const {launch} = await import("/assets/signal-lab/ui/app.js?v=screen1");
             if (!display() || !selected()) return;
-            worker = new Worker("/assets/signal-lab/worker.js?v=match1", {type:"module"});
-            instance = launch(lab, {worker, owner:"admin-" + owner});
+            worker = new Worker("/assets/signal-lab/worker.js?v=screen1", {type:"module"});
+            instance = launch(lab, {worker, owner:"admin-" + owner, startScreen:location.hash === "#etf", onView:followView});
         } catch {
             worker?.terminate();
             lab.textContent = "实验室加载失败。请刷新本页，或切回指标总览。";

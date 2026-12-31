@@ -3,7 +3,8 @@ import { researchModes, scenarios, icons, sections, names } from "./overview.js?
 
 export function appHeader(s) {
   const r = s.result;
-  const nav = Object.entries(sections)
+  const nav = btn("view", "ETF 筛选", {arg:"screen", icon:"eye", selected:s.view === "screen", disabled:s.blind}) +
+    Object.entries(sections)
     .map(([k, v]) =>
       btn("view", v, { arg: k, icon: icons[k], selected: k === s.view, disabled: s.blind && k !== "review" }),
     )
@@ -38,7 +39,7 @@ export function appHeader(s) {
       "</strong>" +
       icon("next", 16) +
       "</button></div>" +
-      label("标的", select("code", names(s), run.code, "研究标的")) +
+      label(s.view === "screen" ? "区间参照标的" : "标的", select("code", names(s), run.code, "研究标的")) +
       label("起始日", input("from", run.start, "回测起始日", "date")) +
       label("截止日", input("until", run.end, "观察截止日", "date")) +
       flex(
@@ -71,7 +72,7 @@ export function appHeader(s) {
   return top + (s.view === "library" ? "" : s.blind ? blind : head) + dirty;
 }
 export function innerTabs(s) {
-  if (s.view === "library" || s.view === "review") return "";
+  if (["library", "review", "screen"].includes(s.view)) return "";
   return s.view === "study"
     ? tabs(researchModes, s.tab, "tab", "sub-nav study-nav")
     : tabs(scenarios, ["relative", "sessions"].includes(s.tab) ? "overview" : s.tab === "rolling" ? "segments" : s.tab, "tab", "sub-nav");

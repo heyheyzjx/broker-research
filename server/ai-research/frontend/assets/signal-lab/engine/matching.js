@@ -25,6 +25,7 @@ export const reasons = {
   interval: "非复核日",
   edge: "等待重新触发",
   entered: "买入委托",
+  screened: "未通过低频筛选",
   retry: "卖单顺延",
   baseline: "买入持有",
 };
@@ -233,7 +234,7 @@ function exitReason(h, mark, i, cfg, signal) {
   if (i - h.index + 1 >= cfg.hold) return "hold";
   return null;
 }
-function accountDay(a, day, mark, signal, i, item, cfg, baseline, review, edge) {
+function accountDay(a, day, mark, signal, i, item, cfg, baseline, review, edge, allowEntry) {
   const { date, bar } = day;
   const row = { date, decision: "wait", reason: null, execution: null, order: null, income: 0, paid: 0, review };
   // Cash dated on a non-session is available at the next open. Same-day receipts arrive after trading.
@@ -302,6 +303,9 @@ function accountDay(a, day, mark, signal, i, item, cfg, baseline, review, edge) 
       else if (!review) reason = "interval";
       else if (!signal.qualified) reason = signal.rejection;
       else if (cfg.trigger === "edge" && !edge) reason = "edge";
+      // An optional research filter sees closed trades only. It cannot cancel an
+      // execution, suppress an exit, change the signal edge or affect the benchmark.
+      else if (allowEntry && !allowEntry(i, a.trades)) reason = "screened";
     }
     if (reason) row.reason = reason;
     else {
@@ -317,7 +321,7 @@ function accountDay(a, day, mark, signal, i, item, cfg, baseline, review, edge) 
 }
 
 // Simulate separate, fully funded accounts. No fills are synthesized at the end of the sample.
-export function simulate(prepared, cfg, start, end, { compact = false } = {}) {
+export function simulate(prepared, cfg, start, end, { compact = false, allowEntry } = {}) {
   const { tape, states, metrics } = prepared;
   const left = tape.dates.findIndex((d) => d >= start);
   const right = tape.dates.findLastIndex((d) => d <= end);
@@ -335,7 +339,7 @@ export function simulate(prepared, cfg, start, end, { compact = false } = {}) {
     const review = index >= cfg.offset && (index - cfg.offset) % cfg.interval === 0;
     const edge = review && signal.qualified && !priorQualified;
     if (review) priorQualified = signal.qualified;
-    const row = accountDay(a, day, metric.mark, signal, index, tape.item, cfg, false, review, edge);
+    const row = accountDay(a, day, metric.mark, signal, index, tape.item, cfg, false, review, edge, allowEntry);
     const bench = accountDay(base, day, metric.mark, signal, index, tape.item, cfg, true, true, true);
     row.benchmark = bench.equity;
     row.benchmarkPct = bench.equityPct;

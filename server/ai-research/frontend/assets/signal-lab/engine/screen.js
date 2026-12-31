@@ -1,0 +1,207 @@
+// A second cash account follows the same five layers. It may decline a new
+// entry at the close. Only the unfiltered account's already closed trades are
+// samples; the filter cannot select its own winners or suppress a sell.
+import { check, fields, integer, codeOf, idFor, round } from "./common.js";
+import { tradeSummary, performance } from "./analytics.js?v=groups1";
+import { simulate } from "./matching.js?v=screen1";
+import { accountWindow } from "./segments.js?v=groups1";
+
+export const sampleSize = 20;
+export const criteria = {
+  minimum: ["最少平仓笔数", 4, sampleSize, 12],
+  rate: ["最低胜率 (%)", 50, 100, 60],
+  floor: ["95% 区间下限要求 (%)", 0, 95, 40],
+  drawdown: ["原策略当前回撤上限 (%)", 1, 100, 15],
+  entries: ["每 252 日最多开仓", 1, 24, 6],
+};
+export const defaults = Object.fromEntries(Object.entries(criteria).map(([k, spec]) => [k, spec[3]]));
+
+export function limits(input = {}) {
+  fields(input, Object.keys(criteria), "低频筛选");
+  return Object.fromEntries(
+    Object.entries(criteria).map(([key, [title, lo, hi, value]]) => [
+      key,
+      integer(Object.hasOwn(input, key) ? input[key] : value, lo, hi, title),
+    ]),
+  );
+}
+
+function evidence(trades, closed) {
+  const sample = trades.slice(Math.max(0, closed - sampleSize), closed);
+  const { n, wins, winRate, interval, pnl, removed, withoutTop } = tradeSummary(sample, 1);
+  return {
+    n,
+    wins,
+    winRate,
+    interval,
+    pnl,
+    removed,
+    withoutTop,
+    firstExit: sample[0]?.exit ?? null,
+    lastExit: sample.at(-1)?.exit ?? null,
+  };
+}
+
+function decision(day, sample, entries, rule) {
+  const fails = [];
+  if (sample.n < rule.minimum) fails.push("minimum");
+  if (sample.n) {
+    if (sample.wins * 100 < rule.rate * sample.n) fails.push("rate");
+    if (sample.interval[0] < rule.floor) fails.push("floor");
+    if (sample.withoutTop <= 0) fails.push("profit");
+  }
+  const drawdown = Math.abs(day.drawdown);
+  if (drawdown > rule.drawdown) fails.push("drawdown");
+  if (entries >= rule.entries) fails.push("entries");
+  return { date: day.date, ...sample, drawdown, entries, fails };
+}
+
+// At close i, only entries in [i-250,i] can share a 252-session window
+// with tomorrow's opening fill. The pending order is not an opening fill.
+function recentBuys(closed, openDate, dayIndex, i) {
+  const inRange = (date) => i + 1 - dayIndex.get(date) < 252;
+  let count = openDate && inRange(openDate) ? 1 : 0;
+  for (let k = closed.length - 1; k >= 0 && inRange(closed[k].entry); k--) count++;
+  return count;
+}
+
+function replay(lab, request, rule, detail) {
+  const { start, end, settings } = request;
+  const prepared = lab.prepare(request);
+  const reference = lab.quick(request, prepared);
+  const dayIndex = new Map(reference.days.map((d, i) => [d.date, i]));
+  const records = [];
+  let lastClosed = -1,
+    sample,
+    tested = 0,
+    passed = 0;
+  function evaluate(i, closed, open = null) {
+    const day = reference.days[i];
+    if (day.closed !== lastClosed) {
+      sample = evidence(reference.trades, day.closed);
+      lastClosed = day.closed;
+    }
+    return decision(day, sample, recentBuys(closed, open, dayIndex, i), rule);
+  }
+  const account = simulate(prepared, settings, start, end, {
+    compact: true,
+    allowEntry(i, closed) {
+      const proof = evaluate(i, closed);
+      const pass = proof.fails.length === 0;
+      if (detail) records.push({ ...proof, index: i });
+      tested++;
+      if (pass) passed++;
+      return pass;
+    },
+  });
+  const last = account.days.at(-1);
+  const order = last.order ? account.orders[last.order - 1] : null;
+  const latest = evaluate(last.index, account.trades, last.entry);
+  const pending = order?.status === "pending" ? order : null;
+  const status =
+    pending?.side === "sell"
+      ? "sell"
+      : ["unavailable", "suspended"].includes(last.status)
+        ? "missing"
+        : pending?.side === "buy"
+          ? "buy"
+          : last.qty
+            ? "hold"
+            : "wait";
+  const current = {
+    status,
+    pending,
+    quote: last.status,
+    reason: last.reason,
+    qualified: last.qualified,
+    rejection: last.rejection,
+    nextReviewIn: last.nextReviewIn,
+    qty: last.qty,
+    close: last.close,
+    review: last.review,
+    cooldown: last.cooldown,
+  };
+  const summary = {
+    code: request.code,
+    latest,
+    current,
+    tested,
+    passed,
+    base: reference.stats,
+    filtered: performance(account, settings.capital),
+  };
+  if (!detail) return summary;
+  // Account windows include the opening lot. Results inside the last third
+  // are a retrospective cross-check and are never used by the entry test.
+  const tail = Math.floor((account.days.length * 2) / 3);
+  const window = (r) => accountWindow({ ...r, request }, tail);
+  const decisions = records.map(({ index, ...record }) => {
+    const day = account.days[index];
+    const order = day.order ? account.orders[day.order - 1] : null;
+    return {
+      ...record,
+      status: order?.status ?? day.reason,
+      order: order?.id ?? null,
+      execution: order?.execution ?? null,
+      qty: order?.qty ?? null,
+    };
+  });
+  return {
+    ...summary,
+    sample: reference.trades.slice(-sampleSize),
+    checks: prepared.states[reference.preheat + last.index].checks,
+    tail: tail ? { base: window(reference), filtered: window(account) } : null,
+    curve: account.days.map((d, i) => [d.date, d.equityPct, reference.days[i].equityPct]),
+    decisions,
+    trades: account.trades,
+    orders: account.orders,
+    difference: round(summary.filtered.returnPct - summary.base.returnPct),
+  };
+}
+
+function align(lab, result, code) {
+  const req = lab.request({ ...result.request, code });
+  check(
+    req.start === result.from && req.end === result.to,
+    "有效区间 " + req.start + " 至 " + req.end + "，与研究区间不一致",
+  );
+  return req;
+}
+
+// The caller only supplies limits. Identity, prices, and every date come from
+// the active validated run. A detail request cannot substitute its own result.
+const latest = new WeakMap();
+export function screen(lab, result, input, progress = () => {}) {
+  const rule = limits(input);
+  const key = idFor(["etf-screen/1", result.stamp.runId, lab.info.dataId, rule]);
+  const rows = [];
+  lab.work = 0;
+  let focus;
+  for (const { code, name } of lab.info.summaries) {
+    try {
+      const req = align(lab, result, code);
+      const row = replay(lab, req, rule, code === result.code);
+      if (code === result.code) {
+        focus = row;
+        const { latest, current, base, filtered, tested, passed } = row;
+        rows.push({ code, name, latest, current, base, filtered, tested, passed });
+      } else rows.push({ ...row, name });
+    } catch (error) {
+      if (error.name !== "ResearchError" || code === result.code) throw error;
+      rows.push({ code, name, skipped: error.message });
+    }
+    progress(rows.length, lab.info.summaries.length);
+  }
+  check(focus, "请重新选择研究标的");
+  latest.set(result, { key, rule: { ...rule }, codes: new Set(rows.filter((r) => !r.skipped).map((r) => r.code)) });
+  return { key, rule, rows, focus };
+}
+
+export function screenDetail(lab, result, input) {
+  fields(input, ["key", "code"], "标的复核");
+  const current = latest.get(result);
+  const code = codeOf(input.code, "标的");
+  check(current && current.key === input.key && current.codes.has(code), "筛选结果已变化，请重新运行筛选");
+  lab.work = 0;
+  return replay(lab, align(lab, result, code), current.rule, true);
+}

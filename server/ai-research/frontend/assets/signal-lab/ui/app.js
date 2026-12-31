@@ -6,7 +6,7 @@ import { csv, fileNames } from "../engine/csv.js";
 
 import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=decisions1";
 import { h, num, compact, icon, flex, heading, note, table, jump, input, label, toggle, tag, btn } from "./elements.js";
-import { appHeader, innerTabs, helpPane } from "./header.js?v=guide1";
+import { appHeader, innerTabs, helpPane } from "./header.js?v=screen1";
 import { focusTool, guidePane, question, showTools } from "./questions.js?v=match1";
 import { holdingCSV, holdingLocation } from "./holdings.js";
 import { relativeView, relativeCSV } from "./relative.js?v=sessions1";
@@ -47,8 +47,9 @@ import { exitsCSV, sameGroups } from "./exits.js";
 import { decisionsCSV } from "./decisions.js";
 import { disagreementCSV } from "./disagreement.js";
 
-export function launch(root, { worker, owner, offline = false }) {
+export function launch(root, { worker, owner, offline = false, startScreen = false, onView = null }) {
   const book = localBook(owner);
+  let screenUI, screenRule;
   const s = {
     offline,
     loading: true,
@@ -184,6 +185,7 @@ export function launch(root, { worker, owner, offline = false }) {
     if (plot.clientWidth > 0) draw(plot, s);
   }
   function frame() {
+    if (s.view === "screen") return screenUI.screenView(s);
     if (s.view === "study" && s.tab === "levels") return levelView(s);
     if (s.view === "study" && s.tab === "cohorts") return cohortView(s);
     if (s.view === "study") return s.tab === "events" ? events(s) : s.tab === "scan" ? scan(s) : design(s);
@@ -201,6 +203,7 @@ export function launch(root, { worker, owner, offline = false }) {
   }
   function render(move = false) {
     observer.disconnect();
+    const scroll = $(".etf-items")?.scrollTop || 0;
     stage.innerHTML =
       appHeader(s) +
       innerTabs(s) +
@@ -222,6 +225,11 @@ export function launch(root, { worker, owner, offline = false }) {
       const overflow = active.getBoundingClientRect().right - menu.getBoundingClientRect().right;
       if (overflow > 0) menu.scrollLeft += overflow + 12;
     }
+    if (s.view === "screen" && !s.dirty) {
+      screenUI.filterDirectory(stage);
+      $(".etf-items").scrollTop = scroll;
+    }
+    onView?.(s.view);
     refreshPlot();
     if (move) root.scrollIntoView({ block: "start" });
   }
@@ -232,6 +240,7 @@ export function launch(root, { worker, owner, offline = false }) {
   }
   function markDirty() {
     s.dirty = true;
+    if (s.view === "screen") $(".lab-view").innerHTML = frame();
     const el = $("[data-dirty]");
     if (el) el.hidden = false;
     root.querySelectorAll(".formula-row .numeric").forEach((e) => (e.textContent = "待计算"));
@@ -280,6 +289,10 @@ export function launch(root, { worker, owner, offline = false }) {
   function activate(result, importedNotes = null, analysis = null) {
     s.loading = false;
     s.blind = false;
+    s.screen = null;
+    s.screenPane = "proof";
+    s.screenLog = "all";
+    s.screenSearch = s.screenFilter = "";
     s.result = result;
     s.restoredWindow = analysis;
     s.info ??= {};
@@ -405,10 +418,25 @@ export function launch(root, { worker, owner, offline = false }) {
       return readRecipe(row.recipe);
     });
   }
+  async function runScreen(rule) {
+    cleanOnly();
+    check(!s.blind, "请先结束盲复盘");
+    screenUI ??= await import("./screen.js?v=screen1");
+    const report = await compute("screen", rule);
+    s.screen = report;
+    screenRule = report.rule;
+    s.screenSearch = s.screenFilter = "";
+    s.screenLog = "all";
+    clearPage();
+  }
   async function openTab(view, tab, move = false, tool = null) {
     const previous = s.tab;
     if (view !== "review") check(!s.blind, "请先结束盲复盘");
-    const mode = tab || { study: "editor", backtest: "overview", review: "trades", library: "plans" }[view];
+    const mode = tab || { screen:"screen", study: "editor", backtest: "overview", review: "trades", library: "plans" }[view];
+    if (view === "screen") {
+      cleanOnly();
+      if (!s.screen) await runScreen(screenRule);
+    }
     if (mode === "outcomes" || mode === "holdings") check(!s.blind, "请先结束盲复盘");
     if (view === "backtest" && mode === "sessions" && !s.sessionReport)
       s.sessionReport = await compute("sessions");
@@ -441,12 +469,14 @@ export function launch(root, { worker, owner, offline = false }) {
     }
   }
   async function rerun(req) {
+    const screening = s.view === "screen";
     const result = await compute("run", req);
     close();
     activate(result);
     s.view = "backtest";
     s.tab = "overview";
     render(true);
+    if (screening) await openTab("screen", null, true);
     toast("回测完成 · " + result.days.length + " 个交易日，" + result.trades.length + " 笔已平仓");
   }
   async function group() {
@@ -509,6 +539,7 @@ export function launch(root, { worker, owner, offline = false }) {
     if (!date) return;
     const val = await compute("blind", { date });
     s.blind = true;
+    s.screen = null;
     s.trace = null;
     s.sessionReport = null;
     s.timing.data = s.vintages.data = s.capital.data = null;
@@ -1153,7 +1184,42 @@ export function launch(root, { worker, owner, offline = false }) {
     }
     go(index);
   }
+  async function screenAction(act, arg) {
+    cleanOnly();
+    check(!s.blind && s.screen && s.view === "screen", "请先运行 ETF 筛选");
+    const {key, focus} = s.screen;
+    switch (act) {
+      case "etf-settings":
+      case "etf-defaults":
+        return modal("低频入场条件",screenUI.screenSettings(act === "etf-defaults" ? undefined : screenRule),"etf");
+      case "etf-export":
+        return download((arg === "log" ? focus.code + "-逐次复核" : "ETF观察池") + "-" + key + ".csv",
+          screenUI.screenCSV(s,arg), "text/csv;charset=utf-8");
+      case "etf-choose":
+        if (focus.code !== arg) s.screen.focus = await compute("screenDetail", { key, code:arg });
+        break;
+      case "etf-pane":
+        s.screenPane = arg;
+        break;
+      case "etf-log":
+        s.screenLog = arg;
+        break;
+      case "etf-review":
+        if (focus.code !== s.result.code) activate(await compute("run", {...s.result.request,code:focus.code}));
+        return jumpDate(arg);
+      default:
+        return;
+    }
+    clearPage();
+    render();
+    const el = $(".etf-right");
+    if (act === "etf-choose" && el.getBoundingClientRect().top > innerHeight * .55)
+      el.scrollIntoView({block:"start"});
+    const current = el.querySelector('[data-act="' + act + '"][aria-pressed="true"]');
+    current?.focus({preventScroll:true});
+  }
   async function action(act, arg) {
+    if (act.startsWith("etf-")) return screenAction(act,arg);
     switch (act) {
       case "close":
         return close();
@@ -1389,6 +1455,12 @@ export function launch(root, { worker, owner, offline = false }) {
         return;
       }
       case "page":
+        if (s.view === "screen" && s.screenPane === "log" && !s.dirty && !currentModal) {
+          s.page = Number(arg);
+          render();
+          $(".etf-right").scrollIntoView({block:"start"});
+          return;
+        }
         if (s.view === "backtest" && s.tab === "freeze" && s.extension && !currentModal) {
           s.page = Number(arg);
           render();
@@ -2195,6 +2267,14 @@ export function launch(root, { worker, owner, offline = false }) {
     }
   }
   async function submit(form) {
+    if (form.dataset.form === "etf-settings") {
+      check(currentModal === "etf" && s.view === "screen","请先打开筛选条件");
+      await runScreen(Object.fromEntries(new FormData(form)));
+      close();
+      render();
+      toast("已按新条件重新计算观察池");
+      return;
+    }
     if (form.dataset.form === "note") {
       const read = (k) => form.querySelector('[data-input="note~' + k + '"]').value;
       const date = noteDate();
@@ -2243,6 +2323,12 @@ export function launch(root, { worker, owner, offline = false }) {
   on(root, "submit", (e) => {
     e.preventDefault();
     guard(() => submit(e.target));
+  });
+  on(root, "input", (e) => {
+    if (s.view !== "screen" || !e.target.matches("[data-etf-query],[data-etf-state]")) return;
+    s.screenSearch = $("[data-etf-query]").value;
+    s.screenFilter = $("[data-etf-state]").value;
+    screenUI.filterDirectory(stage);
   });
   on(root, "click", (e) => {
     const node = e.target.closest("[data-act]");
@@ -2305,9 +2391,15 @@ export function launch(root, { worker, owner, offline = false }) {
     on(root, event, (e) => {
       if (drag === e.pointerId) drag = null;
     });
-  guard(async () => setup(await compute("start")));
+  guard(async () => {
+    setup(await compute("start"));
+    if (startScreen) await openTab("screen");
+  });
   return {
     dismiss: close,
+    enterScreen() {
+      if (s.view !== "screen") guard(() => openTab("screen"));
+    },
     destroy() {
       controller.abort();
       observer.disconnect();
