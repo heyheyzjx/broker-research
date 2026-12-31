@@ -27,10 +27,18 @@ function extraFromEnv(value: string | undefined): Record<string, unknown> | unde
   }
 }
 
-function reasoningTokensFromEnv(value: string | undefined): number | undefined {
+function reasoningTokensFromEnv(value: string | undefined, name = "LLM_REASONING_TOKENS"): number | undefined {
   if (!value) return undefined;
-  if (!/^\d+$/.test(value)) throw new Error("LLM_REASONING_TOKENS must be a non-negative integer, e.g. 4000");
+  if (!/^\d+$/.test(value)) throw new Error(`${name} must be a non-negative integer, e.g. 4000`);
   return Number(value);
+}
+
+export const TEXT_GATEWAY = "text-gateway";
+
+function textEndpoint(value: string): boolean {
+  if (!/^https?:\/\/[^/?#\s]+/i.test(value) || /[\\\s?#]/.test(value) || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return !url.username && !url.password;
 }
 
 export const MODELS: Record<string, ModelSpec> = {
@@ -45,7 +53,20 @@ export const MODELS: Record<string, ModelSpec> = {
   },
   // The pack's named presets, each with its own address and key.
   ...Object.fromEntries(Object.entries(PRESETS).map(([key, preset]) => [key, { key, ...preset }])),
+  // Keep the opt-in key registered even when a worker lacks a setting. An unregistered
+  // selection falls back to the site's default, which could send text to a different provider.
+  [TEXT_GATEWAY]: {
+    key: TEXT_GATEWAY, service: "llm", baseUrlEnv: "TEXT_LLM_BASE_URL", apiKeyEnv: "TEXT_LLM_API_KEY",
+    get model() { return process.env.TEXT_LLM_MODEL?.trim() ?? ""; },
+    get reasoningTokens() { return reasoningTokensFromEnv(process.env.TEXT_LLM_REASONING_TOKENS, "TEXT_LLM_REASONING_TOKENS"); },
+    jsonMode: true, vision: false,
+  },
 };
+
+export function textGatewayConfigured(): boolean {
+  const spec = MODELS[TEXT_GATEWAY]!;
+  return !!(spec.model && textEndpoint(credential("models", spec.baseUrlEnv) ?? "") && credential("models", spec.apiKeyEnv));
+}
 
 export type ContentPart = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 
@@ -211,9 +232,18 @@ async function chatOnce<S extends z.ZodType>(opts: ChatJsonOptions<S>, circuit =
   if (!config.modelCallsEnabled) throw new ModelUnavailableError("Model calls are disabled (MODEL_CALLS_ENABLED=false)");
   const baseUrl = credential("models", spec.baseUrlEnv);
   const apiKey = credential("models", spec.apiKeyEnv);
-  if (!baseUrl || !apiKey || !spec.model) throw new ModelUnavailableError(`Model ${opts.model} is not configured (${spec.baseUrlEnv}, ${spec.apiKeyEnv}${spec.key === "default" ? ", LLM_MODEL" : ""})`);
+  if (!baseUrl || !apiKey || !spec.model || (spec.key === TEXT_GATEWAY && !textEndpoint(baseUrl))) {
+    const modelEnv = spec.key === "default" ? ", LLM_MODEL" : spec.key === TEXT_GATEWAY ? ", TEXT_LLM_MODEL" : "";
+    throw new ModelUnavailableError(`Model ${opts.model} is not configured (${spec.baseUrlEnv}, ${spec.apiKeyEnv}${modelEnv})`);
+  }
+  if (spec.key === TEXT_GATEWAY && Array.isArray(opts.user) && opts.user.some(part => part.type === "image_url")) {
+    throw new ModelUnavailableError("The text gateway cannot process images");
+  }
 
   const { request, temperature, maxTokens, userText } = requestFor(opts, spec);
+  if (spec.key === TEXT_GATEWAY && !Number.isSafeInteger(maxTokens)) {
+    throw new ModelUnavailableError("Invalid output limit, check TEXT_LLM_REASONING_TOKENS");
+  }
   const timeoutMs = opts.timeoutMs ?? (circuit ? FAILOVER_TIMEOUT_MS : TIMEOUT_MS);
   let permit: CircuitPermit;
   const body: Record<string, unknown> = {
@@ -239,6 +269,7 @@ async function chatOnce<S extends z.ZodType>(opts: ChatJsonOptions<S>, circuit =
       try {
         res = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
           method: "POST",
+          ...(spec.key === TEXT_GATEWAY ? { redirect: "error" as const } : {}),
           headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
           body: JSON.stringify(body),
           signal: AbortSignal.timeout(timeoutMs),
@@ -282,8 +313,10 @@ async function chatOnce<S extends z.ZodType>(opts: ChatJsonOptions<S>, circuit =
   } catch (error) {
     // Unusable output: record it and let a later attempt pay for a fresh answer. A reasoning model that
     // reasoned up to the output limit leaves an empty or cut-off answer; say so, and where to give it room.
+    const hint = spec.key === "default" ? "LLM_REASONING_TOKENS"
+      : spec.key === TEXT_GATEWAY ? "TEXT_LLM_REASONING_TOKENS" : `reasoningTokens on preset ${spec.key}`;
     const detail = response.choices?.[0]?.finish_reason === "length"
-      ? `output token limit reached (finish_reason=length): a reasoning model may have spent it reasoning; give it room with ${spec.key === "default" ? "LLM_REASONING_TOKENS" : `reasoningTokens on preset ${spec.key}`}. ${String(error)}`
+      ? `output token limit reached (finish_reason=length): a reasoning model may have spent it reasoning; give it room with ${hint}. ${String(error)}`
       : String(error);
     await rejectReceivedResponse(receipt.receiptId, `unusable output: ${detail.slice(0, 500)}`);
     throw new ModelOutputError(`Model ${opts.model} returned unusable output for ${opts.subject}: ${detail.slice(0, 300)}`, receipt.receiptId);
