@@ -152,6 +152,27 @@ def exercise(page, base):
     act("etf-pane", "compare").click()
     expect(board.locator(".etf-right")).to_contain_text("暂无平仓")
     expect(board.locator(".etf-plot path").last).to_be_visible()
+    check = board.locator("details.etf-neighbors")
+    expect(check).to_have_count(0)
+    act("etf-neighbors").click()
+    expect(check.locator("tbody tr")).to_have_count(11)
+    expect(check.locator("summary")).to_be_focused()
+    expect(check).to_contain_text("1 种改变截止日状态")
+    one_exit = check.locator("tbody tr").nth(1)
+    expect(one_exit.locator("td").nth(2)).to_have_text("2 / 1")
+    expect(one_exit.locator("small")).to_have_text("20.7–100.0%")
+    trials = downloaded("neighbors")
+    assert len(trials) == 11 and {r["筛选标识"] for r in trials} == {pool[0]["筛选标识"]}
+    assert trials[0]["扣费后胜率%"] == "" and trials[0]["截止日状态"] == "模拟持仓"
+    assert trials[2]["新值"] == "13" and trials[2]["截止日状态"] == "继续观察"
+    assert trials[2]["首次分歧"] == "2025-04-03"
+    for width in [320, 390, 1280]:
+        page.set_viewport_size({"width": width, "height": 880})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
+        assert check.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), width
+        assert check.locator("tbody th span").evaluate_all(
+            "items=>items.every(e=>e.offsetHeight < 1.5 * parseFloat(getComputedStyle(e).lineHeight))"
+        )
     review = board.locator("details.etf-entry-review")
     review.locator("summary").click()
     expect(review.locator("tbody tr")).to_have_count(4)

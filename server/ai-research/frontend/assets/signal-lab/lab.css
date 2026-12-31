@@ -3007,6 +3007,8 @@
 .siglab .etf-layout { display:grid; grid-template-columns: minmax(238px, 25%) minmax(0, 1fr); align-items:start; gap:var(--gap); }
 .siglab .etf-board .lab-heading h3 { font-size:19px; }
 .siglab .etf-board > .lab-heading { margin: 7px 3px 16px; }
+.siglab .etf-neighbors th span { display:inline-block; white-space:nowrap; }
+.siglab .etf-neighbors td small { display:block; color:#4d607f; font-size:12px; }
 .siglab .etf-line, .siglab .etf-actions { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
 .siglab .etf-board .etf-line h3 { overflow-wrap:anywhere; }
 .siglab .etf-line small { letter-spacing:0; font-weight:500; }

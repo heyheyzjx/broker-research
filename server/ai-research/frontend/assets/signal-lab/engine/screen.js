@@ -79,9 +79,12 @@ export function evidenceReader(reference, rule) {
 }
 
 export function pairedAccounts(lab, request, rule, detail) {
-  const { start, end, settings } = request;
   const prepared = lab.prepare(request);
   const reference = lab.quick(request, prepared);
+  return filteredAccount(prepared, reference, request, rule, detail);
+}
+
+function filteredAccount(prepared, reference, { start, end, settings }, rule, detail) {
   const dayIndex = new Map(reference.days.map((d, i) => [d.date, i]));
   const records = [];
   let tested = 0,
@@ -289,4 +292,36 @@ export function activeScreen(lab, result, input) {
 export function screenDetail(lab, result, input, closing = false) {
   const { request, rule } = activeScreen(lab, result, input);
   return replay(lab, request, rule, true, closing);
+}
+
+// Change one integer by one step. The unfiltered observations are identical across
+// trials. All positions, cooldowns, entry counts and cash must start fresh each time.
+export function screenNeighbors(lab, result, input, progress = () => {}) {
+  const { request, rule } = activeScreen(lab, result, input);
+  const baseline = pairedAccounts(lab, request, rule, false);
+  const { prepared, reference } = baseline;
+  const cases = [{ field: null, value: null }];
+  for (const [field, [, lo, hi]] of Object.entries(criteria)) {
+    for (const value of [rule[field] - 1, rule[field] + 1]) {
+      if (value >= lo && value <= hi) cases.push({ field, value });
+    }
+  }
+  const rows = cases.map(({ field, value }, i) => {
+    const { account, tested, passed } = field
+      ? filteredAccount(prepared, reference, request, { ...rule, [field]: value }, false)
+      : baseline;
+    // Before the first differing gate decision both accounts must follow the same
+    // path. A passed check can still produce an unfilled or zero-quantity order.
+    const first = account.days.find(
+      (day, j) => (day.reason === "screened") !== (baseline.account.days[j].reason === "screened"),
+    );
+    const p = performance(account, request.settings.capital);
+    progress(i + 1, cases.length);
+    return {
+      field, value, first: first?.date ?? null, tested, passed, status: closeStatus(account.days.at(-1)),
+      entries: p.n + Number(p.qty > 0), closed: p.n, wins: p.wins, winRate: p.winRate,
+      interval: p.interval, returnPct: p.returnPct, drawdown: p.drawdown,
+    };
+  });
+  return { key: input.key, code: request.code, rows };
 }

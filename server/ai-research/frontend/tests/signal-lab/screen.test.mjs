@@ -24,6 +24,69 @@ function workspace(data, cfg = {}, extra = {}) {
 const rule = { minimum: 4, entries: 1 };
 const scan = (data, opts = rule, cfg = {}) => workspace(data, cfg).handle("screen", opts).focus;
 
+test("相邻门槛单独重跑撮合，逐项核对首次分歧和账户，不改变原筛选及冻结", () => {
+  const w = workspace(gains(41));
+  const scan = w.handle("closingScreen", rule);
+  const current = { key: scan.key, code: scan.focus.code };
+  const snapshot = w.handle("saveScreen", current);
+  const progress = [];
+  const trial = w.handle("screenNeighbors", current, (n, total) => progress.push([n, total]));
+  assert.equal(trial.rows.length, 9); // minimum and entries are at their lower bounds
+  assert.deepEqual(progress, trial.rows.map((_, i) => [i + 1, 9]));
+  assert.equal(trial.rows[0].field, null);
+  assert.ok(trial.rows.some((r) => r.first));
+  assert.ok(trial.rows.some((r) => r.field && !r.first));
+  const independent = workspace(gains(41));
+  for (const r of trial.rows) {
+    const limits = r.field ? { ...scan.rule, [r.field]: r.value } : scan.rule;
+    const other = independent.handle("closingScreen", limits).focus;
+    const before = scan.focus.decisions;
+    const first = before.find((d, i) => Boolean(d.fails.length) !== Boolean(other.decisions[i]?.fails.length));
+    const p = other.filtered;
+    assert.deepEqual(r, {
+      field: r.field, value: r.value, first: first?.date ?? null,
+      tested: other.tested, passed: other.passed, status: other.current.status,
+      entries: p.n + Number(p.qty > 0), closed: p.n, wins: p.wins, winRate: p.winRate, interval: p.interval,
+      returnPct: p.returnPct, drawdown: p.drawdown,
+    });
+  }
+  assert.deepEqual(w.handle("saveScreen", current), snapshot);
+  assert.deepEqual(w.handle("closingDetail", current), scan.focus);
+  assert.throws(() => w.handle("screenNeighbors", { ...current, rule }));
+  assert.throws(() => w.handle("screenNeighbors", { ...current, code: "OTHER" }));
+  const upper = w.handle("closingScreen", { minimum: 20, floor: 95, rate: 100, drawdown: 100, entries: 24 });
+  assert.throws(() => w.handle("screenNeighbors", current));
+  const edge = w.handle("screenNeighbors", { ...current, key: upper.key });
+  assert.equal(edge.rows.length, 6);
+  assert.ok(edge.rows.slice(1).every((r) => r.value === upper.rule[r.field] - 1));
+});
+
+test("门槛对照只按需计算，零平仓的胜率留空，旧标的、旧设置和盲复盘都不得导出", () => {
+  const w = workspace(gains(5));
+  const screen = w.handle("closingScreen", {});
+  const s = { result: w.full, info: w.lab.info, view: "screen", screen };
+  assert.throws(() => screenCSV(s, "neighbors"));
+  const report = w.handle("screenNeighbors", { key: screen.key, code: screen.focus.code });
+  screen.focus.neighbors = report;
+  const [header, ...rows] = csvRows(screenCSV(s, "neighbors"), "门槛敏感性");
+  assert.equal(rows.length, 11);
+  assert.equal(rows[0][header.indexOf("调整项")], "当前设置");
+  for (const row of rows) {
+    assert.equal(row.length, header.length);
+    assert.equal(row[header.indexOf("标的")], screen.focus.code);
+    assert.equal(row[header.indexOf("扣费后胜率%")], "");
+    assert.equal(row[header.indexOf("95%下限%")], "");
+    assert.equal(row[header.indexOf("平仓笔数")], "0");
+  }
+  for (const invalid of [{ blind: true }, { dirty: true }, { view: "replay" }]) {
+    assert.throws(() => screenCSV({ ...s, ...invalid }, "neighbors"));
+  }
+  for (const mismatch of [{ code: "OTHER" }, { key: "old" }]) {
+    screen.focus.neighbors = { ...report, ...mismatch };
+    assert.throws(() => screenCSV(s, "neighbors"));
+  }
+});
+
 test("原策略平仓按买入信号日逐笔对照，重复触发、未成交和未平仓不冒充交易", () => {
   const d = gains(17);
   quote(d, 12, 9.9);
