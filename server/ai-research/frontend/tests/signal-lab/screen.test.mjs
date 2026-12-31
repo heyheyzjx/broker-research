@@ -5,6 +5,7 @@ import { limits, defaults } from "../../assets/signal-lab/engine/screen.js";
 import { make, strategy, quote, code, div } from "./fixture.mjs";
 import { cutAt } from "../../assets/signal-lab/engine/common.js";
 import { demonstration } from "../../assets/signal-lab/engine/demo.js";
+import { template } from "../../assets/signal-lab/engine/templates.js";
 import { screenView, screenCSV, screenSettings } from "../../assets/signal-lab/ui/screen.js";
 import { csvRows } from "../../assets/signal-lab/engine/csv.js";
 
@@ -22,6 +23,75 @@ function workspace(data, cfg = {}, extra = {}) {
 }
 const rule = { minimum: 4, entries: 1 };
 const scan = (data, opts = rule, cfg = {}) => workspace(data, cfg).handle("screen", opts).focus;
+
+test("原策略平仓按买入信号日逐笔对照，重复触发、未成交和未平仓不冒充交易", () => {
+  const d = gains(17);
+  quote(d, 12, 9.9);
+  quote(d, 14, 10);
+  quote(d, 16, 10);
+  const w = workspace(d);
+  const before = w.handle("screen", rule);
+  const s = { result: w.full, info: w.lab.info, view: "screen", screen: w.handle("closingScreen", rule) };
+  const { entryReview: review, decisions } = s.screen.focus;
+  assert.equal(review.deals.length, 7);
+  assert.equal(review.unmatched, decisions.length - 7);
+  assert.deepEqual(review.sections.map((r) => [r.group, r.n, r.wins, r.flat, r.losses, r.pnl, r.withoutTop]), [
+    ["allowed", 1, 1, 0, 0, 200, 0],
+    ["rejected", 2, 0, 1, 1, -100, -100],
+    ["early", 4, 4, 0, 0, 800, 600],
+    ["absent", 0, 0, 0, 0, 0, 0],
+  ]);
+  assert.deepEqual(decisions, before.focus.decisions);
+  assert.deepEqual(w.handle("screen", rule), before);
+  assert.equal(before.focus.entryReview, undefined);
+  assert.match(screenView({ ...s, screenPane: "compare" }), /原策略后来盈利 0 笔、持平 1 笔、亏损 1 笔/);
+  s.screen.rows[0].name = "=formula";
+  const [head, ...rows] = csvRows(screenCSV(s, "entries"), "逐笔对照");
+  assert.equal(rows.length, w.full.trades.length);
+  for (const [i, t] of w.full.trades.entries()) {
+    const row = rows[i];
+    assert.equal(row.length, head.length);
+    assert.equal(row[head.indexOf("名称")], "'=formula");
+    assert.equal(row[head.indexOf("原策略买入信号日")], t.signal);
+    assert.equal(row[head.indexOf("原策略买入日")], t.entry);
+    assert.equal(row[head.indexOf("原策略卖出日")], t.exit);
+    assert.equal(Number(row[head.indexOf("原策略净盈亏")]), t.pnl);
+    assert.equal(decisions[review.deals[i].index].date, t.signal);
+  }
+  assert.equal(rows[0][head.indexOf("原策略平仓样本")], "0");
+  assert.equal(rows[4][head.indexOf("信号日判断")], "放行");
+  assert.throws(() => screenCSV({ ...s, blind: true }, "entries"));
+  assert.throws(() => screenCSV({ ...s, dirty: true }, "entries"));
+});
+
+test("筛选账户未判断的平仓保留空白，互换标的、换参数和盲复盘不沿用旧账", () => {
+  const w = new Workspace();
+  w.handle("start");
+  w.handle("run", { ...template("momentum"), code: "SAMPLE-1" });
+  const screen = w.handle("closingScreen");
+  const query = { key: screen.key, code: screen.focus.code };
+  assert.deepEqual(w.handle("closingDetail", query), screen.focus);
+  assert.equal(w.handle("closingDetail", { ...query, code: "SAMPLE-2" }).code, "SAMPLE-2");
+  const { deals, unmatched } = screen.focus.entryReview;
+  const absent = deals.filter((r) => r.index === null);
+  assert.ok(absent.length && absent.every((r) => r.group === "absent"));
+  assert.equal(unmatched + deals.length - absent.length, screen.focus.tested);
+  const s = { screen, result: w.full, info: w.lab.info, view: "screen" };
+  assert.match(screenView({ ...s, screenPane: "compare" }), /原策略后来盈利 12 笔、持平 0 笔、亏损 4 笔/);
+  const [head, ...rows] = csvRows(screenCSV(s, "entries"), "逐笔对照");
+  const missed = rows.filter((r) => r[head.indexOf("信号日判断")] === "当日未判断");
+  assert.equal(missed.length, absent.length);
+  assert.ok(missed.every((r) => r.slice(head.indexOf("筛选账户买单结果")).every((v) => v === "")));
+  w.handle("blind", { date: w.full.days[8].date });
+  assert.throws(() => w.handle("closingDetail", query), /盲复盘/);
+  w.handle("back");
+  w.handle("closingScreen", rule);
+  assert.throws(() => w.handle("closingDetail", query), /变化/);
+  const early = workspace(make(2));
+  const result = early.handle("closingScreen", rule);
+  assert.deepEqual(result.focus.entryReview.deals, []);
+  assert.throws(() => screenCSV({ ...s, screen: result }, "entries"), /没有可对照/);
+});
 
 test("上日对照保留昨日入场或退出判断，开盘回报、顺延与开仓额度按当日入账", () => {
   const data = gains(14);

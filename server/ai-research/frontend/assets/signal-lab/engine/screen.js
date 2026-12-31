@@ -131,6 +131,26 @@ function closingChange(account, evaluate, current, latest) {
   };
 }
 
+// Start with the original account's closed trades, never with all the days the
+// filter fired. A single holding period can contain many repeated signals.
+function entryReview(trades, decisions) {
+  const bySignal = new Map(decisions.map((d, index) => [d.date, index]));
+  const groups = { allowed: [], rejected: [], early: [], absent: [] };
+  const deals = trades.map((trade) => {
+    const { signal, entry, exit, pnl, returnPct } = trade;
+    const index = bySignal.get(signal) ?? null;
+    const fails = index === null ? null : decisions[index].fails;
+    const group = !fails ? "absent" : !fails.length ? "allowed" : fails.includes("minimum") ? "early" : "rejected";
+    groups[group].push(trade);
+    return { signal, entry, exit, pnl, returnPct, index, group };
+  });
+  const sections = Object.entries(groups).map(([group, items]) => {
+    const { n, wins, losses, flat, winRate, interval, pnl, withoutTop } = tradeSummary(items, 1);
+    return { group, n, wins, losses, flat, winRate, interval, pnl, withoutTop };
+  });
+  return { deals, sections, unmatched: decisions.length - (trades.length - groups.absent.length) };
+}
+
 function replay(lab, request, rule, detail, closing = false) {
   const { settings } = request;
   const { reference, account, prepared, records, tested, passed, evaluate } = pairedAccounts(
@@ -184,6 +204,7 @@ function replay(lab, request, rule, detail, closing = false) {
   });
   return {
     ...summary,
+    ...(closing && { entryReview: entryReview(reference.trades, decisions) }),
     sample: reference.trades.slice(-sampleSize),
     checks: prepared.states[reference.preheat + last.index].checks,
     tail: tail ? { base: window(reference), filtered: window(account) } : null,
@@ -265,7 +286,7 @@ export function activeScreen(lab, result, input) {
   return { request: align(lab, result, code), rule: { ...current.rule } };
 }
 
-export function screenDetail(lab, result, input) {
+export function screenDetail(lab, result, input, closing = false) {
   const { request, rule } = activeScreen(lab, result, input);
-  return replay(lab, request, rule, true);
+  return replay(lab, request, rule, true, closing);
 }

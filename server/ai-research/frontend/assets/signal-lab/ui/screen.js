@@ -1,6 +1,6 @@
 import { check } from "../engine/common.js?v=028d5d23d73b";
 import { csv } from "../engine/csv.js?v=d7caccf4bccc";
-import { criteria, defaults, sampleSize } from "../engine/screen.js?v=4fced0d1acc9";
+import { criteria, defaults, sampleSize } from "../engine/screen.js?v=8a7f906ae56e";
 import { reasons } from "../engine/matching.js?v=48eec8d683e9";
 import { layers } from "../engine/policy.js?v=9b6bbd1b296a";
 import {
@@ -284,6 +284,40 @@ function pairs(head, stats, a, b, columns = ["筛选后", "原策略"]) {
     head,
   );
 }
+const entryLabels = { allowed: "放行", rejected: "其他项未过", early: "样本不足", absent: "当日未判断" };
+function entryReview({ entryReview: review }) {
+  if (!review) return "";
+  if (!review.deals.length) return note("原策略还没有平仓交易，暂时无法按买入信号日复核筛选结果。");
+  const { sections, unmatched, deals } = review;
+  const skipped = sections.find((r) => r.group === "rejected");
+  const headline = skipped.n
+    ? `达到最少平仓笔数后仍未通过筛选的 ${skipped.n} 笔，原策略后来盈利 ${skipped.wins} 笔、持平 ${skipped.flat} 笔、亏损 ${skipped.losses} 笔，合计净盈亏 ${money(skipped.pnl)}。`
+    : "原策略的已平仓交易里，暂时没有达到最少平仓笔数后仍未通过筛选的样本。";
+  return details(
+    "原策略的 " + deals.length + " 笔平仓，买入信号当天筛选通过了吗？",
+    note(headline) +
+      table(
+        ["信号日判断", "平仓", "盈 / 平 / 亏", "胜率", "95% 区间", "净盈亏", "剔除最大盈利后"],
+        sections.map((r) => [
+          entryLabels[r.group],
+          r.n,
+          r.wins + " / " + r.flat + " / " + r.losses,
+          r.n ? rate(r.winRate) : "—",
+          r.n ? ci(r.interval) : "—",
+          r.n ? paint(r.pnl, money(r.pnl)) : "—",
+          r.n ? paint(r.withoutTop, money(r.withoutTop)) : "—",
+        ]),
+        "原策略已平仓交易的筛选分组",
+      ) +
+      note("只计原策略的平仓盈亏，已计费用和分红，按组剔除最大盈利。未达到最少平仓笔数时单列为样本不足。放行后仍可能未成交。") +
+      note("两账户持仓和冷却期可能不同，当日未判断就不算拒绝。另有 " + unmatched +
+        " 次判断未匹配原策略平仓，可能包含重复触发。组间盈亏差不能直接当作筛选收益。") +
+      btn("etf-export", "导出逐笔对照", { arg: "entries", icon: "down" }),
+    false,
+    "etf-entry-review",
+  );
+}
+
 function compare(f) {
   const { base: b, filtered: a, tail } = f;
   return (
@@ -312,6 +346,7 @@ function compare(f) {
         pct(b.benchmark) +
         "。",
     ) +
+    entryReview(f) +
     (tail
       ? details(
           "最近三分之一区间 · " + tail.base.from + " 至 " + tail.base.until,
@@ -674,6 +709,21 @@ export function screenCSV(s, kind) {
           c?.execution?.qty,
           c?.execution?.price,
           ...snapshot(r.current, r.latest),
+        ];
+      }),
+    );
+  }
+  if (kind === "entries") {
+    check(focus.entryReview?.deals.length, "当前标的没有可对照的原策略平仓");
+    const first = series(rows.find((r) => r.code === focus.code));
+    return csv(
+      [...headers, "原策略买入信号日", "原策略买入日", "原策略卖出日", "原策略净盈亏", "原策略净收益率%",
+        "信号日判断", "筛选账户买单结果", ...fields],
+      focus.entryReview.deals.map((t) => {
+        const d = t.index === null ? null : focus.decisions[t.index];
+        return [
+          ...first, t.signal, t.entry, t.exit, t.pnl, t.returnPct, entryLabels[t.group],
+          d ? outcome(d) : null, ...(d ? evidence(d) : fields.map(() => null)),
         ];
       }),
     );
