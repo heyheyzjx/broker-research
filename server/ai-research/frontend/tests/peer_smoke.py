@@ -36,6 +36,73 @@ def fixture(route):
     route.abort()
 
 
+def check_reader(page, width):
+    """Use repeated titles so that an index keyed by title will fail."""
+    requests = []
+    def record(request):
+        if "/api/broker/" in request.url:
+            requests.append(request.url)
+    page.on("request", record)
+    mode = page.locator("#reading-modes button")
+    catalog = page.locator("#reading-index")
+    choices = catalog.locator("nav button")
+    step = page.locator("#reading-step")
+    visible = page.locator("#stream article:visible")
+    link = page.url
+    if width < 960:
+        page.set_viewport_size(dict(width=width, height=440))
+    page.locator("#stream article header button").nth(6).click()
+    assert page.url == link and visible.count() == 1 and choices.count() == 12
+    assert page.locator("#notice").bounding_box()["y"] >= (54 if width < 960 else 0)
+    assert catalog.evaluate("el => el.open") == (width >= 1100)
+    assert choices.nth(6).get_attribute("aria-current") == "true"
+    assert visible.locator("h2:focus").count() == 1
+    assert visible.locator(".reading-context").is_visible()
+    visible.locator("summary").click()
+    visible.locator("[data-pick]").click()
+    chosen = visible.locator("[data-pick]").get_attribute("data-pick")
+    step.get_by_text("下一篇").click()
+    assert visible.locator("[data-pick]").get_attribute("data-pick") != chosen
+    assert not visible.locator(".question").is_visible()
+    step.get_by_text("上一篇").click()
+    assert visible.locator(".question").is_visible()
+    assert visible.locator(".saved").get_attribute("data-pick") == chosen
+    if width < 1100:
+        catalog.locator("summary").click()
+    assert choices.nth(6).get_by_text("已选").is_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    choices.last.click()
+    assert catalog.evaluate("el => el.open") == (width >= 1100)
+    assert step.get_by_text("下一篇").is_disabled() and "12 / 12" in step.inner_text()
+    with page.expect_download() as download:
+        page.click("#download")
+    assert download.value.path().read_text().count("研究备注：") == 12
+    mode.first.click()
+    assert visible.count() == 12 and not visible.first.locator(".reading-context").is_visible()
+    assert visible.last.locator("header button:focus").count() == 1
+    mode.last.click()
+    assert "12 / 12" in step.inner_text() and page.url == link and not requests
+    page.remove_listener("request", record)
+    page.set_viewport_size(dict(width=width, height=820))
+    page.locator("#pages").get_by_text("下一页").click()
+    step.get_by_text("本页 1 / 2").wait_for()
+    assert choices.count() == 2 and visible.count() == 1
+    page.locator("#pages").get_by_text("上一页").click()
+    step.get_by_text("本页 1 / 12").wait_for()
+    assert choices.nth(6).locator("b").get_attribute("hidden") is None
+    page.click("#basket")
+    page.get_by_text("移除", exact=True).click()
+    assert choices.nth(6).locator("b").get_attribute("hidden") is not None
+    page.click("#close-report")
+    page.fill('[name=q]', "ZZZ-empty")
+    page.locator("#filters").get_by_text("查询", exact=True).click()
+    page.get_by_text("未找到符合条件", exact=False).wait_for()
+    assert not catalog.is_visible() and not mode.first.is_visible() and not choices.count()
+    page.click("#clear")
+    step.get_by_text("本页 1 / 12").wait_for()
+    mode.first.click()
+
+
 with patch("app.main.current_user", return_value=user), patch("app.routers.broker._require_aihot"), \
         patch("app.broker_feedback.research_signals", return_value={}), \
         patch("app.routers.broker._pool_all", return_value=pool), \
@@ -58,6 +125,7 @@ with patch("app.main.current_user", return_value=user), patch("app.routers.broke
         first.locator(".basis summary").click()
         assert "担保品及标的证券调整提醒" not in page.locator("#stream").inner_text()
         assert page.locator("#stream article").first.bounding_box()["width"] == page.locator(".bar").bounding_box()["width"]
+        check_reader(page, width)
         page.click('[aria-controls="activity"]')
         cell = page.get_by_role("button",name="中信证券 · 合约与交易 · 13 篇")
         cell.click()

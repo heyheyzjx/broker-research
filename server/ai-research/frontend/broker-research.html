@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>同业工作台 · 券商研究</title>
 <link rel="stylesheet" href="/assets/theme.css?v=2130">
-<link rel="stylesheet" href="/assets/peer.css?v=57ab27fd34ea">
+<link rel="stylesheet" href="/assets/peer.css?v=5b71b946bdee">
 <script src="/assets/layout.js?v=4812da69c009"></script>
-<script defer src="/assets/peer.js?v=121ea60c66c9"></script>
+<script defer src="/assets/peer.js?v=079f5b00b237"></script>
 </head>
 <body>
 <main class="content">
@@ -67,8 +67,30 @@
 <p>同一分类下，有用或不相关至少 3 票且占评价票的 75% 及以上，分别优先在当天展示或移出工作台。纠错单独统计，同一建议至少 3 票且过半时调整工作台分类。</p>
 </div>
 </aside>
+<section id="research-page" aria-label="动态研究结果">
+<div class="reading-line">
 <p id="notice" role="status"></p>
-<section><div id="stream"></div><nav id="pages" aria-label="翻页"></nav></section>
+<div id="reading-modes" role="group" aria-label="浏览方式" hidden>
+<button type="button" aria-pressed="true">连续浏览</button>
+<button type="button" aria-pressed="false">目录研读</button>
+</div>
+</div>
+<div id="reading-pane">
+<details class="card" id="reading-index" hidden>
+<summary>本页目录 <span></span></summary>
+<nav aria-label="本页动态"></nav>
+</details>
+<div>
+<div id="reading-step" hidden>
+<button type="button">上一篇</button>
+<span role="status"></span>
+<button type="button">下一篇</button>
+</div>
+<div id="stream"></div>
+</div>
+</div>
+<nav id="pages" aria-label="翻页"></nav>
+</section>
 </div>
 </main>
 </body></html>
