@@ -459,6 +459,16 @@ def feed_days(request: Request, response: Response):
     return _read_feed(response, report)
 
 
+@router.get("/admin/operations/feed/sources")
+def feed_sources(request: Request, response: Response, span: int = 14):
+    require_admin(request)
+    from app.feed_days import SOURCE_SQL, source_report
+
+    if span not in SOURCE_SQL:
+        raise HTTPException(400, "请选择近 7、14 或 31 个自然日")
+    return _read_feed(response, lambda: source_report(span))
+
+
 @router.post("/admin/operations/features/retry")
 def retry_features(request: Request):
     """只登记下一轮重试意愿，不在 HTTP 进程中调用模型。"""

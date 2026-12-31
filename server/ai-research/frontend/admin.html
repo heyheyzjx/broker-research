@@ -154,9 +154,10 @@
         <section class="card ops-block" id="ops-feed" aria-labelledby="feed-activity-title">
             <div class="section-head">
                 <h3 id="feed-activity-title">全部动态更新情况</h3>
-                <div>
+                <div class="history-actions">
                     <button type="button" class="mini-btn" id="feed-check" aria-controls="feed-snapshot">检查动态更新</button>
                     <button type="button" class="mini-btn" id="feed-by-day" aria-controls="feed-days">按日核对</button>
+                    <button type="button" class="mini-btn" id="feed-by-source" aria-controls="feed-days">按信源核对</button>
                 </div>
             </div>
             <p id="feed-stamp" role="status">按需读取调度、抓取、新稿处理和列表时间。不触发采集或模型请求。</p>
@@ -967,33 +968,45 @@
 
     document.getElementById("ops-refresh").addEventListener("click", Operations.load);
     document.getElementById("feed-check").addEventListener("click", Operations.checkFeed);
-    document.getElementById("feed-by-day").addEventListener("click", async function () {
+    const feedDay = document.getElementById("feed-by-day");
+    const feedSource = document.getElementById("feed-by-source");
+    let sourceSpan = 14;
+    feedDay.addEventListener("click", () => checkFeedWindow(null));
+    feedSource.addEventListener("click", () => checkFeedWindow(sourceSpan));
+    async function checkFeedWindow(span) {
         const root = document.getElementById("feed-days");
         const status = document.getElementById("feed-days-status");
-        if (this.disabled) return;
-        this.disabled = true;
+        if (feedDay.disabled || feedSource.disabled) return;
+        if (span !== null) {
+            if (![7, 14, 31].includes(span)) return;
+            sourceSpan = span;
+        }
+        feedDay.disabled = feedSource.disabled = true;
         root.hidden = true;
         root.replaceChildren();
         status.hidden = false;
-        status.textContent = "正在核对近 31 个自然日…";
+        status.textContent = span ? `正在核对近 ${span} 天各个信源的记录…` : "正在核对近 31 个自然日…";
         try {
             await Promise.all([
-                App.loadAsset("/assets/feed-days.css?v=72a689d9a0a7"),
-                App.loadAsset("/assets/feed-days.js?v=006efc6dbe08", "showFeedDays"),
+                App.loadAsset("/assets/feed-days.css?v=52abddcb07d9"),
+                App.loadAsset("/assets/feed-days.js?v=9198ad3cb4d0", "showFeedDays"),
             ]);
-            const report = await App.fetchJson("/api/admin/operations/feed/days", {cache: "no-store"});
+            const url = span ? "/api/admin/operations/feed/sources?span=" + span : "/api/admin/operations/feed/days";
+            const report = await App.fetchJson(url, {cache: "no-store"});
             root.hidden = false;
-            window.showFeedDays(root, report);
+            if (span) window.showFeedSources(root, report, span, checkFeedWindow, showSource);
+            else window.showFeedDays(root, report);
             status.hidden = true;
-            this.textContent = "重新按日核对";
+            feedDay.textContent = span ? "按日核对" : "重新按日核对";
+            feedSource.textContent = span ? "重新按信源核对" : "按信源核对";
         } catch {
             root.hidden = true;
             root.replaceChildren();
-            status.textContent = "未读到完整的逐日记录。可重试，或单独检查近 24 小时的动态更新。";
+            status.textContent = "未读到完整的" + (span ? "信源记录（近 " + span + " 天）" : "逐日记录") + "。可重试，或单独检查近 24 小时的动态更新。";
         } finally {
-            this.disabled = false;
+            feedDay.disabled = feedSource.disabled = false;
         }
-    });
+    }
     Operations.load();
 })();
 </script>

@@ -1,4 +1,4 @@
-"""按北京时间追查资讯积压。仅查询固定的聚合数，不返回响应正文、账号或信源地址。"""
+"""按北京日期或当前信源核对资讯积压。信源视图只用名称、编号和类型定位，不返回配置或错误原文。"""
 from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 
@@ -13,8 +13,9 @@ FETCH = ("not_feed", "feed_syntax", "fetch_denied", "fetch_network", "fetch_othe
 ATTEMPTS = ("received", "request_failed", "request_unknown", "in_progress")
 RECOVERY = {"recovered_visible": "browseable", "recovered_search": "search_only",
             "recovered_outside": "outside_pool"}
-COLUMNS = ("arrived", *PUBLICATION, "failed_unpublished", *BLOCKERS, "fetch_ok", "fetch_failed",
-           *FETCH, "calls", *ATTEMPTS, *RECOVERY)
+COMMON = ("arrived", *PUBLICATION, "failed_unpublished", *BLOCKERS, "fetch_ok", "fetch_failed", *FETCH)
+COLUMNS = (*COMMON, "calls", *ATTEMPTS, *RECOVERY)
+SOURCE_COLUMNS = (*COMMON, *RECOVERY)
 
 
 def counts(values):
@@ -25,17 +26,16 @@ def counts(values):
 # 分别聚合发起日和入库日，再按日历连接。任何一次模型重试或多次抓取都不会增加文章数。
 # 错误原文只在数据库内部判断。看当前修订的未决回执，以免将曾出现 404 的未决稿误认为可重发。
 # 补稿和普通请求都可能标为 live。只沿发布记录引用的分析编号核对正文修订和补稿标记。
-SQL = f"""
+def _window(span):
+    """入库和抓取各自聚合。按日和按来源共享范围与分类，避免多次抓取放大入库数。"""
+    return f"""
 WITH active AS (
 {ACTIVE_SQL}), scope AS (
 {SCOPE_SQL}), window_start AS (
-  SELECT ((now() AT TIME ZONE 'Asia/Shanghai')::date - {SPAN - 1})::timestamp
+  SELECT ((now() AT TIME ZONE 'Asia/Shanghai')::date - {span - 1})::timestamp
           AT TIME ZONE 'Asia/Shanghai' AS cutoff
-), days AS (
-  SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date - i AS day
-  FROM generate_series(0, {SPAN - 1}) i
 ), articles_in_window AS (
-  SELECT (a.created_at AT TIME ZONE 'Asia/Shanghai')::date AS day,
+  SELECT a.source_id, (a.created_at AT TIME ZONE 'Asia/Shanghai')::date AS day,
          p.article_id IS NULL AS missing, p.listed, p.browse_ok,
          n.output->'history'->>'scope'='daily-recovery' AS recovered,
          CASE
@@ -54,19 +54,8 @@ WITH active AS (
     LEFT JOIN analyses n ON n.id=p.analysis_id AND n.article_id=a.id
                          AND n.input_revision=a.revision AND n.origin='model'
   WHERE a.created_at BETWEEN (SELECT cutoff FROM window_start) AND now()
-), arrival_day AS (
-  SELECT day, count(*) AS arrived,
-         count(*) FILTER (WHERE listed AND browse_ok) AS browseable,
-         count(*) FILTER (WHERE listed AND NOT browse_ok) AS search_only,
-         count(*) FILTER (WHERE NOT missing AND listed IS NOT TRUE) AS outside_pool,
-         count(*) FILTER (WHERE missing) AS unpublished,
-         count(*) FILTER (WHERE recovered AND listed AND browse_ok) AS recovered_visible,
-         count(*) FILTER (WHERE recovered AND listed AND NOT browse_ok) AS recovered_search,
-         count(*) FILTER (WHERE recovered AND listed IS NOT TRUE) AS recovered_outside,
-         count(issue) AS failed_unpublished, {counts(BLOCKERS)}
-  FROM articles_in_window GROUP BY day
 ), fetch_window AS (
-  SELECT (f.started_at AT TIME ZONE 'Asia/Shanghai')::date AS day,
+  SELECT f.id, f.source_id, f.started_at, (f.started_at AT TIME ZONE 'Asia/Shanghai')::date AS day,
          CASE WHEN f.status='ok' THEN NULL
               WHEN f.error ~* 'captcha|challenge|blocked|forbidden|access denied|HTTP (401|403|429)([^0-9]|$)' THEN 'fetch_denied'
               WHEN f.error ~* 'not an RSS/Atom document' THEN 'not_feed'
@@ -75,9 +64,29 @@ WITH active AS (
               ELSE 'fetch_other' END AS issue
   FROM fetch_runs f JOIN active s ON f.source_id=s.id
   WHERE f.started_at BETWEEN (SELECT cutoff FROM window_start) AND now() AND f.status IN ('ok','failed')
+)
+"""
+
+
+_ARRIVALS = f"""count(*) AS arrived,
+         count(*) FILTER (WHERE listed AND browse_ok) AS browseable,
+         count(*) FILTER (WHERE listed AND NOT browse_ok) AS search_only,
+         count(*) FILTER (WHERE NOT missing AND listed IS NOT TRUE) AS outside_pool,
+         count(*) FILTER (WHERE missing) AS unpublished,
+         count(*) FILTER (WHERE recovered AND listed AND browse_ok) AS recovered_visible,
+         count(*) FILTER (WHERE recovered AND listed AND NOT browse_ok) AS recovered_search,
+         count(*) FILTER (WHERE recovered AND listed IS NOT TRUE) AS recovered_outside,
+         count(issue) AS failed_unpublished, {counts(BLOCKERS)}"""
+_FETCHES = f"""count(*) FILTER (WHERE issue IS NULL) AS fetch_ok, count(issue) AS fetch_failed,
+         {counts(FETCH)}"""
+
+SQL = _window(SPAN) + f""", days AS (
+  SELECT (now() AT TIME ZONE 'Asia/Shanghai')::date - i AS day
+  FROM generate_series(0, {SPAN - 1}) i
+), arrival_day AS (
+  SELECT day, {_ARRIVALS} FROM articles_in_window GROUP BY day
 ), fetch_day AS (
-  SELECT day, count(*) FILTER (WHERE issue IS NULL) AS fetch_ok, count(issue) AS fetch_failed,
-         {counts(FETCH)}
+  SELECT day, {_FETCHES}
   FROM fetch_window GROUP BY day
 ), model_day AS (
   SELECT (a.started_at AT TIME ZONE 'Asia/Shanghai')::date AS day,
@@ -98,6 +107,76 @@ FROM days LEFT JOIN arrival_day USING (day) LEFT JOIN fetch_day USING (day)
 ORDER BY day DESC
 """
 
+# 只列已结束且有结果的抓取，按发起时间排列。同刻的两条以记录编号定序。
+# 来源窗口不连接模型请求。重试数、跨来源归组都不能归成某一个来源的失败文章。
+SOURCE_SQL = {span: _window(span) + f""", arrivals AS (
+  SELECT source_id, {_ARRIVALS} FROM articles_in_window GROUP BY source_id
+), fetches AS (
+  SELECT source_id, {_FETCHES},
+         max(started_at) AS last_at,
+         max(started_at) FILTER (WHERE issue IS NULL) AS last_ok_at,
+         (array_agg(coalesce(issue,'ok') ORDER BY started_at DESC, id DESC))[1] AS latest
+  FROM fetch_window GROUP BY source_id
+)
+SELECT now() AS checked_at, a.id AS source_id, a.name, a.kind, f.last_at, f.last_ok_at, f.latest,
+       {', '.join(f'coalesce({k},0) AS {k}' for k in SOURCE_COLUMNS)}
+FROM (SELECT 1) clock LEFT JOIN active a ON true
+LEFT JOIN arrivals ar ON ar.source_id=a.id
+LEFT JOIN fetches f ON f.source_id=a.id
+ORDER BY failed_unpublished DESC, fetch_failed DESC, a.name, a.id
+""" for span in (7, 14, 31)}
+
+
+def _metrics(raw, columns):
+    values = {key: raw[key] for key in columns}
+    if any(type(n) is not int or n < 0 for n in values.values()):
+        raise ValueError("invalid feed count")
+    for total, parts in (("arrived", PUBLICATION), ("failed_unpublished", BLOCKERS),
+                         ("fetch_failed", FETCH), ("calls", ATTEMPTS)):
+        if total in values and values[total] != sum(values[k] for k in parts):
+            raise ValueError("inconsistent feed split")
+    if values["failed_unpublished"] > values["unpublished"]:
+        raise ValueError("inconsistent feed backlog")
+    if any(values[key] > values[total] for key, total in RECOVERY.items()):
+        raise ValueError("inconsistent recovery subset")
+    return values
+
+
+def source_report(span):
+    if not wechat_pool.enabled():
+        return None
+    checked, out, seen = None, [], set()
+    with closing(wechat_pool.ledger_rows(SOURCE_SQL[span])) as rows:
+        for record in rows:
+            row = record._mapping
+            checked = checked or row["checked_at"]
+            if not isinstance(checked, datetime) or checked.utcoffset() is None or row["checked_at"] != checked:
+                raise ValueError("inconsistent source snapshot")
+            source = row["source_id"]
+            if source is None:  # No active sources. The left join still supplies database time.
+                if out or next(rows, None) is not None:
+                    raise ValueError("inconsistent empty source list")
+                break
+            if source in seen or any(not isinstance(row[k], str) for k in ("source_id", "name", "kind")):
+                raise ValueError("invalid feed source")
+            seen.add(source)
+            values = _metrics(row, SOURCE_COLUMNS)
+            last, ok, latest = row["last_at"], row["last_ok_at"], row["latest"]
+            for stamp in (last, ok):
+                if stamp is not None and (not isinstance(stamp, datetime) or stamp.utcoffset() is None or stamp > checked):
+                    raise ValueError("invalid feed clock")
+            if (latest not in (None, "ok", *FETCH) or (last is None) != (latest is None)
+                    or bool(values["fetch_ok"]) != (ok is not None)
+                    or bool(values["fetch_ok"] + values["fetch_failed"]) != (last is not None)
+                    or (ok is not None and ok > last) or (latest == "ok" and last != ok)
+                    or (latest in FETCH and not values[latest])):
+                raise ValueError("inconsistent fetch result")
+            out.append({"id": source, "name": row["name"], "kind": row["kind"], "last_at": last,
+                        "last_ok_at": ok, "latest": latest, **values})
+    if not checked:
+        raise ValueError("missing source clock")
+    return {"checked_at": checked, "span": span, "sources": out}
+
 
 def report():
     if not wechat_pool.enabled():
@@ -111,18 +190,7 @@ def report():
             if (not isinstance(checked, datetime) or checked.utcoffset() is None or raw["checked_at"] != checked
                     or type(day) is not date or day != checked.astimezone(CN).date() - timedelta(days=len(out))):
                 raise ValueError("inconsistent feed calendar")
-            values = {key: raw[key] for key in COLUMNS}
-            if any(type(n) is not int or n < 0 for n in values.values()):
-                raise ValueError("invalid feed count")
-            for total, parts in (("arrived", PUBLICATION), ("failed_unpublished", BLOCKERS),
-                                 ("fetch_failed", FETCH), ("calls", ATTEMPTS)):
-                if values[total] != sum(values[k] for k in parts):
-                    raise ValueError("inconsistent feed split")
-            if values["failed_unpublished"] > values["unpublished"]:
-                raise ValueError("inconsistent feed backlog")
-            if any(values[key] > values[total] for key, total in RECOVERY.items()):
-                raise ValueError("inconsistent recovery subset")
-            out.append({"day": day.isoformat(), **values})
+            out.append({"day": day.isoformat(), **_metrics(raw, COLUMNS)})
     if len(out) != SPAN:
         raise ValueError("incomplete calendar")
     return {"checked_at": checked, "days": out}

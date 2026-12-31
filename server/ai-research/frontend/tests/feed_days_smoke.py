@@ -5,12 +5,12 @@ import os
 from pathlib import Path
 from shutil import which
 import sys
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from playwright.sync_api import sync_playwright, expect
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "backend"))
-from app.feed_days import COLUMNS
+from app.feed_days import COLUMNS, SOURCE_COLUMNS
 
 
 def sample():
@@ -28,11 +28,33 @@ def sample():
     return dict(checked_at="2026-01-04T16:15:00Z", days=days)
 
 
+def feeds(span):
+    def item(issuer, **changes):
+        row = dict.fromkeys(SOURCE_COLUMNS, 0)
+        row.update(id=issuer, name="演示信用业务", kind="rss", last_at=None, last_ok_at=None, latest=None,
+                   error="private response")
+        row.update(changes)
+        return row
+
+    now = "2026-01-04T16:15:00Z"
+    rows = [
+        item("same-01", arrived=8, browseable=3, recovered_visible=2, unpublished=5,
+             failed_unpublished=4, not_found=3, unresolved=1, fetch_failed=2, fetch_ok=1,
+             not_feed=2, last_ok_at=now, last_at=now, latest="ok"),
+        item("same-02", fetch_failed=5, feed_syntax=5, last_at=now, latest="feed_syntax"),
+        item("mixed-03", name="资管动态", fetch_ok=4, fetch_failed=1, fetch_denied=1, last_at=now,
+             last_ok_at="2026-01-03T13:41:20Z", latest="fetch_denied"),
+        item("empty-04", name="<img src=x onerror=fail()> 仅作演示"),
+    ]
+    return dict(span=span, checked_at=now, sources=rows)
+
+
 def exercise(page, base):
     errors, calls, scripts = [], [], []
     page.set_default_timeout(9000)
     page.on("pageerror", lambda err: errors.append(str(err)))
     payload = sample()
+    sources, searches, summaries = [], [], []
 
     def route(r):
         req = r.request
@@ -45,6 +67,23 @@ def exercise(page, base):
             if len(calls) == 2:
                 return r.fulfill(status=503, json={"detail": "private sample"})
             return r.fulfill(json=payload)
+        if url.path == "/api/admin/operations/feed/sources":
+            span = int(parse_qs(url.query)["span"][0])
+            sources.append(span)
+            report = feeds(span)
+            if len(sources) == 4:
+                report["sources"] *= 2
+            if len(sources) == 5:
+                return r.fulfill(status=503, json={"detail": "private response"})
+            if len(sources) == 6:
+                report["sources"] = []
+            return r.fulfill(json=report)
+        if url.path == "/api/admin/aihot/sources":
+            if url.query == "page=1":
+                summaries.append(url.query)
+                return r.continue_()
+            searches.append(parse_qs(url.query)["q"])
+            return r.fulfill(json={"rows": [], "totals": {"total": 0}})
         if url.path.startswith("/assets/feed-days."):
             scripts.append(url.path)
         r.continue_()
@@ -110,6 +149,61 @@ def exercise(page, base):
     root.locator("[data-close]").click()
     expect(open_days).to_be_focused()
     assert not root.inner_text() and len(calls) == 5 and len(scripts) == 2
+    assert not sources and not searches
+    button = page.locator("#feed-by-source")
+    button.click()
+    detail = root.locator("#fd-detail")
+    expect(detail).to_contain_text("HTTP 404")
+    expect(detail).to_contain_text("最近抓取成功 · 2026/01/05 00:15")
+    expect(detail).to_contain_text("其中补稿默认可见")
+    expect(root.locator("[data-source]")).to_have_count(4)
+    expect(root.locator("img")).to_have_count(0)
+    expect(root).not_to_contain_text("private response")
+    pick = root.locator("[data-filter]")
+    for width in (1500, 1200, 680, 390, 320):
+        page.set_viewport_size({"width": width, "height": 855})
+        for group, n in [("有未决稿", 1), ("上次抓取失败", 2), ("抓取均失败", 1),
+                         ("失败后抓取成功", 1), ("无抓取结果", 1), ("全部信源", 4)]:
+            pick.select_option(label=group)
+            expect(root.locator("[data-source]")).to_have_count(n)
+            assert root.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), (width, group)
+        root.locator('[data-source="same-02"]').click()
+        expect(detail).to_contain_text("最近抓取成功 · 期间无记录")
+        expect(detail).to_contain_text("订阅解析失败")
+    search = root.get_by_role("searchbox")
+    search.fill("信用")
+    expect(root.locator("[data-source]")).to_have_count(2)
+    search.fill("unknown")
+    expect(detail).to_be_empty()
+    search.fill("SAME-01")
+    expect(detail).to_contain_text("失败后抓取成功")
+    assert sources == [14] and not searches
+    period = root.locator("[data-period]")
+    period.select_option("7")
+    expect(period).to_have_value("7")
+    expect(detail).to_contain_text("HTTP 404")
+    button.click()
+    expect(button).to_be_enabled()
+    expect(period).to_have_value("7", timeout=1600)
+    period.select_option("31")
+    expect(button).to_be_enabled()
+    expect(root).to_be_hidden()
+    expect(page.locator("#feed-days-status")).to_contain_text("未读到完整的信源")
+    button.click()
+    expect(button).to_be_enabled()
+    expect(root).to_be_hidden()
+    expect(page.locator("#feed-days-status")).not_to_contain_text("private")
+    button.click()
+    expect(root).to_contain_text("没有符合条件的信源")
+    root.locator("[data-close]").click()
+    expect(button).to_be_focused()
+    button.click()
+    root.locator('[data-source="same-02"]').click()
+    detail.get_by_text("按编号查信源").click()
+    expect(page.locator("#src-q")).to_have_value("same-02")
+    expect(page.locator("#src-tbody .empty")).to_be_visible()
+    assert summaries == ["page=1"]
+    assert sources == [14, 7, 7, 31, 31, 31, 31] and len(scripts) == 2 and searches == [["same-02"]]
     assert not errors, errors
 
 
