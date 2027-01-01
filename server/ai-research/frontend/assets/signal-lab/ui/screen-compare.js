@@ -6,13 +6,13 @@ const termLabel = t => t.feeBps + " 基点 · " + t.minimum + " 元 · " + t.sli
 
 // One table for both layouts. The narrow view repeats the column name
 // next to its value without duplicating the actual accessible heading.
-export function trialTable(headers, rows, title) {
+export function trialTable(headers, rows, title, marked = 0) {
   const labeled = rows.map(([first, ...cells]) => [
     first,
     ...cells.map((value, i) =>
       '<span class="trial-label" aria-hidden="true" data-label="' + h(headers[i + 1]) + '"></span><span>' + value + "</span>"),
   ]);
-  return table(headers, labeled, title, "etf-trials", 0);
+  return table(headers, labeled, title, "etf-trials", marked);
 }
 
 export function costView(report, badge, why) {
@@ -66,5 +66,72 @@ export function costCSV(report, headers, first, states, why) {
       r.entries, r.closed, r.wins, r.winRate, r.interval?.[0], r.interval?.[1], r.returnPct, r.drawdown,
       r.realized, r.floating, r.cost, r.equity, r.skipped ? null : r.delta / 100,
     ]),
+  );
+}
+
+const accounts = [["filtered", "筛选后"], ["base", "原策略"]];
+const amount = x => paint(x, money(x));
+const winning = r => r.n ? r.wins + " / " + r.n + " · " + showRate(r.winRate) : "暂无平仓";
+
+export function yearView(report) {
+  if (!report) return flex(btn("etf-years", "逐年复核胜率和盈亏")) +
+    note("跨年连续记账。检查筛选后的盈利是否集中在一个平仓年。");
+  const { rows, removed } = report;
+  const active = rows.filter(y => y.filtered.n);
+  const positive = active.filter(y => y.filtered.realized > 0).length;
+  const remaining = removed?.filtered;
+  const warning = remaining?.n && remaining.realized <= 0 &&
+    active.reduce((sum, y) => sum + Math.round(y.filtered.realized * 100), 0) > 0
+      ? " · 剔除后其余平仓不再盈利" : "";
+  const summary = removed
+    ? note("去掉 " + removed.year + " 年平仓后，" + accounts.map(([key, label]) => {
+        const r = removed[key];
+        return label + (r.n
+          ? "的盈利笔数 / 平仓笔数为 " + winning(r) + "（95% 区间 " + ci(r.interval) + "），净盈亏 " + money(r.realized)
+          : "没有其他平仓，无法判断是否稳定");
+      }).join("。") + "。")
+    : note(active.length ? "筛选后没有已实现净盈利为正的年份，不做剔除。" : "筛选后还没有平仓，无法评价胜率。");
+  return details(
+    "逐年复核 · 筛选后 " + active.length + " 年有平仓，其中 " + positive + " 年已实现盈利" + warning,
+    summary +
+    note("按筛选后已实现净盈利最高的一年，同步剔除两边该年全部平仓，并列取最早。只复核剩余样本，不删行情、不重跑信号。区间为历史胜率的 Wilson 估计，不能保证未来胜率。") +
+    trialTable(
+      ["年度与账户", "开仓 / 平仓", "盈利 / 平仓与胜率", "已实现净盈亏", "权益增减", "区间收益 / 回撤", "持仓份额"],
+      rows.flatMap(y => accounts.map(([key, label]) => {
+        const r = y[key];
+        return [
+          h(y.year) + " · " + label + "<small>" + h(y.from.slice(5) + " 至 " + y.until.slice(5)) + "</small>",
+          r.entries + " / " + r.n + (r.crossed ? "<small>含跨年平仓 " + r.crossed + " 笔</small>" : ""),
+          winning(r) + (r.n ? "<small>95% · " + ci(r.interval) + "</small>" : ""),
+          amount(r.realized) + (removed?.year === y.year ? "<small>剔除对照年</small>" : ""),
+          amount(r.pnl) + "<small>浮盈亏变动 " + amount(r.floatingChange) + "</small>",
+          paint(r.net) + "<small>" + showRate(r.drawdown) + "</small>",
+          r.startQty + " → " + r.qty,
+        ];
+      })),
+      "每年实际覆盖区间的原策略与低频账户",
+      -1,
+    ) +
+    note("首尾年可能不完整。期初承接上个收盘的权益与持仓，区间回撤从期初重新计峰值。开仓和平仓按实际成交日，整笔盈亏归平仓年。权益增减含浮盈亏变动，已扣成本，收益不年化。") +
+    btn("etf-export", "导出年度复核", { arg: "years", icon: "down" }),
+    true, "etf-years",
+  );
+}
+
+export function yearCSV({ rows, removed }, headers, first) {
+  const lines = (y, rest) => accounts.map(([key, label]) => {
+    const r = y[key];
+    return [
+      ...first, rest ? "剔除后平仓" : "年度", label, rest ? null : y.year, removed?.year, y.from, y.until, y.sessions,
+      r.opening, r.closing, r.startQty, r.qty, r.entries, r.n, r.crossed, r.wins, r.losses, r.flat,
+      r.winRate, r.interval?.[0], r.interval?.[1], r.realized, r.floatingChange, r.pnl, r.net, r.drawdown, r.cost,
+    ];
+  });
+  return csv(
+    [...headers, "统计范围", "账户", "年度", "剔除对照年", "当年首日", "当年末日", "交易日数",
+      "期初权益(元)", "期末权益(元)", "期初份额", "期末份额", "开仓次数", "平仓笔数", "其中跨年平仓",
+      "盈利笔数", "亏损笔数", "持平笔数", "扣费后胜率%", "95%下限%", "95%上限%", "已实现净盈亏(元)",
+      "浮盈亏变动(元)", "权益增减(元)", "区间收益%", "区间最大回撤%", "佣金与滑点(元)"],
+    [...rows.flatMap(y => lines(y, false)), ...(removed ? lines(removed, true) : [])],
   );
 }

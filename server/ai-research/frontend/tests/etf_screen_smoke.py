@@ -178,12 +178,25 @@ def exercise(page, base):
     assert charged[0]["扣费后胜率%"] == "" and charged[0]["平仓笔数"] == "0"
     assert charged[0]["期末权益差(元)"] == "0" and charged[0]["截止日状态"] == "模拟持仓"
     assert int(charged[1]["单边滑点(档)"]) == int(charged[0]["单边滑点(档)"]) + 1
+    years = board.locator("details.etf-years")
+    expect(years).to_have_count(0)
+    act("etf-years").click()
+    expect(years.locator("summary")).to_be_focused()
+    expect(years).to_contain_text("筛选后还没有平仓")
+    expect(years).not_to_contain_text("<span")
+    expect(years.locator("tr.is-marked")).to_have_count(0)
+    annual = downloaded("years")
+    assert {r["账户"] for r in annual} == {"原策略", "筛选后"}
+    assert {r["筛选标识"] for r in annual} == {pool[0]["筛选标识"]}
+    assert all(r["扣费后胜率%"] == "" for r in annual if r["账户"] == "筛选后")
+    assert sum(int(r["开仓次数"]) for r in annual if r["账户"] == "筛选后") == 1
+    expect(years.locator("tbody tr")).to_have_count(len(annual))
     for width in [320, 390, 1280, 1600]:
         page.set_viewport_size({"width": width, "height": 880})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), width
         assert check.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), width
         assert costs.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), width
-        for box in (check, costs):
+        for box in (check, costs, years):
             wrap = box.locator(".etf-trials")
             assert wrap.evaluate("e=>e.scrollWidth<=e.clientWidth+1"), width
             assert wrap.locator(".trial-label").first.is_visible() == (wrap.evaluate("e=>e.clientWidth") <= 600)

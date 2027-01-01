@@ -424,7 +424,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
   async function runScreen(rule) {
     cleanOnly();
     check(!s.blind, "请先结束盲复盘");
-    screenUI ??= await import("./screen.js?v=915fd9f8d620");
+    screenUI ??= await import("./screen.js?v=d2aa1b1625ea");
     const pooled = s.screen?.pooled;
     const report = await compute("closingScreen", rule);
     s.screen = report;
@@ -435,7 +435,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     if (pooled) await openPortfolio();
   }
   async function openPortfolio() {
-    portfolioUI ??= await import("./portfolio.js?v=707d56f8163a");
+    portfolioUI ??= await import("./portfolio.js?v=2385d0049a3d");
     const screen = s.screen;
     screen.portfolio ??= await compute("portfolio", { key: screen.key });
     screen.pooled = true;
@@ -1249,19 +1249,22 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
       case "etf-settings":
       case "etf-defaults":
         return modal("低频入场条件",screenUI.screenSettings(act === "etf-defaults" ? undefined : screenRule),"etf");
+      case "etf-years":
       case "etf-costs":
       case "etf-neighbors": {
         check(!s.screen.pooled && s.screenPane === "compare", "请先打开单只 ETF 的回测对比");
-        const costs = act === "etf-costs";
-        const report = await compute(costs ? "screenCosts" : "screenNeighbors", { key, code: focus.code });
+        const kind = act.slice(4);
+        const method = { costs: "screenCosts", years: "screenYears", neighbors: "screenNeighbors" }[kind];
+        const report = await compute(method, { key, code: focus.code });
         check(report.key === s.screen?.key && s.screen.focus === focus && report.code === focus.code,
           "标的或筛选条件已变化，请重新检查");
-        focus[costs ? "costs" : "neighbors"] = report;
+        focus[kind] = report;
         break;
       }
       case "etf-export": {
         const names = { log: focus.code + "-逐次复核", entries: focus.code + "-原策略平仓对照",
-          neighbors: focus.code + "-门槛敏感性", costs: focus.code + "-低频交易成本", changes: "ETF收盘对照" };
+          neighbors: focus.code + "-门槛敏感性", costs: focus.code + "-低频交易成本",
+          years: focus.code + "-年度复核", changes: "ETF收盘对照" };
         return download((names[arg] || "ETF观察池") + "-" + key + ".csv", screenUI.screenCSV(s,arg), "text/csv;charset=utf-8");
       }
       case "etf-save": {
@@ -1296,7 +1299,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     clearPage();
     render();
     const el = s.screen.pooled ? $(".etf-book") : $(".etf-right");
-    if (act === "etf-neighbors" || act === "etf-costs") {
+    if (["etf-neighbors", "etf-costs", "etf-years"].includes(act)) {
       const summary = el.querySelector("." + act + " summary");
       summary?.scrollIntoView({block:"center"});
       summary?.focus({preventScroll:true});

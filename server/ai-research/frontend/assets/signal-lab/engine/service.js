@@ -6,6 +6,7 @@ import { inspectValue } from "./data.js?v=651ec9bc4559";
 import { sessions } from "./sessions.js?v=4a0d4bae4d7d";
 import { screen, screenDetail, screenNeighbors } from "./screen.js?v=2c6e18e973fe";
 import { screenCosts } from "./screen-costs.js?v=a70d5272e676";
+import { screenYears } from "./screen-years.js?v=1d01aa1c2528";
 import { portfolio } from "./portfolio.js?v=e11cb7e26047";
 import { saveScreen, extendScreen } from "./forward-screen.js?v=d4c347765f8d";
 import { savePool, extendPool } from "./forward-pool.js?v=89e97dd0b5fd";
@@ -153,6 +154,8 @@ export class Workspace {
         return screenNeighbors(lab, result, args, progress);
       case "screenCosts":
         return screenCosts(lab, result, args, progress);
+      case "screenYears":
+        return screenYears(lab, result, args);
       case "saveScreen":
         return saveScreen(lab, result, args);
       case "extendScreen":

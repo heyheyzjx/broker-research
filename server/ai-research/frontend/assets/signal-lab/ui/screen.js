@@ -26,7 +26,7 @@ import {
   details,
 } from "./elements.js?v=825085204486";
 
-import { costView, costCSV, trialTable } from "./screen-compare.js?v=bdfbf4eb0010";
+import { costView, costCSV, yearView, yearCSV, trialTable } from "./screen-compare.js?v=c3d79a5fdada";
 
 const states = {
   sell: "复核退出",
@@ -380,6 +380,7 @@ function compare(f, rule) {
         pct(b.benchmark) +
         "。",
     ) +
+    yearView(f.years) +
     neighbors(f, rule) +
     costView(f.costs, badge, why) +
     entryReview(f) +
@@ -749,15 +750,13 @@ export function screenCSV(s, kind) {
       }),
     );
   }
-  if (kind === "costs") {
-    const report = focus.costs;
-    check(!s.screen.pooled && report?.key === key && report.code === focus.code, "请先检验当前标的的交易成本");
-    return costCSV(report, headers, series(rows.find(r => r.code === focus.code)), states, why);
-  }
-  if (kind === "neighbors") {
-    const report = focus.neighbors;
-    check(!s.screen.pooled && report?.key === key && report.code === focus.code, "请先检查当前标的的门槛敏感性");
+  if (["costs", "years", "neighbors"].includes(kind)) {
+    const report = focus[kind];
+    const label = { costs: "交易成本", years: "年度表现", neighbors: "门槛敏感性" }[kind];
+    check(!s.screen.pooled && report?.key === key && report?.code === focus.code, "请先检查当前标的的" + label);
     const first = series(rows.find((r) => r.code === focus.code));
+    if (kind === "costs") return costCSV(report, headers, first, states, why);
+    if (kind === "years") return yearCSV(report, headers, first);
     return csv(
       [...headers, "调整项", "原值", "新值", "首次分歧", "截止日状态", "入场判断次数", "放行次数",
         "开仓次数", "平仓笔数", "盈利笔数", "扣费后胜率%", "95%下限%", "95%上限%", "累计收益%", "最大回撤%"],
