@@ -2,7 +2,7 @@
 // entry at the close. Only the unfiltered account's already closed trades are
 // samples; the filter cannot select its own winners or suppress a sell.
 import { check, fields, integer, codeOf, idFor, round } from "./common.js?v=028d5d23d73b";
-import { tradeSummary, performance } from "./analytics.js?v=f22181957f40";
+import { tradeSummary, performance, wilson } from "./analytics.js?v=f22181957f40";
 import { simulate } from "./matching.js?v=48eec8d683e9";
 import { accountWindow } from "./segments.js?v=61da07cefc1f";
 
@@ -42,7 +42,7 @@ function evidence(trades, closed) {
   };
 }
 
-function decision(day, sample, entries, rule) {
+function sampleFails(sample, rule) {
   const fails = [];
   if (sample.n < rule.minimum) fails.push("minimum");
   if (sample.n) {
@@ -50,6 +50,38 @@ function decision(day, sample, entries, rule) {
     if (sample.interval[0] < rule.floor) fails.push("floor");
     if (sample.withoutTop <= 0) fails.push("profit");
   }
+  return fails;
+}
+
+// Only the first four tests depend on closed trades. Amounts are integer
+// cents. This sensitivity calculation never supplies a fill to either account.
+export function exitBoundary(sample, rule, cents = 0) {
+  check(sample.length <= sampleSize && Number.isSafeInteger(cents), "平仓试算输入无效");
+  const dropped = sample.length === sampleSize ? sample[0] : null;
+  const kept = sample.slice(dropped ? 1 : 0).map((t) => Math.round(t.pnl * 100));
+  // Leave room for rounding in the reference account's floating point sums.
+  if (kept.reduce((a, b) => a + Math.abs(b), Math.abs(cents)) > 1e14) return null;
+  const total = kept.reduce((a, b) => a + b, 0);
+  const peak = Math.max(0, ...kept);
+  const won = kept.filter((p) => p > 0).length;
+  const n = kept.length + 1;
+  const judge = (pnl) => {
+    const wins = won + Number(pnl > 0);
+    const withoutTop = (total + Math.min(pnl - peak, 0)) / 100;
+    const result = { n, wins, interval: wilson(wins, n), withoutTop };
+    return { ...result, fails: sampleFails(result, rule) };
+  };
+  // Once the new trade is largest its entire profit is excluded. If that
+  // ceiling fails, no bigger win can help. Otherwise solve strictly > 0.
+  const best = judge(Math.max(1, peak));
+  const needsWin = judge(0).fails.some((key) => key === "floor" || key === "rate");
+  const threshold = peak - total + 1;
+  const minimum = best.fails.length ? null : needsWin ? Math.max(1, threshold) : threshold;
+  return { dropped, minimum, best, trial: judge(cents) };
+}
+
+function decision(day, sample, entries, rule) {
+  const fails = sampleFails(sample, rule);
   const drawdown = Math.abs(day.drawdown);
   if (drawdown > rule.drawdown) fails.push("drawdown");
   if (entries >= rule.entries) fails.push("entries");
