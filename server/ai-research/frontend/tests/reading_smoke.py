@@ -42,7 +42,15 @@ def run(browser, width, zone):
         second = params.get("page") == ["2"]
         route.fulfill(json={"items": later if second else items, "total": 11, "pageCount": 2})
 
+    owner = [31]
+
+    def me(route):
+        route.fulfill(json={"user": {"id": owner[0], "is_admin": True, "username": "演示"},
+                            "menus": [{"path": "/broker-feed.html"}, {"path": "/broker-margin.html"}]})
+
+    page.route("**/api/auth/me", me)
     page.route("**/api/broker/pool?*", respond)
+    page.add_init_script("""localStorage.setItem("broker_read", JSON.stringify(["entry-1"]))""")
     page.goto(ORIGIN + "/broker-feed.html")
     index = page.locator(".bl-index")
     summary = index.locator("summary")
@@ -63,6 +71,39 @@ def run(browser, width, zone):
     expect(index).to_be_visible()
     assert index.evaluate("box => box.open") == (width >= 1100)
     expect(rows).to_have_count(9)
+    expect(page.locator(".bl-row.read")).to_have_count(0)
+    reading = page.locator(".bl-reading")
+    expect(reading).to_be_visible()
+    mark = rows.first.locator("[data-read]")
+    mark.click()
+    expect(mark).to_have_text("已读")
+    reading.select_option("read")
+    expect(rows).to_have_count(1)
+    expect(rows.first).to_contain_text("资料 1")
+    expect(page.locator(".bl-result")).to_contain_text("11 条")
+    mark.click()
+    expect(rows).to_have_count(0)
+    expect(reading).to_be_visible()
+    expect(display).to_contain_text("暂无已读")
+    reading.select_option("")
+    expect(rows).to_have_count(9)
+    reading.select_option("unread")
+    mark.click()
+    expect(rows).to_have_count(8)
+    expect(rows.first).to_contain_text("资料 2")
+    page.context.route("**/api/broker/original/test", lambda route: route.fulfill(body="example"))
+    with page.expect_popup() as article_page:
+        rows.first.locator(".bl-row-title a").click()
+    expect(article_page.value.locator("body")).to_have_text("example")
+    article_page.value.close()
+    expect(rows).to_have_count(7)
+    reading.select_option("read")
+    expect(rows).to_have_count(2)
+    rows.nth(1).locator("[data-read]").click()
+    reading.select_option("")
+    expect(page.locator(".bl-row.read")).to_have_count(1)
+    assert len(requests) == 1
+    assert page.evaluate("JSON.parse(localStorage.getItem('broker_read'))") == ["entry-1"]
     expect(rows.first.locator("time")).to_have_text("00:01")
     expect(display.locator(".bl-day").first).to_contain_text("1 条")
     expect(display).to_contain_text("日期待核")
@@ -127,16 +168,38 @@ def run(browser, width, zone):
     page.route("**/api/broker/timeline?*", timeline)
     page.goto(ORIGIN + "/broker-margin.html?view=selected")
     expect(index).to_be_visible()
+    expect(page.locator(".bl-row.read")).to_have_count(1)
     open_index()
     index.locator("[data-index=source]").click()
     pick("示例服务")
+    reading.select_option("unread")
+    expect(rows).to_have_count(1)
     page.locator(".bl-more-btn").click()
+    expect(rows).to_have_count(2)
+    reading.select_option("")
     expect(rows).to_have_count(3)
     expect(summary).to_contain_text("示例服务")
     pick("全部")
     expect(rows).to_have_count(4)
     page.locator('[data-view="series"]').click()
     expect(index).to_be_hidden()
+    expect(reading).to_be_hidden()
+    owner[0] = 32
+    page.goto(ORIGIN + "/broker-feed.html")
+    expect(rows).to_have_count(9)
+    expect(page.locator(".bl-row.read")).to_have_count(0)
+    rows.nth(1).locator("[data-read]").click()
+    expect(rows.nth(1).locator("[data-read]")).to_have_text("已读")
+    owner[0] = 31
+    page.reload()
+    expect(page.locator(".bl-row.read")).to_have_count(1)
+    expect(page.locator(".bl-row.read")).to_contain_text("资料 1")
+    page.evaluate("() => { Storage.prototype.setItem = () => {throw new Error('denied')}; }")
+    rows.nth(1).locator("[data-read]").click()
+    reading.select_option("read")
+    expect(rows).to_have_count(2)
+    expect(page.get_by_text("阅读标记仅在本次页面有效", exact=True)).to_be_visible()
+    fits()
 
     # The retired menu still has direct links. Serve the local historical page only here.
     page.route("**/broker.html", lambda route: route.fulfill(
@@ -145,7 +208,7 @@ def run(browser, width, zone):
         const read = Storage.prototype.getItem;
         window.reads = 0;
         Storage.prototype.getItem = function(key) {
-            if (key === 'broker_read') window.reads++;
+            if (key.startsWith('broker_read:')) window.reads++;
             return read.call(this, key);
         };
     }""")
@@ -153,9 +216,20 @@ def run(browser, width, zone):
     expect(page.locator("#timeline .item-card")).to_have_count(2)
     assert page.evaluate("window.reads") == 1
     assert page.evaluate("""() => {
+        const storage = "broker_read:v2:31";
+        localStorage.setItem(storage, "{");
+        if (BrokerReading.readSet().size) return false;
+        const full = Array.from({length: 2000}, (_, i) => "a" + i);
+        localStorage.setItem(storage, JSON.stringify(full));
+        BrokerReading.markRead("a0");
+        BrokerReading.markRead("new");
+        const ids = BrokerReading.readSet();
+        return ids.size === 2000 && ids.has("a0") && !ids.has("a1") && ids.has("new");
+    }""")
+    assert page.evaluate("""() => {
         Storage.prototype.setItem = () => {throw new Error("denied")};
         BrokerReading.markRead("demo");
-        return true;
+        return BrokerReading.readSet().has("demo");
     }""")
     assert not errors, errors
     page.close()

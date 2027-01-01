@@ -158,12 +158,15 @@
     .bl-q {font-size:16px}
 }
 
-.bl-review {
+.bl-reading, .bl-review {
     max-width:100%;padding:6px 8px;border-radius:8px;
     background:var(--panel);border:1px solid var(--border);
     font:inherit;color:var(--text-dim);cursor:pointer;
 }
-.bl-review:has(option:checked:not([value=""])) {
+.bl-mark { color:var(--accent); font:inherit; cursor:pointer; padding:2px 6px; background:var(--accent-soft); border:1px solid transparent; border-radius:6px }
+.bl-mark[aria-pressed="true"] { background:var(--bg);color:var(--text-dim) }
+.bl-mark:hover, .bl-mark:focus-visible { border-color:currentColor }
+.bl-reading:has(option:checked:not([value=""])), .bl-review:has(option:checked:not([value=""])) {
     border-color:var(--accent-mid);color:var(--accent);background:var(--accent-soft);
 }
 @media(max-width:520px) {

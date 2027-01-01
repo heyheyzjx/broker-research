@@ -38,20 +38,51 @@
         return result;
     }
 
+    // The old unscoped list has no owner. Never assign it to whoever signs in next.
+    const limit = 2000;
+    let key = null, memory = null;
+    const ready = App.ready.then(me => {
+        const id = me?.user?.id;
+        if (Number.isSafeInteger(id) && id > 0) key = "broker_read:v2:" + id;
+    });
+
+    // Start the list request and identity check together. Never render another
+    // user's markers while identity is pending or issue a second identity lookup.
+    async function fetchList(url, options) {
+        const [data] = await Promise.all([App.fetchJson(url, options), ready]);
+        return data;
+    }
+
     function readSet() {
+        if (!key || memory) return new Set(memory);
+        let raw;
+        try { raw = localStorage.getItem(key); }
+        catch { memory = []; }
+        if (!raw) return new Set();
         try {
-            const ids = JSON.parse(localStorage.getItem("broker_read") || "[]");
-            if (Array.isArray(ids)) return new Set(ids);
-        } catch { /* The browser may deny storage. */ }
+            const ids = JSON.parse(raw);
+            if (Array.isArray(ids)) return new Set(ids.slice(-limit).filter(x => typeof x === "string" && x));
+        } catch { /* Corrupt data is not a reason to consult a different account. */ }
         return new Set();
     }
 
-    function markRead(id) {
+    function markRead(id, read = true) {
         const ids = readSet();
-        ids.add(id);
-        try { localStorage.setItem("broker_read", JSON.stringify([...ids].slice(-2000))); }
-        catch { /* The current tab still displays the read marker. */ }
+        if (!id) return ids;
+        ids.delete(String(id));
+        if (read) ids.add(String(id));
+        if (ids.size > limit) ids.delete(ids.values().next().value);
+        const next = [...ids];
+        if (key && !memory) {
+            try {
+                localStorage.setItem(key, JSON.stringify(next));
+                return ids;
+            } catch { /* Retain the same result on subsequent local renders. */ }
+        }
+        memory = next;
+        App.toast("阅读标记仅在本次页面有效");
+        return ids;
     }
 
-    window.BrokerReading = Object.freeze({bj, dated, sections, readSet, markRead});
+    window.BrokerReading = Object.freeze({bj, dated, sections, readSet, markRead, fetchList});
 })();
