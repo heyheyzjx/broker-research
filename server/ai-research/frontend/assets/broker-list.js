@@ -22,7 +22,7 @@
         other: "其他",
     };
 
-    const {readSet, markRead, dated, sections, bj} = BrokerReading;
+    const {readSet, markRead, fetchList, dated, sections, bj} = BrokerReading;
 
     function relTime(value) {
         if (!value) return "";
@@ -198,6 +198,11 @@
             </div>
             </section>
             <div class="bl-status"><span class="bl-result" role="status"></span>
+            <select class="bl-reading" aria-label="按阅读状态筛选当前目录中的动态" hidden>
+                <option value="">全部阅读状态</option>
+                <option value="unread">未读</option>
+                <option value="read">已读</option>
+            </select>
             <select class="bl-review" aria-label="按我的反馈筛选当前已加载的动态" hidden>
                 <option value="">本页全部</option>
                 <option value="useful">我标为有用</option>
@@ -210,6 +215,7 @@
                 <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M1 3h14M1 8h14M1 13h14"/></svg>紧凑模式
             </button>
             <details class="bl-guide"><summary>筛选与反馈规则</summary>
+            <p>阅读状态只筛选已加载的当前目录，含收起的动态。打开标题会标为已读，也可以手动切换。标记只在本浏览器按账号保留最近 2,000 条，不影响反馈和其他用户。</p>
             <p>反馈筛选仅作用于已加载的内容，不改变搜索总数。规则复查可查看例行名单调整、一般投教、防骗声明及其他疑似低相关内容。标为有用可在全部动态中保留，不会自动进入精选或同业工作台。每人每条保留一次反馈，可改选或撤销。</p>
             <p>不相关的内容会移至本页底部。至少 3 人且有用或不相关票中占比达 75% 才影响他人展示。分类建议单独统计，不修改原始分类和评分。</p></details></div>
             <div class="bl-workspace">
@@ -343,6 +349,8 @@
         }
 
         const review = root.querySelector(".bl-review");
+        const reading = root.querySelector(".bl-reading");
+        reading.onchange = () => renderPool();
         const labels = [...review.options].map(option => option.text);
         review.onchange = () => { directory.reset(); renderPool(); };
 
@@ -365,7 +373,51 @@
             renderPool();
         }
 
-        function renderPool() {
+        function showCounts(total, read) {
+            reading.hidden = !pool.length;
+            reading.options[0].text = "全部阅读状态 · " + total;
+            reading.options[1].text = "未读 · " + (total - read);
+            reading.options[2].text = "已读 · " + read;
+        }
+
+        function filterReading(rows, ids) {
+            const read = row => ids.has(String(row.item.id));
+            showCounts(rows.length, rows.filter(read).length);
+            return reading.value ? rows.filter(row => read(row) === (reading.value === "read")) : rows;
+        }
+
+        function updateReading(card, toggle) {
+            const ids = markRead(card.dataset.id, !toggle || !card.classList.contains("read"));
+            if (reading.value) {
+                // Let a native link open before removing its card from the filtered list.
+                const refresh = () => {
+                    if (!els.list.contains(card)) return;
+                    renderPool(ids);
+                    if (toggle) reading.focus({preventScroll:true});
+                };
+                if (toggle) refresh();
+                else setTimeout(refresh, 0);
+                return;
+            }
+            // Preserve expanded story content, focus, and scroll position. Marking
+            // a new article may also have evicted the oldest ID from this browser.
+            const displayed = els.list.querySelectorAll(".bl-row");
+            let count = 0;
+            for (const row of displayed) {
+                const marked = ids.has(row.dataset.id);
+                if (marked) count++;
+                if (marked === row.classList.contains("read")) continue;
+                const marker = row.querySelector("[data-read]");
+                if (!marker) continue;
+                row.classList.toggle("read", marked);
+                marker.setAttribute("aria-pressed", String(marked));
+                marker.textContent = marked ? "已读" : "未读";
+                marker.title = marked ? "标为未读" : "标为已读";
+            }
+            showCounts(displayed.length, count);
+        }
+
+        function renderPool(readIds = readSet()) {
             const counts = new Map();
             for (const row of pool) {
                 row.feedback = feedbackGroup(row.record);
@@ -380,8 +432,9 @@
             const mode = review.value;
             const expanded = new Set([...els.list.querySelectorAll(".bl-row.is-open")].map(row => row.dataset.id));
             const rows = !mode ? pool : pool.filter(row => mode === "noise" ? row.item.noise : row.feedback === mode);
-            const visible = [], folded = [], readIds = readSet();
-            for (const row of directory.filter(rows)) {
+            const visible = [], folded = [];
+            const group = directory.filter(rows);
+            for (const row of filterReading(group, readIds)) {
                 const it = row.item;
                 const f = it.feedback || {};
                 const low = f.mine === "irrelevant" || (!f.mine && f.consensus === "irrelevant");
@@ -390,9 +443,11 @@
                 if (!mode && !reviewing && (low || muted)) folded.push(row);
                 else visible.push(row);
             }
+            const readingEmpty = group.length && reading.value
+                ? "当前目录暂无" + (reading.value === "read" ? "已读" : "未读") + "动态，可切回全部阅读状态" : "";
             els.list.innerHTML = renderDayList(visible, readIds) +
                 (folded.length ? `<details class="bl-fold"><summary>本页已收起 ${folded.length} 条 · 查看或撤销</summary>${renderDayList(folded, readIds)}</details>` : "")
-                || emptyHtml(mode ? "已加载的动态中没有此类反馈，选择「本页全部」返回" : "没有匹配的动态，试试其他关键词或清空筛选");
+                || emptyHtml(readingEmpty || (mode ? "已加载的动态中没有此类反馈，选择「本页全部」返回" : "没有匹配的动态，试试其他关键词或清空筛选"));
             for (const row of els.list.querySelectorAll(".bl-row")) {
                 if (!expanded.has(row.dataset.id)) continue;
                 const button = row.querySelector(".bl-expand");
@@ -452,10 +507,12 @@
             }
             const expand = it.summary || tags || it.feedback || groupHtml
                 ? '<button type="button" class="bl-expand" aria-expanded="false">展开</button>' : "";
-            const read = readIds.has(it.id) ? " read" : "";
-            return `<article class="bl-row${read}" data-id="${attr(it.id || "")}">
+            const read = readIds.has(String(it.id));
+            const marker = it.id ? `<button type="button" class="bl-mark" data-read aria-label="已读 · ${attr(it.title || "动态")}"
+                title="${read ? "标为未读" : "标为已读"}" aria-pressed="${read}">${read ? "已读" : "未读"}</button>` : "";
+            return `<article class="bl-row${read ? " read" : ""}" data-id="${attr(it.id || "")}">
                 <div class="bl-row-head"><span class="bl-source">${App.esc(source)}</span>${selected}${priority}
-                    <time>${day.time}</time><span class="bl-spacer"></span>${scoreChip(it.score)}</div>
+                    <time>${day.time}</time><span class="bl-spacer"></span>${marker}${scoreChip(it.score)}</div>
                 <div class="bl-row-title">${linkedTitle}</div>${expand}
                 <div class="bl-body">
                 ${it.summary ? `<div class="bl-summary">${App.esc(it.summary)}</div>` : ""}
@@ -507,6 +564,7 @@
             els.end.hidden = true;
             if (reset) {
                 review.hidden = true;
+                reading.hidden = true;
                 pool = [];
                 directory.reset();
                 els.index.hidden = true;
@@ -583,7 +641,7 @@
             beforeLoad(true);
             try {
                 const query = new URLSearchParams({ page: state.page, scope: state.scope });
-                const d = await App.fetchJson("/api/broker/topic-hub/" + encodeURIComponent(state.topic) + "?" + query, {signal});
+                const d = await fetchList("/api/broker/topic-hub/" + encodeURIComponent(state.topic) + "?" + query, {signal});
                 if (signal.aborted) return;
                 state.page = d.page || 1;
                 syncUrl();
@@ -805,7 +863,7 @@
             if (state.tag) query.set("tag", state.tag);
             if (state.q) query.set("q", state.q);
             try {
-                const d = await App.fetchJson("/api/broker/pool?" + query, {signal});
+                const d = await fetchList("/api/broker/pool?" + query, {signal});
                 if (signal.aborted) return;
                 const records = d.items || [];
                 applyBatch(records);
@@ -826,7 +884,7 @@
             if (state.tag) query.set("tag", state.tag);
             if (!reset && state.cursor) query.set("cursor", state.cursor);
             try {
-                const d = await App.fetchJson("/api/broker/timeline?" + query, {signal});
+                const d = await fetchList("/api/broker/timeline?" + query, {signal});
                 if (signal.aborted) return;
                 const cards = d.cards || [];
                 // Refreshes can move a representative across the paging cursor.
@@ -876,6 +934,7 @@
 
         function resetAndLoad() {
             review.value = "";
+            reading.value = "";
             if (!state.q) state.tab = "time";
             state.page = 1;
             state.cursor = null;
@@ -974,9 +1033,9 @@
                 return;
             }
             const card = ev.target.closest(".bl-row[data-id]");
-            if (card && card.dataset.id && ev.target.closest(".bl-row-title a")) {
-                card.classList.add("read");
-                markRead(card.dataset.id);
+            const toggle = ev.target.closest("[data-read]");
+            if (card?.dataset.id && (toggle || ev.target.closest(".bl-row-title a"))) {
+                updateReading(card, toggle);
             }
         });
 

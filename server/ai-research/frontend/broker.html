@@ -6,7 +6,7 @@
 <title>精选 · 券商动态 · 券商研究</title>
 <link rel="stylesheet" href="/assets/theme.css?v=2130">
 <script src="/assets/layout.js?v=4812da69c009"></script>
-<script src="/assets/broker-reading.js?v=c0622d3fb562"></script>
+<script src="/assets/broker-reading.js?v=6f25d7abd203"></script>
 <style>
     /* ══════════ 精选（复刻 AIHOT 首页：筛选行 + 热点卡 + 按天时间轨卡片流） ══════════ */
 
@@ -202,7 +202,7 @@
             ? `<div class="item-reason"><span class="rl">同业借鉴</span><span>${App.esc(it.reason)}</span></div>` : "";
         const title = it.title || "";
         const link = it.url ? `<a href="${App.esc(it.url)}" target="_blank" rel="noopener">` : "<span>";
-        const read = readIds.has(it.id) ? " read" : "";
+        const read = readIds.has(String(it.id)) ? " read" : "";
         return `<li class="tl-slot">
             <span class="tl-time">${time}</span>
             <span class="tl-rail"></span>
@@ -264,7 +264,7 @@
             const qs = new URLSearchParams({ channel: cat === "firstParty" ? "firstParty" : "all", limit: 40 });
             if (cat !== "all" && cat !== "firstParty") qs.set("category", cat);
             if (cursor && !reset) qs.set("cursor", cursor);
-            const d = await App.fetchJson("/api/broker/timeline?" + qs.toString());
+            const d = await BrokerReading.fetchList("/api/broker/timeline?" + qs.toString());
             renderCards(d.cards || [], !reset);
             if (reset) { renderHot(d.hot); errBox.style.display = "none"; }
             cursor = d.nextCursor || null;
