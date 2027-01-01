@@ -238,6 +238,7 @@
     font:inherit; font-size:13px; padding:9px 8px; border-radius:7px }
 .bl-index button:hover { background:var(--bg-soft); color:var(--text) }
 .bl-index button[aria-pressed=true] { background:var(--accent-soft); color:var(--accent); font-weight:650 }
+.bl-index .bl-refine { width:100%; margin-bottom:6px; color:var(--accent); border:1px solid var(--border); overflow-wrap:anywhere }
 .bl-switch { display:grid; grid-template-columns:1fr 1fr; gap:4px; padding-bottom:9px; margin-bottom:6px; border-bottom:1px solid var(--border) }
 .bl-index input { margin:3px 0 6px; border:1px solid var(--border); border-radius:8px; color:var(--text); background:var(--bg-soft);
     max-width:100%; width:100%; padding:8px 10px; font:inherit; font-size:14px }

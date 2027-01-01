@@ -49,11 +49,13 @@
         const input = host.querySelector("input");
         const label = host.querySelector("summary span");
         const modes = host.querySelectorAll("[data-index]");
-        let mode = "date", selected = null;
+        const refine = host.querySelector(".bl-refine");
+        let mode = "date", selected = null, pinned = null;
         host.open = desktop.matches;
 
         function reset() {
             selected = null;
+            pinned = null;
             input.value = "";
             choices.scrollTop = 0;
         }
@@ -80,12 +82,23 @@
             const inset = parseFloat(getComputedStyle(host.parentElement).scrollMarginTop) || 0;
             if (top < inset) host.parentElement.scrollIntoView({block: "start"});
         }
-        modes.forEach(button => button.onclick = () => {
-            if (mode === button.dataset.index) return;
-            mode = button.dataset.index;
+        function groupBy(next, within = null) {
             reset();
+            mode = next;
+            pinned = within;
             render();
+        }
+        modes.forEach(button => button.onclick = () => {
+            if (mode !== button.dataset.index) groupBy(button.dataset.index);
         });
+        refine.onclick = () => {
+            if (pinned === null) groupBy(mode === "date" ? "source" : "date", selected);
+            else {
+                pinned = null;
+                render();
+            }
+            host.querySelector('[data-index][aria-pressed="true"]').focus({preventScroll:true});
+        };
         function filter(rows) {
             host.hidden = !rows.length;
             if (!rows.length) {
@@ -93,31 +106,42 @@
                 return rows;
             }
             const byDate = mode === "date";
+            // Only an explicit refinement pins the other dimension. Keep source
+            // order and count the scoped, deduplicated rows before reading filters.
+            const scoped = pinned === null ? rows
+                : rows.filter(row => (byDate ? row.source : row.day.date) === pinned);
             const key = row => byDate ? row.day.date : row.source;
             const counts = new Map();
-            for (const row of rows) counts.set(key(row), (counts.get(key(row)) || 0) + 1);
+            for (const row of scoped) counts.set(key(row), (counts.get(key(row)) || 0) + 1);
             if (!counts.has(selected)) selected = null;
             const entries = Array.from(counts.keys());
             if (byDate) entries.sort((a,b) => Number(!/^\d/.test(a)) - Number(!/^\d/.test(b)) || b.localeCompare(a));
             else entries.sort((a,b) => counts.get(b) - counts.get(a));
             modes.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.index === mode)));
+            refine.hidden = selected === null && pinned === null;
+            if (pinned !== null) refine.textContent = byDate ? "取消来源限定" : "取消日期限定";
+            else refine.textContent = !byDate ? "在该来源按日期查看"
+                : selected === "日期待核" ? "在待核日期内按来源查看" : "在当天按来源查看";
             input.hidden = byDate || entries.length <= 6;
             if (input.hidden) input.value = "";
             const option = (name, i, n) => `<button type="button" ${i < 0 ? "" : `data-entry="${i}"`}
                 aria-pressed="${i < 0 ? selected === null : selected === name}"><span>${App.esc(name)}</span><b>${n}</b></button>`;
             const offset = choices.scrollTop;
-            choices.innerHTML = option("全部", -1, rows.length)
+            const all = pinned === null ? "全部" : byDate ? "该来源全部"
+                : pinned === "日期待核" ? "待核日期全部" : "当日全部";
+            choices.innerHTML = option(all, -1, scoped.length)
                 + entries.map((name, i) => option(name, i, counts.get(name))).join("")
-                + '<p hidden class="bl-none">本页没有该来源</p>';
+                + '<p hidden class="bl-none">当前范围没有匹配项</p>';
             choices.onclick = ev => {
                 const button = ev.target.closest("button");
                 if (button) select(entries[button.dataset.entry] ?? null);
             };
             search();
             choices.scrollTop = offset;
-            label.textContent = selected ? selected + " · " + counts.get(selected) + " 条"
+            const current = selected !== null ? selected + " · " + counts.get(selected) + " 条"
                 : byDate ? "按日期 · " + counts.size + " 组" : counts.size + " 个来源";
-            return selected === null ? rows : rows.filter(row => key(row) === selected);
+            label.textContent = pinned === null ? current : pinned + " · " + current;
+            return selected === null ? scoped : scoped.filter(row => key(row) === selected);
         }
         return {filter, reset};
     }
@@ -226,6 +250,7 @@
                             <button type="button" data-index="date" aria-pressed="true">按日期</button>
                             <button type="button" data-index="source" aria-pressed="false">按来源</button>
                         </div>
+                        <button type="button" class="bl-refine" hidden></button>
                         <input type="search" placeholder="查找来源" aria-label="在本页目录查找来源" hidden>
                         <div class="bl-choices" role="group" aria-label="查看已加载的动态"></div>
                         <p>限已加载内容，含收起的动态</p>
