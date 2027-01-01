@@ -424,7 +424,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
   async function runScreen(rule) {
     cleanOnly();
     check(!s.blind, "请先结束盲复盘");
-    screenUI ??= await import("./screen.js?v=d2aa1b1625ea");
+    screenUI ??= await import("./screen.js?v=910ac12dfcc4");
     const pooled = s.screen?.pooled;
     const report = await compute("closingScreen", rule);
     s.screen = report;
@@ -435,7 +435,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     if (pooled) await openPortfolio();
   }
   async function openPortfolio() {
-    portfolioUI ??= await import("./portfolio.js?v=2385d0049a3d");
+    portfolioUI ??= await import("./portfolio.js?v=85e81d91c939");
     const screen = s.screen;
     screen.portfolio ??= await compute("portfolio", { key: screen.key });
     screen.pooled = true;
@@ -2437,6 +2437,8 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     guard(() => submit(e.target));
   });
   on(root, "input", (e) => {
+    if (s.view === "screen" && s.screen && e.target.matches("[data-etf-edge]"))
+      return screenUI.updateTrial(e.target, s.screen);
     if (s.view !== "screen" || !e.target.matches("[data-etf-query],[data-etf-state]")) return;
     s.screenSearch = $("[data-etf-query]").value;
     s.screenFilter = $("[data-etf-state]").value;

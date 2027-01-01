@@ -1,6 +1,6 @@
 import { check } from "../engine/common.js?v=028d5d23d73b";
 import { csv } from "../engine/csv.js?v=d7caccf4bccc";
-import { criteria, defaults, sampleSize } from "../engine/screen.js?v=2c6e18e973fe";
+import { criteria, defaults, exitBoundary, sampleSize } from "../engine/screen.js?v=4f8f2f794eea";
 import { reasons } from "../engine/matching.js?v=48eec8d683e9";
 import { layers } from "../engine/policy.js?v=9b6bbd1b296a";
 import {
@@ -199,6 +199,47 @@ function proofLine(v, key, title, value, target) {
   }</li>`;
 }
 
+function trialLine(v) {
+  const result = v.fails.length ? "未过项为" + why(v) : "四项样本条件均达标";
+  return "试算后盈利 " + v.wins + " / " + v.n + " 笔，95% 胜率区间下限 " +
+    pct(v.interval[0], 2, false) + "，剔除最大盈利后净盈亏 " + money(v.withoutTop) + "。" + result + "。";
+}
+
+function nextClose(f, rule) {
+  const result = exitBoundary(f.sample, rule);
+  if (!result) return note("样本金额过大，无法精确到分，暂不试算下一笔平仓。");
+  const { dropped, minimum, trial, best } = result;
+  const window = dropped
+    ? "会先移出 " + dropped.exit + " 平仓的那一笔（净盈亏 " + money(dropped.pnl) + "）。"
+    : "会保留已有的 " + f.sample.length + " 笔平仓。";
+  const boundary = minimum === null ? "再赢一笔也不够"
+    : minimum > 0 ? "至少净赚 " + money(minimum / 100)
+    : minimum < 0 ? "净亏不超过 " + money(-minimum / 100) + " 仍可达标"
+    : "不亏即可达标";
+  return details(
+    "再平一笔 · 四项样本条件 · " + boundary,
+    note(window + (minimum === null
+      ? "即使新添最大盈利，仍会有未过项，包括" + why(best) + "。"
+      : "按分计算，持平不计盈利。新的一笔若成为最大盈利，也会在第四项中剔除。")) +
+      label("假设下一笔扣费后净盈亏（元）", '<input data-etf-edge type="text" maxlength="16" value="0.00" autocomplete="off">') +
+      '<output aria-live="polite">' + h(trialLine(trial)) + "</output>" +
+      note("只试算前四项样本条件，亏损填负数。回撤、开仓次数和原策略条件仍需单独判断。试算不保存，不改变信号或模拟交易。"),
+    false,
+    "etf-edge",
+  );
+}
+
+export function updateTrial(field, screen) {
+  const raw = field.value.trim();
+  const output = field.closest(".etf-edge").querySelector("output");
+  if (!/^[+-]?\d{1,12}(?:\.\d{1,2})?$/.test(raw)) {
+    output.textContent = "请输入净盈亏，整数部分最多十二位，最多两位小数。";
+    return;
+  }
+  const result = exitBoundary(screen.focus.sample, screen.rule, Math.round(Number(raw) * 100));
+  output.textContent = result ? trialLine(result.trial) : "试算金额过大，无法精确到分。";
+}
+
 function proof(f, rule) {
   const { latest: v, current: d, checks } = f;
   const checklist = Object.entries(layers)
@@ -222,6 +263,7 @@ function proof(f, rule) {
       ${proofLine(v, "entries", "近期已开仓", v.entries + " 次", "252 日内最多 " + rule.entries + " 次")}
     </ul>
     ${note("前四项取原策略最近 " + sampleSize + " 笔已平仓交易。95% Wilson 区间反映历史胜率的不确定性，交易可能相关，不能当成未来胜率。")}
+    ${nextClose(f, rule)}
     ${details(
       "查看原策略平仓样本 (" + v.n + ")",
       v.n
