@@ -1,6 +1,6 @@
 import { check } from "../engine/common.js?v=028d5d23d73b";
 import { csv } from "../engine/csv.js?v=d7caccf4bccc";
-import { criteria, defaults, sampleSize } from "../engine/screen.js?v=16d1419ceb36";
+import { criteria, defaults, sampleSize } from "../engine/screen.js?v=2c6e18e973fe";
 import { reasons } from "../engine/matching.js?v=48eec8d683e9";
 import { layers } from "../engine/policy.js?v=9b6bbd1b296a";
 import {
@@ -25,6 +25,8 @@ import {
   slice,
   details,
 } from "./elements.js?v=825085204486";
+
+import { costView, costCSV, trialTable } from "./screen-compare.js?v=bdfbf4eb0010";
 
 const states = {
   sell: "复核退出",
@@ -334,14 +336,14 @@ function neighbors(f, rule) {
   return details(
     `门槛敏感性 · ${rows.length - 1} 种微调，${differences} 种改变入场判断，${changed} 种改变截止日状态`,
     note(description) +
-      table(
+      trialTable(
         ["调整项", "首次分歧", "截止日状态", "开仓 / 平仓", "胜率与 95% 区间", "累计收益", "最大回撤"],
         rows.map((r) => [
           setting(r), h(r.first ?? (r.field ? "无分歧" : "—")), badge(r.status),
           r.entries + " / " + r.closed, r.closed ? rate(r.winRate) + " <small>" + ci(r.interval) + "</small>" : "暂无平仓",
           paint(r.returnPct), rate(r.drawdown),
         ]),
-        "筛选门槛逐项调整后的独立账户", "", 0,
+        "筛选门槛逐项调整后的独立账户",
       ) +
       note("首次分歧指收盘时一组放行、一组未通过的第一天。放行仍可能无法成交。胜率只看扣费后平仓，样本越少，区间通常越宽。各组共用一段历史，不能当作独立样本挑选最优参数。") +
       btn("etf-export", "导出门槛对照", { arg: "neighbors", icon: "down" }),
@@ -379,6 +381,7 @@ function compare(f, rule) {
         "。",
     ) +
     neighbors(f, rule) +
+    costView(f.costs, badge, why) +
     entryReview(f) +
     (tail
       ? details(
@@ -745,6 +748,11 @@ export function screenCSV(s, kind) {
         ];
       }),
     );
+  }
+  if (kind === "costs") {
+    const report = focus.costs;
+    check(!s.screen.pooled && report?.key === key && report.code === focus.code, "请先检验当前标的的交易成本");
+    return costCSV(report, headers, series(rows.find(r => r.code === focus.code)), states, why);
   }
   if (kind === "neighbors") {
     const report = focus.neighbors;

@@ -4,10 +4,11 @@ import { fromCSV, parseCSV } from "./csv.js?v=d7caccf4bccc";
 import { appendDays, verifyAppend } from "./append.js?v=f28340263537";
 import { inspectValue } from "./data.js?v=651ec9bc4559";
 import { sessions } from "./sessions.js?v=4a0d4bae4d7d";
-import { screen, screenDetail, screenNeighbors } from "./screen.js?v=16d1419ceb36";
-import { portfolio } from "./portfolio.js?v=67a9b63a1096";
-import { saveScreen, extendScreen } from "./forward-screen.js?v=dfd15e4fbec7";
-import { savePool, extendPool } from "./forward-pool.js?v=51bca20fafb9";
+import { screen, screenDetail, screenNeighbors } from "./screen.js?v=2c6e18e973fe";
+import { screenCosts } from "./screen-costs.js?v=a70d5272e676";
+import { portfolio } from "./portfolio.js?v=e11cb7e26047";
+import { saveScreen, extendScreen } from "./forward-screen.js?v=d4c347765f8d";
+import { savePool, extendPool } from "./forward-pool.js?v=89e97dd0b5fd";
 import { compareCapital } from "./capital.js?v=31a5413c5d31";
 import { compareTiming } from "./timing.js?v=738df89a0206";
 import { pairedStudy } from "./paired.js?v=b84f48252d2b";
@@ -150,6 +151,8 @@ export class Workspace {
         return screenDetail(lab, result, args, type === "closingDetail");
       case "screenNeighbors":
         return screenNeighbors(lab, result, args, progress);
+      case "screenCosts":
+        return screenCosts(lab, result, args, progress);
       case "saveScreen":
         return saveScreen(lab, result, args);
       case "extendScreen":

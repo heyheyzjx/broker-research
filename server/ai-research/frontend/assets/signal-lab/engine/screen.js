@@ -107,7 +107,7 @@ function filteredAccount(prepared, reference, { start, end, settings }, rule, de
 
 // The next open updates an order in place. For the previous close use the
 // decision saved on that day, including zero-lot rejections and exit retries.
-function closeStatus(day) {
+export function closeStatus(day) {
   if (day.decision === "sell") return "sell";
   if (["unavailable", "suspended"].includes(day.status)) return "missing";
   if (day.decision === "buy") return "buy";
