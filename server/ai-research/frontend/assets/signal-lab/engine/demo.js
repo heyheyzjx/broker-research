@@ -131,3 +131,44 @@ export function demonstration(sessions = 1100) {
     warnings: ["样本仅用于演示规则和核对计算，日期不代表真实交易日。"],
   };
 }
+
+// Used by the interactive example only. No vendor or live data is implied.
+export function allocationExample() {
+  const data = demonstration();
+  const { calendar, instruments, factors } = data;
+  instruments.forEach((x, i) => (x.sector = ["示例制造", "示例消费", "示例制造"][i]));
+  for (let i = 0; i < calendar.length; i++) {
+    const date = calendar[i];
+    const put = (name, value, code = "*", lag = 0) => {
+      if (!calendar[i + lag]) return;
+      const stamp = cutAt(calendar[i + lag], "16:00");
+      factors.push({
+        code,
+        name,
+        value: price(value),
+        date,
+        source: "人工合成 · 配置演练",
+        published_at: stamp,
+        available_at: stamp,
+        revision: 1,
+      });
+    };
+    instruments.forEach(({ code }, j) => put("ETF溢价率", 0.15 + 0.4 * Math.cos(i / 36 + (j % 2) * 3 + j), code));
+    if (i % 5 !== 0) continue;
+    if (i % 20 === 0) {
+      put("制造业PMI", 50 + 2 * Math.cos(i / 63), "*", 3);
+      put("社融增速变化", Math.sin(i / 39), "*", 6);
+    }
+    put("股债利差", 3.4 + Math.cos(i / 53));
+    put("期限利差", 0.3 + Math.sin(i / 70));
+    instruments.forEach(({ code }, j) => {
+      const phase = i / 36 + (j % 2) * 3;
+      put("行业超额", 3 * Math.sin(phase), code);
+      put("行业广度", 51 + 19 * Math.sin(phase), code);
+      put("行业估值分位", 50 + 40 * Math.cos(phase), code);
+      put("跟踪误差", 1 + 0.8 * Math.sin(i / 30 + j), code);
+      put("日均成交额", 6700 + 3000 * Math.sin(phase + j), code);
+    });
+  }
+  return data;
+}

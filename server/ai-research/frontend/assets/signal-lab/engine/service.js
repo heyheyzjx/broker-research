@@ -1,29 +1,36 @@
+import { allocation } from "./allocation.js?v=5bf12184bc56";
 import { check, stable } from "./common.js?v=028d5d23d73b";
 import { fixedReview } from "./fixed-review.js?v=f49d8227d09a";
-import { fromCSV, parseCSV } from "./csv.js?v=d7caccf4bccc";
-import { appendDays, verifyAppend } from "./append.js?v=f28340263537";
-import { inspectValue } from "./data.js?v=651ec9bc4559";
+import { fromCSV, parseCSV } from "./csv.js?v=41569def0cba";
+import { appendDays, verifyAppend } from "./append.js?v=3698b196960f";
+import { inspectValue } from "./data.js?v=8b84e139099c";
 import { sessions } from "./sessions.js?v=4a0d4bae4d7d";
-import { screen, screenDetail, screenNeighbors } from "./screen.js?v=4f8f2f794eea";
-import { screenCosts } from "./screen-costs.js?v=83c33943c757";
-import { screenYears } from "./screen-years.js?v=534d37041149";
-import { portfolio } from "./portfolio.js?v=14cd57faf6bb";
-import { saveScreen, extendScreen } from "./forward-screen.js?v=22e3aaf9dc50";
-import { savePool, extendPool } from "./forward-pool.js?v=a135885044f0";
-import { compareCapital } from "./capital.js?v=31a5413c5d31";
-import { compareTiming } from "./timing.js?v=738df89a0206";
-import { pairedStudy } from "./paired.js?v=b84f48252d2b";
-import { matchedStudy } from "./matched.js?v=df50e960bb1f";
-import { ruleTrace } from "./rule-trace.js?v=5aa959a72a02";
-import { compareRevisions } from "./vintages.js?v=bb42c808760e";
-import { segments } from "./segments.js?v=61da07cefc1f";
-import { Laboratory } from "./research.js?v=152631dd5f5d";
-import { template } from "./templates.js?v=90141fcd247f";
-import { demonstration } from "./demo.js?v=85fa07301786";
-import { calibrate, stability, study } from "./analytics.js?v=f22181957f40";
-import { verifyReport, packageReport, sourceFiles, ledgerFiles, recipe, readRecipe } from "./archive.js?v=3c6a9eeab8f5";
+import { screen, screenDetail, screenNeighbors } from "./screen.js?v=dd112aa12958";
+import { screenCosts } from "./screen-costs.js?v=36164f8f9314";
+import { screenYears } from "./screen-years.js?v=2674cb9b034a";
+import { portfolio } from "./portfolio.js?v=a423dc583e09";
+import { saveScreen, extendScreen } from "./forward-screen.js?v=dc8563cf3030";
+import { savePool, extendPool } from "./forward-pool.js?v=7dbcc20d0a18";
+import { compareCapital } from "./capital.js?v=ec25bcd7b167";
+import { compareTiming } from "./timing.js?v=bf3969ba7ad6";
+import { pairedStudy } from "./paired.js?v=3384be889849";
+import { matchedStudy } from "./matched.js?v=b33839d9dbda";
+import { ruleTrace } from "./rule-trace.js?v=361b85efcb80";
+import { compareRevisions } from "./vintages.js?v=c68cc2a11b5f";
+import { segments } from "./segments.js?v=a9f0998bc439";
+import { Laboratory } from "./research.js?v=73cf4d2f108e";
+import { template } from "./templates.js?v=ec1916d2be66";
+import { allocationExample } from "./demo.js?v=ea50b4a36176";
+import { calibrate, stability, study } from "./analytics.js?v=87029b430ac4";
+import { verifyReport, packageReport, sourceFiles, ledgerFiles, recipe, readRecipe } from "./archive.js?v=6fbda32deee6";
 
-import { testIndicator, testCombination, reviewStarts } from "./module-study.js?v=ed70a1d93dfe";
+import {
+  testIndicator,
+  testCombination,
+  reviewStarts,
+  trainVariants,
+  revealValidation,
+} from "./module-study.js?v=637a9f5e55d3";
 
 // One value per live account. A later walk replaces the earlier scorecard, and
 // a fresh account cannot reuse it even if both runs have identical settings.
@@ -45,7 +52,7 @@ export class Workspace {
         simulated: this.lab.data.simulated || input.simulated === true,
         factors: [...this.lab.data.factors, ...rows],
       };
-    } else if (input.format === "example") raw = demonstration();
+    } else if (input.format === "example") raw = allocationExample();
     const report = raw.format === "lab-report/1" ? raw : null;
     const lab = new Laboratory(report ? report.data : raw);
     const imported = report ? verifyReport(lab, report) : null;
@@ -91,12 +98,18 @@ export class Workspace {
       return true;
     }
     if (type === "example") {
-      const lab = new Laboratory(demonstration());
+      const lab = new Laboratory(allocationExample());
       return sourceFiles(lab.data, lab.info);
     }
     check(this.lab && this.result, "请先导入数据");
     const { lab, result, full } = this;
     switch (type) {
+      case "allocation":
+        return allocation(lab, result, args);
+      case "trainVariants":
+        return trainVariants(lab, result, args, progress);
+      case "revealValidation":
+        return revealValidation(lab, result, args);
       case "testIndicator":
         return testIndicator(lab, result, args);
       case "reviewStarts":

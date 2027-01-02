@@ -1,8 +1,8 @@
 import { check } from "../engine/common.js?v=028d5d23d73b";
-import { csv } from "../engine/csv.js?v=d7caccf4bccc";
-import { criteria, defaults, exitBoundary, sampleSize } from "../engine/screen.js?v=4f8f2f794eea";
+import { csv } from "../engine/csv.js?v=41569def0cba";
+import { criteria, defaults, exitBoundary, sampleSize } from "../engine/screen.js?v=dd112aa12958";
 import { reasons } from "../engine/matching.js?v=48eec8d683e9";
-import { layers } from "../engine/policy.js?v=9b6bbd1b296a";
+import { layers } from "../engine/policy.js?v=019038348ccf";
 import {
   h,
   num,
@@ -26,7 +26,7 @@ import {
   details,
 } from "./elements.js?v=825085204486";
 
-import { costView, costCSV, yearView, yearCSV, trialTable } from "./screen-compare.js?v=c3d79a5fdada";
+import { costView, costCSV, yearView, yearCSV, trialTable } from "./screen-compare.js?v=d139625abd78";
 
 const states = {
   sell: "复核退出",

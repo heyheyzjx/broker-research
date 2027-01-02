@@ -15,13 +15,13 @@ import {
   own,
   codeOf,
 } from "./common.js?v=028d5d23d73b";
-import { historyId, manifest, normalize, tape, datesFor } from "./data.js?v=651ec9bc4559";
-import { evaluate } from "./formulas.js?v=d7f3bc31021a";
-import { model, settings, signals, layers, layerKeys, ruleLabel, orderFields } from "./policy.js?v=9b6bbd1b296a";
+import { historyId, manifest, normalize, tape, datesFor } from "./data.js?v=8b84e139099c";
+import { evaluate } from "./formulas.js?v=fa72b92035b1";
+import { model, settings, signals, layers, layerKeys, ruleLabel, orderFields } from "./policy.js?v=019038348ccf";
 import { simulate } from "./matching.js?v=48eec8d683e9";
-import { pressureAccount, pressureDifference, pressureLimit, pressureTerms } from "./cost-pressure.js?v=b099f97d5e86";
-import { tradeSummary, performance, funnel, signalSample } from "./analytics.js?v=f22181957f40";
-import { accountWindow } from "./segments.js?v=61da07cefc1f";
+import { pressureAccount, pressureDifference, pressureLimit, pressureTerms } from "./cost-pressure.js?v=0e2372b28194";
+import { tradeSummary, performance, funnel, signalSample } from "./analytics.js?v=87029b430ac4";
+import { accountWindow } from "./segments.js?v=a9f0998bc439";
 
 function normalizeRun(data, raw) {
   fields(raw, ["code", "start", "end", "policy", "settings"], "研究参数");

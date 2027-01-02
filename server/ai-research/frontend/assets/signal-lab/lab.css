@@ -3245,3 +3245,14 @@
 .siglab .ms-measure .equal { --bar:#939db2; }
 .siglab .ms-measure .lower { --bar:var(--fall); }
 .siglab .ms-key span::before { content:""; display:inline-block; width:7px; height:7px; background:var(--bar); border-radius:2px; margin-right:5px; }
+
+/* Allocation review and recipe validation */
+.siglab .ms-board {display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap)}
+.siglab .ms-board .lab-panel {min-width:0}
+.siglab .ms-config,.siglab .ms-votes {display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));margin:16px 0}
+.siglab .ms-votes section {min-width:0;padding:16px;border:1px solid var(--rule);background:linear-gradient(145deg,var(--tint),transparent);border-radius:14px}
+.siglab .ms-votes section div {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.siglab .ms-votes strong {font:650 24px/1.4 ui-monospace,monospace;display:block;margin:9px 0}
+.siglab .ms-board small {color:var(--muted);overflow-wrap:anywhere}
+.siglab .ms-board td {max-width:32em;overflow-wrap:anywhere;white-space:normal}
+.siglab .ms-board .lab-button {white-space:normal}

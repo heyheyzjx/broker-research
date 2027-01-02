@@ -1,51 +1,51 @@
 import { check, clone, ident, own, number } from "../engine/common.js?v=028d5d23d73b";
-import { template } from "../engine/templates.js?v=90141fcd247f";
-import { orderFields } from "../engine/policy.js?v=9b6bbd1b296a";
-import { reviewNote, readRecipe, recipe } from "../engine/archive.js?v=3c6a9eeab8f5";
-import { csv, fileNames } from "../engine/csv.js?v=d7caccf4bccc";
+import { template } from "../engine/templates.js?v=ec1916d2be66";
+import { orderFields } from "../engine/policy.js?v=019038348ccf";
+import { reviewNote, readRecipe, recipe } from "../engine/archive.js?v=6fbda32deee6";
+import { csv, fileNames } from "../engine/csv.js?v=41569def0cba";
 
-import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=172ee0ee1a7c";
+import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=933097c4c8ad";
 import { h, num, compact, flex, heading, table, jump, tag, btn } from "./elements.js?v=825085204486";
-import { appHeader, innerTabs, helpPane } from "./header.js?v=ee64fc6f0474";
-import { focusTool, guidePane, question, showTools } from "./questions.js?v=c94273b7a666";
-import { holdingCSV, holdingLocation } from "./holdings.js?v=fc0f76cff1b6";
-import { relativeView, relativeCSV } from "./relative.js?v=8e202e7ed7e5";
-import { sessionView, sessionCSV } from "./sessions.js?v=495cc10d5dea";
-import { rollingView, rollingCSV, rollingSpec } from "./rolling.js?v=30fb6b76791b";
-import { levelView, levelCSV } from "./levels.js?v=0ad25fbd5c22";
-import { cohortView, cohortCSV } from "./cohorts.js?v=6cba72e8cce6";
-import { impactCSV } from "./window-impact.js?v=bf64daff3109";
-import { runCSV } from "./trigger-runs.js?v=9998bc21dcee";
-import { episodesCSV } from "./episodes.js?v=70b46202eff9";
-import { balanceCSV } from "./calendar-balance.js?v=bcd3a7a227e5";
-import { trajectoryCSV, updateTrajectory } from "./trajectory.js?v=48565a343195";
-import { drawdownCSV, pathCSV } from "./drawdowns.js?v=40ec8d8f27e5";
-import { riskView, ratioCSV } from "./relative-risk.js?v=ad5d3238fcda";
+import { appHeader, innerTabs, helpPane } from "./header.js?v=7f37a8192cb4";
+import { focusTool, guidePane, question, showTools } from "./questions.js?v=1d64dbd7c4a1";
+import { holdingCSV, holdingLocation } from "./holdings.js?v=33177d2154e5";
+import { relativeView, relativeCSV } from "./relative.js?v=24d687142a12";
+import { sessionView, sessionCSV } from "./sessions.js?v=3bbba8b308f8";
+import { rollingView, rollingCSV, rollingSpec } from "./rolling.js?v=3a5ff2ce48a9";
+import { levelView, levelCSV } from "./levels.js?v=761551994cbd";
+import { cohortView, cohortCSV } from "./cohorts.js?v=39a9764ec7b1";
+import { impactCSV } from "./window-impact.js?v=ddb27c167666";
+import { runCSV } from "./trigger-runs.js?v=41e77b3d9ecd";
+import { episodesCSV } from "./episodes.js?v=191ca4fe8bf7";
+import { balanceCSV } from "./calendar-balance.js?v=7ff4f319c852";
+import { trajectoryCSV, updateTrajectory } from "./trajectory.js?v=dfe96768e40f";
+import { drawdownCSV, pathCSV } from "./drawdowns.js?v=82facc63b7c4";
+import { riskView, ratioCSV } from "./relative-risk.js?v=1a66068cdd9f";
 import { draw, cursor, point } from "./chart.js?v=d5f6879acad9";
-import { names, overview, dayPanel } from "./overview.js?v=122291d140c9";
-import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=4ea4a1430f5f";
-import { carryCSV } from "./carry.js?v=6f2d88a6330f";
-import { pairedCSV } from "./paired.js?v=ebc627d84fbb";
-import { matchedCSV, matchChange } from "./matched.js?v=8ee36aefec74";
-import { touchCSV } from "./first-touch.js?v=4177a1f244cc";
-import { executionCSV } from "./disposition.js?v=3153c47f3d2a";
-import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=df285ef319e2";
-import { pressureCSV } from "./cost-pressure.js?v=381965ea0296";
-import { traceCSV } from "./rule-trace.js?v=6b4bd1964a4e";
-import { revisionCSV } from "./vintages.js?v=a7628982df75";
-import { capitalCSV, capitalsInput } from "./capital.js?v=c5508092cf9d";
-import { suggestions } from "../engine/capital.js?v=31a5413c5d31";
-import { timingCSV } from "./timing.js?v=d353a21fd38b";
-import { stabilityCSV } from "./stability.js?v=ff610e62e91f";
-import { fixedCSV, fixedSpec } from "./fixed-review.js?v=9173cb6077f6";
-import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=f4e82c59a626";
-import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=959df00c8165";
+import { names, overview, dayPanel } from "./overview.js?v=ddd7fed38eab";
+import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=1c5da055bf66";
+import { carryCSV } from "./carry.js?v=3137a63542c5";
+import { pairedCSV } from "./paired.js?v=806896454829";
+import { matchedCSV, matchChange } from "./matched.js?v=cf40f187c775";
+import { touchCSV } from "./first-touch.js?v=d32f4a7c8e55";
+import { executionCSV } from "./disposition.js?v=eeb282ddfab8";
+import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=1bf03b1ce461";
+import { pressureCSV } from "./cost-pressure.js?v=61f509bd34f8";
+import { traceCSV } from "./rule-trace.js?v=1cb9d0d5142a";
+import { revisionCSV } from "./vintages.js?v=70cd767a971e";
+import { capitalCSV, capitalsInput } from "./capital.js?v=56d8a69b4baa";
+import { suggestions } from "../engine/capital.js?v=ec25bcd7b167";
+import { timingCSV } from "./timing.js?v=97bdebcd4038";
+import { stabilityCSV } from "./stability.js?v=29f5841c1051";
+import { fixedCSV, fixedSpec } from "./fixed-review.js?v=6f100e227200";
+import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=06868bc7bd82";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=b0a04dd7d24c";
 import { matches as currentEstimate } from "../engine/forecast.js?v=18d755ee87d9";
-import { forecastCSV } from "./forecast.js?v=2f7e5cabdccc";
-import { orderCSV } from "./forecast-order.js?v=4440729a1031";
-import { exitsCSV, sameGroups } from "./exits.js?v=fc19411105e2";
-import { decisionsCSV } from "./decisions.js?v=6f4ab9d755f8";
-import { disagreementCSV } from "./disagreement.js?v=73027f85297a";
+import { forecastCSV } from "./forecast.js?v=748f2de8d05f";
+import { orderCSV } from "./forecast-order.js?v=ea715dad5d54";
+import { exitsCSV, sameGroups } from "./exits.js?v=79ec9df3b5e2";
+import { decisionsCSV } from "./decisions.js?v=163d183dc0c6";
+import { disagreementCSV } from "./disagreement.js?v=1720d045e862";
 
 export function launch(root, { worker, owner, offline = false, startScreen = false, onView = null }) {
   const book = localBook(owner);
@@ -425,7 +425,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
   async function runScreen(rule) {
     cleanOnly();
     check(!s.blind, "请先结束盲复盘");
-    screenUI ??= await import("./screen.js?v=e045929b4871");
+    screenUI ??= await import("./screen.js?v=e00b026109d6");
     const pooled = s.screen?.pooled;
     const report = await compute("closingScreen", rule);
     s.screen = report;
@@ -436,7 +436,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     if (pooled) await openPortfolio();
   }
   async function openPortfolio() {
-    portfolioUI ??= await import("./portfolio.js?v=24f0f547d500");
+    portfolioUI ??= await import("./portfolio.js?v=b230c379458d");
     const screen = s.screen;
     screen.portfolio ??= await compute("portfolio", { key: screen.key });
     screen.pooled = true;
@@ -449,7 +449,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     if (view === "study" && mode === "workshop") {
       cleanOnly();
       if (!workshop) {
-        const { createWorkshop } = await import("./workshop.js?v=b90372e1d386");
+        const { createWorkshop } = await import("./workshop.js?v=bbd5e542557d");
         workshop = createWorkshop({s, owner, $, compute, toast, modal, close, render, rerun});
       }
       workshop.enter(screenRule);

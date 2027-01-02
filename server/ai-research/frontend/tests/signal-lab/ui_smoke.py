@@ -1282,7 +1282,7 @@ class Lab:
         self.field("mod~code").select_option("SAMPLE-3")
         self.field("mod~start").fill("2021-06-01")
         pane("dir")
-        assert self.root.locator("[data-find]:visible").count() == 20
+        assert self.root.locator("[data-find]:visible").count() == 31
         self.field("mod~query").fill("RSI")
         self.click("tab", "editor")
         self.click("tab", "workshop")
@@ -1377,6 +1377,43 @@ class Lab:
         assert self.field("code").input_value() == "SAMPLE-3"
         self.click("view", "review")
         assert self.btn("view", "review").get_attribute("aria-pressed") == "true"
+
+    def allocation(self):
+        self.ready()
+        self.click("view", "study")
+        self.click("tab", "workshop")
+        self.click("mod-board")
+        assert self.root.locator(".ms-votes section").count() == 4
+        self.capture("allocation")
+        self.root.locator("summary").filter(has_text="环境变化").click()
+        periods = self.rows("mod-periods")
+        assert len(periods)>1 and periods[-1]["结束日"] == "2025-04-09"
+        self.field("mod~gate~pmi").fill("51")
+        self.click("mod-sector", "1")
+        assert self.root.locator('[aria-label="行业内 ETF"] tbody tr').count() == 2
+        assert "请重算" in self.root.locator("[data-board-status]").inner_text()
+        self.field("mod~gate~pmi").fill("50.5")
+        self.click("mod-board")
+        self.click("mod-allocate", "SAMPLE-2")
+        assert self.field("mod~code").input_value() == "SAMPLE-2"
+        assert "宏观" in self.field("mod~name").input_value()
+        self.root.locator("summary").filter(has_text="参数稳定性与样本外验证").click()
+        self.field("mod~validate~axis").select_option("0")
+        self.field("mod~validate~step").fill("0.5")
+        self.click("mod-train")
+        assert self.root.locator('[aria-label="训练段阈值对照"] tbody tr').count() == 10
+        rows = self.rows("mod-validation-csv")
+        assert len(rows) == 10 and all(row["区段"] == "训练" for row in rows)
+        assert float(rows[4]["阈值"]) == 50.5
+        self.click("mod-reveal")
+        assert self.root.locator('[aria-label="预留段原值"] tbody tr').count() == 2
+        rows = self.rows("mod-validation-csv")
+        assert len(rows) == 12 and all(row["区段"] == "样本外" and float(row["阈值"]) == 50.5 for row in rows[-2:])
+        self.capture("validation")
+        self.click("mod-build")
+        self.click("mod-trial")
+        self.click("mod-use")
+        assert "宏观" in self.root.locator(".lab-title").inner_text()
 
     def sections(self):
         self.ready()
@@ -1733,6 +1770,8 @@ def main():
             page.goto(url)
             try:
                 Lab(page, state, args.screenshots).workshop()
+                if i == 0:
+                    Lab(page, state, args.screenshots).allocation()
             finally:
                 page.close()
             for method, route in state["seen"][seen:]:

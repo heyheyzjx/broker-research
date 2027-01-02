@@ -1,3 +1,4 @@
+import { readObservation } from "./allocation-factors.js?v=e7a17a85cbe5";
 import { check, integer, ident, identRx, own, number, list, fields, text } from "./common.js?v=028d5d23d73b";
 
 // A closed numeric language. Strings, property access, assignments and negative lags are not executable.
@@ -26,7 +27,8 @@ export const functions = {
   min: "min(open,close) 两值取小",
   max: "max(open,close) 两值取大",
 };
-const windows = new Set(["ma", "roc", "ref", "std", "hhv", "llv", "rsi", "pctile", "sum"]);
+const observations = new Set(["macroobs", "etfobs"]);
+const windows = new Set([...observations, "ma", "roc", "ref", "std", "hhv", "llv", "rsi", "pctile", "sum"]);
 const winScan = new Set(["ma", "std", "hhv", "llv", "rsi", "pctile", "sum"]);
 const numeric = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 function parse(input, params, path) {
@@ -61,7 +63,7 @@ function parse(input, params, path) {
       if (tokens[at] === "(") {
         at++;
         const op = tok.toLowerCase();
-        check(own(functions, op), "未知函数 " + tok, path);
+        check(observations.has(op) || own(functions, op), "未知函数 " + tok, path);
         const args = [expr(0, depth + 1)];
         let n;
         if (op !== "abs") {
@@ -226,6 +228,10 @@ export function graph(indicators, parameters, names) {
   }
   function compile(tree) {
     if (tree.op === "name") return resolve(tree.name);
+    if (observations.has(tree.op)) {
+      const field = tree.args[0];
+      check(field.op === "name" && external.includes(field.name), "需要已导入的外部指标", field.name || "因子");
+    }
     const cols = (tree.args || []).map(compile);
     const out = [];
     const lookback =
@@ -274,7 +280,15 @@ export function evaluate(tape, model) {
     }
     for (const n of g.nodes)
       for (let j = day.dirty; j <= i; j++) {
-        const v = evalAt(n, j);
+        const v = observations.has(n.op)
+          ? readObservation(
+              tape.days[j].factors[n.args[0].name],
+              tape.days[j].date,
+              n.args[0].name,
+              n.op === "macroobs",
+              n.n,
+            ).value
+          : evalAt(n, j);
         n.out[j] = Number.isFinite(v) && Math.abs(v) <= 1e25 ? v : null;
       }
     if (day.bar) lastKnown = day.bar.close;

@@ -1,5 +1,5 @@
 import { check, choice, integer, mean, median, own, round } from "./common.js?v=028d5d23d73b";
-import { cohorts } from "./cohorts.js?v=ccdf753c4769";
+import { cohorts } from "./cohorts.js?v=141a0a384ef7";
 
 export const lookbacks = [20, 60, 120, 250];
 export const skipped = ["unknown", "other", "noValue", "early", "sparse", "immature", "blocked", "missing"];

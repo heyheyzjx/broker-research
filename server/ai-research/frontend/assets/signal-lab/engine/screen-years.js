@@ -1,9 +1,9 @@
 // Retrospective only. Carry both ledgers across the boundary. Dropping an
 // exit year is a sample check, never a replay with those sessions removed.
 import { check } from "./common.js?v=028d5d23d73b";
-import { tradeSummary } from "./analytics.js?v=f22181957f40";
-import { accountWindow } from "./segments.js?v=61da07cefc1f";
-import { activeScreen, pairedAccounts } from "./screen.js?v=4f8f2f794eea";
+import { tradeSummary } from "./analytics.js?v=87029b430ac4";
+import { accountWindow } from "./segments.js?v=a9f0998bc439";
+import { activeScreen, pairedAccounts } from "./screen.js?v=dd112aa12958";
 
 function closed(trades) {
   const { n, wins, losses, flat, winRate, interval, pnl } = tradeSummary(trades);

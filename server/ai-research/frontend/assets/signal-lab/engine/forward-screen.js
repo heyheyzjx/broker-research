@@ -2,11 +2,11 @@
 // decision clock, both ledgers and the screen. This is a consistency check,
 // not proof of when the file was saved or whether someone saw later data.
 import { ENGINE, check, fields, stable, idFor, round } from "./common.js?v=028d5d23d73b";
-import { historyId } from "./data.js?v=651ec9bc4559";
-import { tradeSummary } from "./analytics.js?v=f22181957f40";
-import { accountWindow } from "./segments.js?v=61da07cefc1f";
+import { historyId } from "./data.js?v=8b84e139099c";
+import { tradeSummary } from "./analytics.js?v=87029b430ac4";
+import { accountWindow } from "./segments.js?v=a9f0998bc439";
 import { carryLedger } from "./carry.js?v=df35e6cc327f";
-import { activeScreen, limits, pairedAccounts } from "./screen.js?v=4f8f2f794eea";
+import { activeScreen, limits, pairedAccounts } from "./screen.js?v=dd112aa12958";
 
 const format = "lab-etf-checkpoint/1";
 

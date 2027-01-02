@@ -1,7 +1,7 @@
-import { activeScreen, closeStatus, pairedAccounts } from "./screen.js?v=4f8f2f794eea";
-import { candidates } from "./research.js?v=152631dd5f5d";
-import { performance } from "./analytics.js?v=f22181957f40";
-import { pressureAccount, pressureDifference, pressureLimit, pressureTerms } from "./cost-pressure.js?v=b099f97d5e86";
+import { activeScreen, closeStatus, pairedAccounts } from "./screen.js?v=dd112aa12958";
+import { candidates } from "./research.js?v=73cf4d2f108e";
+import { performance } from "./analytics.js?v=87029b430ac4";
+import { pressureAccount, pressureDifference, pressureLimit, pressureTerms } from "./cost-pressure.js?v=0e2372b28194";
 
 // Compare only closes at which both accounts actually considered an entry.
 // After a fill or a cooldown the other account may no longer be eligible.

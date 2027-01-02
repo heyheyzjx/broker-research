@@ -1,4 +1,4 @@
-import { cohorts } from "./cohorts.js?v=ccdf753c4769";
+import { cohorts } from "./cohorts.js?v=141a0a384ef7";
 import { integer, mean, median, round } from "./common.js?v=028d5d23d73b";
 
 function describe(rows, baseline) {

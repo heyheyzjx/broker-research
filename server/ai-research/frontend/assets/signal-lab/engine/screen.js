@@ -2,9 +2,9 @@
 // entry at the close. Only the unfiltered account's already closed trades are
 // samples; the filter cannot select its own winners or suppress a sell.
 import { check, fields, integer, codeOf, idFor, round } from "./common.js?v=028d5d23d73b";
-import { tradeSummary, performance, wilson } from "./analytics.js?v=f22181957f40";
+import { tradeSummary, performance, wilson } from "./analytics.js?v=87029b430ac4";
 import { simulate } from "./matching.js?v=48eec8d683e9";
-import { accountWindow } from "./segments.js?v=61da07cefc1f";
+import { accountWindow } from "./segments.js?v=a9f0998bc439";
 
 export const sampleSize = 20;
 export const criteria = {

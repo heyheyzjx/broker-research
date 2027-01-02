@@ -1,7 +1,7 @@
 import { btn, color, details, flex, h, label, note, num, paint, select, stats, table } from "./elements.js?v=825085204486";
 import { matches, scoreHistory, scoreSlice } from "../engine/forecast.js?v=18d755ee87d9";
 import { check } from "../engine/common.js?v=028d5d23d73b";
-import { csv } from "../engine/csv.js?v=d7caccf4bccc";
+import { csv } from "../engine/csv.js?v=41569def0cba";
 import { reasons } from "../engine/matching.js?v=48eec8d683e9";
 
 export function rows(s) {

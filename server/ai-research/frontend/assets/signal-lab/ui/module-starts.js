@@ -12,8 +12,8 @@ import {
   compact,
   paint,
 } from "./elements.js?v=825085204486";
-import { csv } from "../engine/csv.js?v=d7caccf4bccc";
-import { describeModule } from "../engine/modules.js?v=40a5c215bd63";
+import { csv } from "../engine/csv.js?v=41569def0cba";
+import { describeModule } from "../engine/modules.js?v=10331977ad57";
 
 const label = (s) => (!s.first ? "区间过短" : s.rateGap == null ? "缺一组" : s.enough ? "可对照" : "样本少");
 function gap(value) {

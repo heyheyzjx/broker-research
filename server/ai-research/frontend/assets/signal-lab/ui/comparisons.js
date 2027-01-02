@@ -1,9 +1,9 @@
-import { carryView } from "./carry.js?v=6f2d88a6330f";
-import { traceView } from "./rule-trace.js?v=6b4bd1964a4e";
-import { capitalView } from "./capital.js?v=c5508092cf9d";
-import { pressureView } from "./cost-pressure.js?v=381965ea0296";
-import { revisionsView } from "./vintages.js?v=a7628982df75";
-import { timingView, timingResults } from "./timing.js?v=d353a21fd38b";
+import { carryView } from "./carry.js?v=3137a63542c5";
+import { traceView } from "./rule-trace.js?v=1cb9d0d5142a";
+import { capitalView } from "./capital.js?v=56d8a69b4baa";
+import { pressureView } from "./cost-pressure.js?v=61f509bd34f8";
+import { revisionsView } from "./vintages.js?v=70cd767a971e";
+import { timingView, timingResults } from "./timing.js?v=97bdebcd4038";
 import {
   h,
   btn,
@@ -30,14 +30,14 @@ import {
   pager,
   slice,
 } from "./elements.js?v=825085204486";
-import { sampleSummary, accountTable, points } from "./evidence.js?v=f4e82c59a626";
-import { stabilityView } from "./stability.js?v=ff610e62e91f";
-import { fixedView } from "./fixed-review.js?v=9173cb6077f6";
+import { sampleSummary, accountTable, points } from "./evidence.js?v=06868bc7bd82";
+import { stabilityView } from "./stability.js?v=29f5841c1051";
+import { fixedView } from "./fixed-review.js?v=6f100e227200";
 import { check, idFor } from "../engine/common.js?v=028d5d23d73b";
-import { csv } from "../engine/csv.js?v=d7caccf4bccc";
-import { orderStatus, sides } from "../engine/archive.js?v=3c6a9eeab8f5";
-import { orderFields } from "../engine/policy.js?v=9b6bbd1b296a";
-import { templateNames } from "../engine/templates.js?v=90141fcd247f";
+import { csv } from "../engine/csv.js?v=41569def0cba";
+import { orderStatus, sides } from "../engine/archive.js?v=6fbda32deee6";
+import { orderFields } from "../engine/policy.js?v=019038348ccf";
+import { templateNames } from "../engine/templates.js?v=ec1916d2be66";
 
 const changeText = (o) => (o ? o.signal + " " + sides[o.side] + " · " + orderStatus(o) : "无对应委托");
 const axisNames = (s) =>

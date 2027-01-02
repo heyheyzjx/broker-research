@@ -1,7 +1,7 @@
 // Direction refers to the intended exposure, not to a forecast or a simulated return.
 // Freeze observation membership before any grouping, confidence selection or paging.
 import { check, choice, mean, median, number, round } from "./common.js?v=028d5d23d73b";
-import { noteOutcomes } from "./analytics.js?v=f22181957f40";
+import { noteOutcomes } from "./analytics.js?v=87029b430ac4";
 
 export const pairs = {
   add: "我持有 · 策略空仓",

@@ -1,10 +1,13 @@
-import { startsCSV, reviewCSV } from "./module-starts.js?v=0ac8a8a378d7";
+import { validationView, validationCSV } from "./module-validation.js?v=9086fcd09070";
+import { defaults as gates, allocationRecipe } from "../engine/allocation.js?v=5bf12184bc56";
+import { allocationView, periodsCSV } from "./allocation.js?v=2090bf1d6c93";
+import { startsCSV, reviewCSV } from "./module-starts.js?v=c94caeda32f3";
 import { check, clone, own, stable } from "../engine/common.js?v=028d5d23d73b";
-import { createModule, createRecipe, normalizeRecipe } from "../engine/modules.js?v=40a5c215bd63";
-import { defaults } from "../engine/screen.js?v=4f8f2f794eea";
-import { scopeKind } from "../engine/module-study.js?v=ed70a1d93dfe";
-import { download, readJSON } from "./files.js?v=172ee0ee1a7c";
-import { moduleBook, moduleFile, readModuleFile } from "./module-book.js?v=a6b736bc5a09";
+import { createModule, createRecipe, normalizeRecipe } from "../engine/modules.js?v=10331977ad57";
+import { defaults } from "../engine/screen.js?v=dd112aa12958";
+import { scopeKind } from "../engine/module-study.js?v=637a9f5e55d3";
+import { download, readJSON } from "./files.js?v=933097c4c8ad";
+import { moduleBook, moduleFile, readModuleFile } from "./module-book.js?v=183cc404ca3f";
 import {
   builder,
   formulaNote,
@@ -12,14 +15,14 @@ import {
   groupRows,
   libraryPane,
   templateList,
-} from "./module-builder.js?v=1a127b98ba6d";
+} from "./module-builder.js?v=cb50a5438008";
 import {
   condition,
   combinationCSV,
   combinationReport,
   singleCSV,
   singleReport,
-} from "./module-results.js?v=bb8616b09e20";
+} from "./module-results.js?v=3d1ddceb1a04";
 
 // The workshop owns an independent draft, and never writes the current study
 // until the operator explicitly adopts a tested combination.
@@ -27,6 +30,8 @@ export function createWorkshop({ s, owner, $, compute, toast, modal, close, rend
   const book = moduleBook(owner);
   const m = {
     recipe: createRecipe(),
+    thresholds: { ...gates },
+    validation: { axis: "", step: 1, reserve: 120 },
     index: 1,
     preview: createModule("momentum"),
     query: "",
@@ -36,7 +41,7 @@ export function createWorkshop({ s, owner, $, compute, toast, modal, close, rend
   const current = () => (m.index < 0 ? m.preview : m.recipe.items[m.index]);
   const active = () => !s.blind && !s.dirty && s.view === "study" && s.tab === "workshop";
   function clearResults() {
-    m.single = m.report = m.pin = null;
+    m.single = m.report = m.pin = m.board = m.training = null;
   }
   function enter(rule) {
     const { request: r, stamp } = s.result;
@@ -62,6 +67,8 @@ export function createWorkshop({ s, owner, $, compute, toast, modal, close, rend
     clearResults();
   }
   function view() {
+    if (m.training) return validationView(m, s.info);
+    if (m.board) return allocationView(m, s.info);
     if (m.report) return combinationReport(m.report, m.pin);
     if (m.single) return singleReport(m.single, m.index >= 0);
     return builder(m, s);
@@ -95,7 +102,7 @@ export function createWorkshop({ s, owner, $, compute, toast, modal, close, rend
     resetHiddenScores();
     const scroll = $(".ms-scroll")?.scrollTop || 0;
     m.pane = pane;
-    m.single = m.report = null;
+    m.single = m.report = m.training = null;
     render(move);
     $(".ms-scroll").scrollTop = scroll;
     if (!move && $(".ms-switch").offsetHeight) $(".ms-switch").scrollIntoView({ block: "nearest" });
@@ -125,6 +132,15 @@ export function createWorkshop({ s, owner, $, compute, toast, modal, close, rend
     const v = node.type === "checkbox" ? node.checked : node.value;
     const p = m.recipe,
       item = current();
+    if (field === "validate" && own(m.validation, key)) {
+      m.validation[key] = v;
+      return;
+    }
+    if (field === "gate" && m.board && own(gates, key)) {
+      m.thresholds[key] = v;
+      $("[data-board-status]").textContent = "门槛已改，当前结果仍为上次计算。请重算后带入。";
+      return;
+    }
     if (field === "query") {
       m.query = v;
       refresh();
@@ -187,6 +203,69 @@ export function createWorkshop({ s, owner, $, compute, toast, modal, close, rend
     check(active(), "请返回指标工坊");
     const p = m.recipe;
     switch (act) {
+      case "train": {
+        const recipe = normalizeRecipe(p);
+        const report = await compute("trainVariants", {
+          scope: m.scope,
+          recipe,
+          limits: m.limits,
+          ...m.validation,
+          axis: $('[data-input="mod~validate~axis"]').value,
+        });
+        if (!active()) return;
+        m.training = report;
+        return render(true);
+      }
+      case "reveal": {
+        const a = m.training;
+        check(a, "请先计算训练段");
+        const test = await compute("revealValidation", { id: a.id });
+        if (!active() || m.training !== a) return;
+        a.test = test;
+        render();
+        $(".ms-board .lab-panel:last-child")?.scrollIntoView({ block: "nearest" });
+        return;
+      }
+      case "validation-csv":
+        check(m.training, "请先计算训练段");
+        return download(m.training.code + "-validation.csv", validationCSV(m, s.info), "text/csv;charset=utf-8");
+      case "board": {
+        const report = await compute("allocation", {
+          start: m.scope.start,
+          end: m.scope.end,
+          thresholds: m.thresholds,
+        });
+        if (!active()) return;
+        m.board = report;
+        m.thresholds = { ...report.thresholds };
+        m.sector = 0;
+        return render(true);
+      }
+      case "periods":
+        check(m.board && stable(m.board.thresholds) === stable(m.thresholds), "请先重算配置");
+        return download("regimes-" + m.board.date + ".csv", periodsCSV(m.board, s.info), "text/csv;charset=utf-8");
+      case "board-back":
+        m.thresholds = { ...m.board.thresholds };
+        m.board = null;
+        return show(m.pane, true);
+      case "sector":
+        check(m.board?.sectors[+arg], "行业已变化，请重算配置");
+        m.sector = +arg;
+        render();
+        $(".ms-board .lab-panel:last-child")?.scrollIntoView({ block: "nearest" });
+        return;
+      case "allocate": {
+        const group = m.board?.sectors[m.sector];
+        check(group && !group.reason && group.funds.some((f) => f.code === arg), "标的或行业信息不完整");
+        check(stable(m.board.thresholds) === stable(m.thresholds), "门槛已修改，请先重算配置");
+        const draft = allocationRecipe(m.board.thresholds);
+        if (m.scope.code !== arg) {
+          m.scope = { ...m.scope, code: arg, confirmed: false };
+          clearResults();
+        }
+        m.board = null;
+        return replace(draft);
+      }
       case "build":
         return show(m.pane, true);
       case "pane":

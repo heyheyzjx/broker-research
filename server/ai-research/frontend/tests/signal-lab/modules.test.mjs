@@ -21,8 +21,8 @@ function request(raw) {
 }
 
 test("指标目录只提供固定构造器，每次新建的组合、参数和组设置都独立", () => {
-  assert.equal(Object.keys(catalog).length, 20);
-  assert.equal(new Set(Object.values(catalog).map((m) => m.name)).size, 20);
+  assert.equal(Object.keys(catalog).length, 31);
+  assert.equal(new Set(Object.values(catalog).map((m) => m.name)).size, 31);
   for (const [id, spec] of Object.entries(catalog)) {
     for (const field of ["name", "category", "description", "caution", "unit"])
       assert.ok(spec[field]?.length, id + " " + field);
@@ -219,7 +219,12 @@ test("20 项原子指标逐项对照独立手算、最早有效日和逐日截�
     quote(data, i, price, price, { high: price + 0.25, low: price - 0.1, volume: 40000 + 1100 * (i % 7) }),
   );
   const wanted = expected(data.bars);
-  assert.deepEqual(Object.keys(wanted).sort(), Object.keys(catalog).sort());
+  assert.deepEqual(
+    Object.keys(wanted).sort(),
+    Object.keys(catalog)
+      .filter((k) => !catalog[k].params.age)
+      .sort(),
+  );
   for (const [id, [warmup]] of Object.entries(wanted)) {
     const mod = item(id, { layer: "entry" });
     for (const key in mod.params) mod.params[key] = { window: 4, lag: 2, fast: 3, slow: 6, rankWindow: 7 }[key];
