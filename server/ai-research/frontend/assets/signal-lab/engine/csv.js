@@ -44,6 +44,7 @@ export function csvRows(raw, title = "CSV") {
   return rows;
 }
 const alias = {
+  sector: "行业|行业名称",
   code: "代码|证券代码|基金代码|标的代码",
   name: "名称|简称|基金名称|标的名称|指标名",
   venue: "市场|交易所",
@@ -75,7 +76,7 @@ const headings = new Map();
 for (const [key, labels] of Object.entries(alias))
   for (const name of [key, ...labels.split("|")]) headings.set(name, key);
 export const columns = {
-  instruments: ["code", "name", "venue", "lot", "tick", "start", "end"],
+  instruments: ["code", "name", "venue", "lot", "tick", "start", "end", "sector"],
   calendar: ["date"],
   bars: [
     "code",
@@ -137,7 +138,10 @@ export function csv(columns, rows) {
   return "\uFEFF" + [columns, ...rows].map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
 }
 export function tableCSV(data, kind) {
-  const keys = columns[kind];
+  const keys =
+    kind === "instruments" && data.instruments && !data.instruments.some((i) => i.sector)
+      ? columns.instruments.filter((x) => x !== "sector")
+      : columns[kind];
   check(keys && data[kind], "数据表不存在");
   return csv(
     keys,

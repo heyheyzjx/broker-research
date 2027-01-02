@@ -1,5 +1,5 @@
 import { h, icon, btn, flex, heading, input, select, label, tag, note, details, tabs } from "./elements.js?v=825085204486";
-import { researchModes, scenarios, icons, sections, names } from "./overview.js?v=122291d140c9";
+import { researchModes, scenarios, icons, sections, names } from "./overview.js?v=ddd7fed38eab";
 
 export function appHeader(s) {
   const r = s.result;

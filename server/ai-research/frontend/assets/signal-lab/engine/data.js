@@ -16,7 +16,7 @@ import {
   cmp,
   idFor,
 } from "./common.js?v=028d5d23d73b";
-import { columns } from "./csv.js?v=d7caccf4bccc";
+import { columns } from "./csv.js?v=41569def0cba";
 
 export const STATUS = ["normal", "suspended", "up_locked", "down_locked"];
 const translate = new Map([
@@ -72,7 +72,16 @@ function instrument(r, i, calendar) {
   const start = dateOf(r.start || calendar[0], p + " 起始日期");
   const end = dateOf(r.end || calendar.at(-1), p + " 截止日期");
   check(start <= end && start <= calendar.at(-1) && end >= calendar[0], "日期范围与日历没有交集", p);
-  return { code, name, venue, lot, tick, start, end };
+  return {
+    code,
+    name,
+    venue,
+    lot,
+    tick,
+    start,
+    end,
+    ...(optional(r.sector) ? {} : { sector: text(r.sector, 32, p + " 行业") }),
+  };
 }
 
 export function normalize(raw) {

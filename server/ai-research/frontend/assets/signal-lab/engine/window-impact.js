@@ -1,7 +1,7 @@
 // Sensitivity to observations sharing a trading date. Neither alter the tape
 // nor pretend these are independent shocks. Keep the original review grid.
 import { check, choice, dateOf } from "./common.js?v=028d5d23d73b";
-import { horizons } from "./cohorts.js?v=ccdf753c4769";
+import { horizons } from "./cohorts.js?v=141a0a384ef7";
 
 function group() {
   return { on: 0, off: 0, sumOn: 0n, sumOff: 0n };

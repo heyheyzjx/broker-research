@@ -1,6 +1,6 @@
 import { check, own, asMoney } from "../engine/common.js?v=028d5d23d73b";
 import { sessionTotals } from "../engine/sessions.js?v=4a0d4bae4d7d";
-import { csv } from "../engine/csv.js?v=d7caccf4bccc";
+import { csv } from "../engine/csv.js?v=41569def0cba";
 import {
   btn,
   details,

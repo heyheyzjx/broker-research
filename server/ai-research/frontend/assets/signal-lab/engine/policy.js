@@ -1,5 +1,5 @@
 import { check, fields, choice, number, integer, flag, list, text, ident, decisionTime, own, round } from "./common.js?v=028d5d23d73b";
-import { defineMetrics, inputs } from "./formulas.js?v=d7f3bc31021a";
+import { defineMetrics, inputs } from "./formulas.js?v=fa72b92035b1";
 
 export const layers = { regime: "市场条件", entry: "入场", confirm: "确认", veto: "风险否决", exit: "退出" };
 export const layerKeys = Object.keys(layers);

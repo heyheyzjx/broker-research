@@ -1,4 +1,4 @@
-import { startPanel, reviewPanel } from "./module-starts.js?v=0ac8a8a378d7";
+import { startPanel, reviewPanel } from "./module-starts.js?v=c94caeda32f3";
 import {
   h,
   flex,
@@ -15,9 +15,9 @@ import {
   tag,
   details,
 } from "./elements.js?v=825085204486";
-import { csv } from "../engine/csv.js?v=d7caccf4bccc";
-import { catalog, describeModule } from "../engine/modules.js?v=40a5c215bd63";
-import { layers, ops, modes } from "../engine/policy.js?v=9b6bbd1b296a";
+import { csv } from "../engine/csv.js?v=41569def0cba";
+import { catalog, describeModule } from "../engine/modules.js?v=10331977ad57";
+import { layers, ops, modes } from "../engine/policy.js?v=019038348ccf";
 
 export const control = (a, text, opt = {}) => btn("mod-" + a, text, opt);
 const back = () => control("build", "调整组合", { icon: "back" });
@@ -42,7 +42,7 @@ export function condition(item) {
   return (
     meta.name +
     "（" +
-    Object.values(item.params).join(" / ") +
+    (meta.params.age ? "有效期 " + item.params.age + " 天" : Object.values(item.params).join(" / ")) +
     "）" +
     ops[item.op] +
     " " +

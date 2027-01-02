@@ -1,6 +1,7 @@
+import { factors as sources } from "./allocation-factors.js?v=e7a17a85cbe5";
 import { check, choice, fields, flag, integer, list, number, own, text } from "./common.js?v=028d5d23d73b";
-import { graph } from "./formulas.js?v=d7f3bc31021a";
-import { layerKeys, model, modes, ops, orderFields } from "./policy.js?v=9b6bbd1b296a";
+import { graph } from "./formulas.js?v=fa72b92035b1";
+import { layerKeys, model, modes, ops, orderFields } from "./policy.js?v=019038348ccf";
 
 // Only registered, bounded numbers may reach the formula builder. The public
 // catalogue and saved drafts contain no executable code or user formulas.
@@ -227,9 +228,23 @@ const definitions = {
   ),
 };
 
-export const catalog = Object.freeze(
-  Object.fromEntries(Object.entries(definitions).map(([id, d]) => [id, d.meta])),
-);
+for (const d of Object.values(sources)) {
+  const spec = {
+    age: Object.freeze({ label: "最长有效期", min: 1, max: 365, step: 1, unit: "自然日", default: d.age }),
+  };
+  definitions[d.id] = define(
+    d.category,
+    d.name,
+    d.unit,
+    spec,
+    ({ age }) => (d.shared ? "macroobs" : "etfobs") + "(" + d.name + "," + age + ")",
+    [d.layer, d.op, d.right],
+    d.description,
+    d.caution,
+  );
+}
+
+export const catalog = Object.freeze(Object.fromEntries(Object.entries(definitions).map(([id, d]) => [id, d.meta])));
 function definition(id) {
   check(typeof id === "string" && own(definitions, id), "请选择已登记的指标");
   return definitions[id];
@@ -277,7 +292,7 @@ function normalizeItem(item, path) {
 export function describeModule(item) {
   const { id, params } = normalizeItem(item, "指标");
   const formula = definitions[id].formula(params);
-  const g = graph([{ name: "指标", formula }], {}, []);
+  const g = graph([{ name: "指标", formula }], {}, own(sources, id) ? [sources[id].name] : []);
   // graph returns the first zero-based index, excluding streaks and crossings.
   return { formula, warmup: g.warmup.指标 + 1 };
 }
@@ -381,7 +396,9 @@ export function compileRecipe(raw, factors = []) {
     parameters = {},
     seen = new Set();
   const bindings = items.map(({ id, params, layer, op, right, days, weight, enabled }) => {
-    const formula = definitions[id].formula(params);
+    const missing = own(sources, id) && !factors.includes(sources[id].name);
+    check(!missing || !enabled, "缺少外部指标，请按数据模板导入或停用该条件", catalog[id].name);
+    const formula = missing ? "0/0" : definitions[id].formula(params);
     const key = JSON.stringify([layer, formula, op, right, days]);
     if (enabled) {
       check(!seen.has(key), "同一层已启用相同条件，请调整权重或修改条件", catalog[id].name);

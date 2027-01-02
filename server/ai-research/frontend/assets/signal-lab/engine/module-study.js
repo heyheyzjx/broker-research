@@ -1,10 +1,10 @@
-import { candidates } from "./research.js?v=152631dd5f5d";
-import { limits, pairedAccounts } from "./screen.js?v=4f8f2f794eea";
-import { check, dateOf, fields } from "./common.js?v=028d5d23d73b";
-import { datesFor } from "./data.js?v=651ec9bc4559";
-import { indicatorGrids } from "./cohorts.js?v=ccdf753c4769";
-import { createRecipe, normalizeRecipe } from "./modules.js?v=40a5c215bd63";
-import { moduleTrials, moduleRequest, trialSummary } from "./module-trials.js?v=701b1fe05031";
+import { candidates } from "./research.js?v=73cf4d2f108e";
+import { limits, pairedAccounts } from "./screen.js?v=dd112aa12958";
+import { check, dateOf, fields, integer, number, clone, idFor } from "./common.js?v=028d5d23d73b";
+import { datesFor } from "./data.js?v=8b84e139099c";
+import { indicatorGrids } from "./cohorts.js?v=141a0a384ef7";
+import { createRecipe, normalizeRecipe } from "./modules.js?v=10331977ad57";
+import { moduleTrials, moduleRequest, trialSummary } from "./module-trials.js?v=a2bfee34dcf4";
 
 // Imported instrument rows do not contain a verified underlying asset type.
 // Reject incompatible identifiers and require confirmation for the actual product.
@@ -114,4 +114,53 @@ export function reviewStarts(lab, result, args, progress = () => {}) {
     progress(rows.length, variants.length);
   }
   return rows;
+}
+
+// Keep the five neighbouring settings in the training interval only. The
+// second operation has no parameter picker and evaluates only the frozen draft.
+const frozen = new WeakMap();
+export function trainVariants(lab, result, args, progress = () => {}) {
+  frozen.delete(result);
+  fields(args, ["scope", "recipe", "limits", "axis", "step", "reserve"], "留段检验");
+  const current = context(lab, result, args.scope);
+  const recipe = normalizeRecipe(args.recipe);
+  const rule = limits(args.limits);
+  const { code, start, end } = current.request;
+  const days = datesFor(lab.data, code).filter((d) => d >= start && d <= end);
+  const reserve = integer(args.reserve, 20, 2500, "预留交易日");
+  check(days.length - reserve >= 60, "训练段至少需要 60 个交易日，请延长样本或缩短预留期");
+  const cutoff = days.at(-reserve - 1),
+    next = days.at(-reserve);
+  const index = recipe.items.findIndex((item, i) => item.enabled && args.axis === String(i));
+  check(index >= 0, "请选择已启用的条件");
+  const step = number(args.step, 0.000001, 1e9, "阈值间距");
+  const original = recipe.items[index].right;
+  const rows = [];
+  const values = new Set();
+  lab.work = 0;
+  let target;
+  for (const move of [-2, -1, 0, 1, 2]) {
+    const candidate = clone(recipe);
+    const value = move === 0 ? original : Number((original + step * move).toPrecision(15));
+    check(!values.has(value), "阈值间距过小");
+    values.add(value);
+    candidate.items[index].right = value;
+    const request = lab.request({ ...moduleRequest(current, candidate, lab.info.factors), end: cutoff });
+    if (move === 0) target = { ...request, start: next, end };
+    const pair = pairedAccounts(lab, request, rule, false);
+    rows.push({ move, value, ...trialSummary(pair, request.settings) });
+    progress(rows.length, 5);
+  }
+  const id = idFor({ target, cutoff, rule, index, step });
+  frozen.set(result, { id, target, rule });
+  return { id, code, start, cutoff, next, end, reserve, rule, index, step, rows, settings: target.settings };
+}
+export function revealValidation(lab, result, args) {
+  fields(args, ["id"], "留段验证");
+  const saved = frozen.get(result);
+  check(saved && args.id === saved.id, "组合或样本已变化，请重新运行训练段");
+  const { target, rule } = saved;
+  lab.work = 0;
+  const pair = pairedAccounts(lab, target, rule, false);
+  return trialSummary(pair, target.settings);
 }

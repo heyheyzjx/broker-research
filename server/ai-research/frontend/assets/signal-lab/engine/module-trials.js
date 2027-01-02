@@ -1,7 +1,7 @@
 import { check, clone, fields } from "./common.js?v=028d5d23d73b";
-import { compileRecipe } from "./modules.js?v=40a5c215bd63";
-import { closeStatus, limits, pairedAccounts } from "./screen.js?v=4f8f2f794eea";
-import { performance } from "./analytics.js?v=f22181957f40";
+import { compileRecipe } from "./modules.js?v=10331977ad57";
+import { closeStatus, limits, pairedAccounts } from "./screen.js?v=dd112aa12958";
+import { performance } from "./analytics.js?v=87029b430ac4";
 
 // The preview and the eventual full run must have the same clock, contract,
 // allocation and execution costs. Only the three timing terms are editable here.

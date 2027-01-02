@@ -1,4 +1,4 @@
-import { csv } from "../engine/csv.js?v=d7caccf4bccc";
+import { csv } from "../engine/csv.js?v=41569def0cba";
 import { h, pct, money, ci, paint, btn, note, flex, table, details } from "./elements.js?v=825085204486";
 
 const showRate = value => pct(value, 1, false);

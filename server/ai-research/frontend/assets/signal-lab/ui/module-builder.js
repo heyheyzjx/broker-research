@@ -1,3 +1,4 @@
+import { validationControls } from "./module-validation.js?v=9086fcd09070";
 import {
   h,
   flex,
@@ -12,10 +13,10 @@ import {
   toggle,
   details,
 } from "./elements.js?v=825085204486";
-import { catalog, presetNames, describeModule } from "../engine/modules.js?v=40a5c215bd63";
-import { layers, layerKeys, modes, ops } from "../engine/policy.js?v=9b6bbd1b296a";
-import { scopeKind } from "../engine/module-study.js?v=ed70a1d93dfe";
-import { condition, control } from "./module-results.js?v=bb8616b09e20";
+import { catalog, presetNames, describeModule } from "../engine/modules.js?v=10331977ad57";
+import { layers, layerKeys, modes, ops } from "../engine/policy.js?v=019038348ccf";
+import { scopeKind } from "../engine/module-study.js?v=637a9f5e55d3";
+import { condition, control } from "./module-results.js?v=3d1ddceb1a04";
 
 const field = (name, key, value, min, max, step = 1) =>
   label(name, input("mod~" + key, value, name, "number", `step="${step}" min="${min}" max="${max}"`));
@@ -125,6 +126,12 @@ function combo(m) {
 export function formulaNote(item) {
   try {
     const { formula, warmup } = describeModule(item);
+    if (catalog[item.id].params.age)
+      return (
+        "<code>" +
+        h(formula) +
+        "</code><small>按实际可用时间读取外部指标，自观察日起计自然日。过期或缺失时该条件待定。</small>"
+      );
     const days = warmup + Number(item.days) - 1 + Number(["up", "down"].includes(item.op));
     return `<code>${h(formula)}</code><small>最早第 ${warmup} 日有值，第 ${days} 日可确认触发。含息指数用 total 表示。</small>`;
   } catch (e) {
@@ -137,7 +144,9 @@ function inspector(m) {
     g = m.recipe.groups[item.layer];
   const added = m.index >= 0;
   const params = Object.entries(d.params)
-    .map(([key, spec]) => field(spec.label + "（日）", "param~" + key, item.params[key], spec.min, spec.max, spec.step))
+    .map(([key, spec]) =>
+      field(spec.label + "（" + spec.unit + "）", "param~" + key, item.params[key], spec.min, spec.max, spec.step),
+    )
     .join("");
   const cross = ["up", "down"].includes(item.op);
   return panel(
@@ -196,6 +205,7 @@ export function builder(m, s) {
       "A 股 ETF · 低频组合",
       flex(
         (m.pin ? control("unpin", "取消对照", { cls: "text" }) : "") +
+          control("board", "宏观 → 行业 → ETF", { cls: "subtle" }) +
           control("library", "载入组合", { icon: "notes" }) +
           control("trial", "组合回测", { icon: "play", cls: "primary" }),
       ),
@@ -212,6 +222,7 @@ export function builder(m, s) {
       field("卖出冷却（日）", "cooldown", p.cooldown, 0, 250) +
       "</div>" +
       context +
+      validationControls(m) +
       details(
         "成交假设与低频筛选门槛",
         note(
