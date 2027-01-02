@@ -686,6 +686,7 @@ export function screenView(s) {
   const n = rows.filter((r) => !r.skipped).length;
   const sub = "截至 " + v.date + " · 同期可比 " + n + " / " + rows.length + " · 每只 ETF 独立模拟";
   const actions =
+    btn("study-tab", "指标工坊", {arg:"workshop", icon:"pulse"}) +
     btn("etf-portfolio", "共用账户", { cls: "primary", title: "全部同期标的共用一份本金与开仓额度" }) +
     btn("etf-settings", "调整条件", { icon: "cog" }) +
     btn("etf-export", "导出全部标的", { arg: "pool", icon: "down" });

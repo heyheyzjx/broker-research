@@ -849,7 +849,7 @@ class Lab:
     def levels(self):
         self.click("tab", "levels")
         nav = self.root.locator(".study-nav")
-        assert nav.locator("button").count() == 5 and nav.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+        assert nav.locator("button").count() == 6 and nav.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
         chart = self.root.locator(".level-chart")
         assert chart.locator(".level-band").count() == 6
         assert chart.evaluate("e=>e.scrollWidth<=e.clientWidth+1")
@@ -1232,7 +1232,7 @@ class Lab:
             .every(el=>el.scrollWidth <= el.clientWidth + 1)""")
         self.capture("questions")
         self.click("guide-all")
-        assert root.locator(".tool-route").count() == 40
+        assert root.locator(".tool-route").count() == 41
         search.fill("未成交")
         assert root.locator(".tool-route").count() == 2
         root.locator("[data-guide-scope]").select_option("backtest")
@@ -1268,6 +1268,115 @@ class Lab:
             search.press("Escape")
         assert not root.locator("dialog[open]").count()
         self.click("view", "backtest")
+
+    def workshop(self):
+        self.ready()
+        self.click("view", "study")
+        self.click("tab", "workshop")
+        self.capture("studio")
+
+        def pane(key):
+            if self.btn("mod-pane", key).count():
+                self.click("mod-pane", key)
+
+        self.field("mod~code").select_option("SAMPLE-3")
+        self.field("mod~start").fill("2021-06-01")
+        pane("dir")
+        assert self.root.locator("[data-find]:visible").count() == 20
+        self.field("mod~query").fill("RSI")
+        self.click("tab", "editor")
+        self.click("tab", "workshop")
+        assert self.root.locator("[data-find]:visible").count() == 1
+        self.click("mod-select", "rsi")
+        self.field("mod~param~window").fill("18")
+        self.field("mod~right").fill("48")
+        self.click("mod-save", "item")
+        self.click("mod-single")
+        self.capture("indicator")
+        assert self.root.locator('[aria-label="单项触发与未触发对照"] tbody tr').count() == 3
+        rows = self.rows("mod-csv")
+        assert {r["持有期"] for r in rows} == {"5", "20", "60"}
+        assert all(r["标的"] == "SAMPLE-3" and r["数据类型"] == "合成样本"
+                   and r["数据编号"] and "18" in r["公式"] for r in rows)
+        starts = self.root.locator(".ms-starts")
+        assert starts.locator(".ms-start-grid section").count() == 3
+        starts.evaluate("el => el.scrollIntoView({block:'center'})")
+        self.capture("starts")
+        starts.locator("summary").nth(1).click()
+        self.ready()
+        assert starts.locator('[aria-label="20 日逐起点对照"] tbody tr').count() == 20
+        shifted = self.rows("mod-starts")
+        assert len(shifted) == 85 and all(r["数据编号"] == rows[0]["数据编号"] for r in shifted)
+        for h in (5, 20, 60):
+            offsets = [int(r["推迟交易日"]) for r in shifted if int(r["持有期"]) == h]
+            assert offsets == list(range(h))
+        self.click("mod-add")
+        self.field("mod~name").fill("测试组合")
+        self.click("mod-save", "recipe")
+        config = self.download("mod-download", "recipe")
+        assert len(json.loads(config)["value"]["items"]) == 6
+        self.click("mod-trial")
+        self.capture("combination")
+        assert self.root.locator('[aria-label="模块贡献对照"] tbody tr').count() == 6
+        assert "预热" not in self.root.locator("footer.lab-bottom").inner_text()
+        self.click("mod-review-starts")
+        review = self.root.locator(".ms-review-starts")
+        assert review.locator('[aria-label="复核起点汇总"] tbody tr').count() == 2
+        review.locator("summary").click()
+        self.ready()
+        review.evaluate("el=>el.scrollIntoView({block:'center'})")
+        self.capture("reviews")
+        shifted = self.rows("mod-review-export")
+        assert len(shifted) == 10 and all(r["组合编号"] == json.loads(config)["id"][:8] for r in shifted)
+        for i, row in enumerate(shifted):
+            assert row["账户"] == ("原组合", "低频筛选")[i % 2]
+            assert int(row["推迟交易日"]) == json.loads(row["规则与费用"])["offset"] == i // 2
+        self.click("mod-pin")
+        self.click("mod-presets")
+        self.click("mod-preset", "score")
+        self.field("mod~threshold~entry").fill("")
+        self.click("mod-locate", "1")
+        self.field("mod~weight").fill("")
+        pane("compose")
+        self.field("mod~mode~entry").select_option("any")
+        self.click("mod-trial")
+        assert not self.btn("mod-review-export").count()
+        assert self.root.locator('[aria-label="账户对照"] thead th').count() == 5
+        rows = self.rows("mod-csv")
+        assert {r["版本"] for r in rows} == {"本次", "对照"}
+        assert {r["账户"] for r in rows} == {"组合", "低频筛选"}
+        assert {r["组合编号"] for r in rows if r["版本"] == "对照"} == {json.loads(config)["id"][:8]}
+        assert all(r["首次持仓变化"] > r["首次判断变化"] for r in rows if r["首次持仓变化"])
+        assert all(r["区间开始"] == "2021-06-01" and r["数据类型"] == "合成样本" for r in rows)
+        self.click("mod-build")
+        self.click("mod-undo")
+        assert self.field("mod~name").input_value() == "测试组合"
+        self.click("mod-clear")
+        self.click("mod-library")
+        assert self.root.locator('[data-act="mod-load"]').count() == 2
+        self.root.locator("[data-module-file]").set_input_files(
+            {"name": "test.json", "mimeType": "application/json", "buffer": config}
+        )
+        self.click("mod-read")
+        assert self.field("mod~name").input_value() == "测试组合"
+        self.click("view", "screen")
+        self.click("etf-settings")
+        form = self.root.locator('[data-form="etf-settings"]')
+        form.locator('[name="entries"]').fill("3")
+        form.locator('[type="submit"]').click()
+        self.ready()
+        self.click("study-tab", "workshop")
+        assert self.field("mod~code").input_value() == "SAMPLE-3"
+        assert self.field("mod~start").input_value() == "2021-06-01"
+        assert not self.btn("mod-unpin").count()
+        self.click("mod-trial")
+        assert self.root.locator('[aria-label="账户对照"] thead th').count() == 3
+        assert json.loads(self.rows("mod-csv")[0]["筛选JSON"])["entries"] == 3
+        self.click("mod-use")
+        assert "测试组合" in self.root.locator(".lab-title").inner_text()
+        assert self.field("code").input_value() == "SAMPLE-3"
+        self.click("view", "review")
+        assert self.btn("view", "review").get_attribute("aria-pressed") == "true"
 
     def sections(self):
         self.ready()
@@ -1621,6 +1730,16 @@ def main():
                 else base + SIGNALS
             )
             seen = len(state["seen"])
+            page.goto(url)
+            try:
+                Lab(page, state, args.screenshots).workshop()
+            finally:
+                page.close()
+            for method, route in state["seen"][seen:]:
+                assert method == "GET" and (not route.startswith("/api/") or route == ME), (method, route)
+            print(width, "ETF workshop, trials, exports and replay OK", flush=True)
+            seen = len(state["seen"])
+            page = test_page(browser, base, state, width)
             page.goto(url)
             lab = Lab(page, state, args.screenshots)
             try:

@@ -41,6 +41,62 @@ function summary(rows) {
   };
 }
 
+function observation(days, i, horizon, mode, phase) {
+  const d = days[i];
+  const [side, reason] = bucket(d, mode);
+  const outcome = side === "unknown" ? { status: "unknown" } : reviewOutcome(days, i, horizon);
+  return {
+    date: d.date,
+    phase,
+    bucket: side,
+    reason,
+    status: outcome.status,
+    move: outcome.move ?? null,
+    start: side === "unknown" ? null : (days[i + 1]?.date ?? null),
+    until: outcome.until ?? null,
+  };
+}
+
+// Shift the first observation by *trading days*, not review periods. Each
+// candidate belongs to one grid. Only offset zero supplies the original rows.
+// No outcomes are pooled across grids, which may overlap one another.
+export function indicatorGrids(result, horizon) {
+  const interval = integer(result.request.settings.interval, 1, 60, "复核间隔");
+  choice(horizon, horizons, "观察窗口");
+  const step = Math.ceil(horizon / interval) * interval;
+  const grids = Array.from({ length: step }, () => []);
+  for (let i = 0; i < result.days.length; i++) {
+    grids[i % step].push(observation(result.days, i, horizon, "raw", 1));
+  }
+  const starts = grids.map((rows, offset) => {
+    const stats = summary(rows);
+    const { on, off } = stats;
+    const rateGap = !on.n || !off.n ? null : round(on.winRate - off.winRate);
+    return { offset, first: rows[0]?.date ?? null, ...stats, rateGap, enough: Math.min(on.n, off.n) >= 10 };
+  });
+  const usable = starts.filter((s) => s.enough);
+  function distribution(key) {
+    const values = usable.map((s) => s[key]);
+    return {
+      higher: values.filter((x) => x > 0).length,
+      lower: values.filter((x) => x < 0).length,
+      equal: values.filter((x) => x === 0).length,
+      middle: round(median(values)),
+    };
+  }
+  return {
+    step,
+    rows: grids[0],
+    overall: summary(grids[0]),
+    sensitivity: {
+      starts,
+      usable: usable.length,
+      rates: distribution("rateGap"),
+      returns: distribution("diff"),
+    },
+  };
+}
+
 // Fix the phase before inspecting any verdict or subsequent quote. Skips cannot
 // move later dates forward. Phase 0 describes the full, possibly overlapping series.
 export function cohorts(result, { mode = "all", horizon = 20, phase = 0 } = {}) {
@@ -59,18 +115,7 @@ export function cohorts(result, { mode = "all", horizon = 20, phase = 0 } = {}) 
     check(last == null || i - last === interval, "复核间隔不一致，请重新计算");
     last = i;
     const index = j++ % stride;
-    const [side, reason] = bucket(d, mode);
-    const outcome = side === "unknown" ? { status: "unknown" } : reviewOutcome(result.days, i, horizon);
-    const row = {
-      date: d.date,
-      phase: index + 1,
-      bucket: side,
-      reason,
-      status: outcome.status,
-      move: outcome.move ?? null,
-      start: side === "unknown" ? null : (result.days[i + 1]?.date ?? null),
-      until: outcome.until ?? null,
-    };
+    const row = observation(result.days, i, horizon, mode, index + 1);
     offsets[index].push(row);
     if (phase && phase !== row.phase) continue;
     const year = row.date.slice(0, 4);

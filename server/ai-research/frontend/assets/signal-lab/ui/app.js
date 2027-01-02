@@ -6,27 +6,27 @@ import { csv, fileNames } from "../engine/csv.js?v=d7caccf4bccc";
 
 import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=172ee0ee1a7c";
 import { h, num, compact, flex, heading, table, jump, tag, btn } from "./elements.js?v=825085204486";
-import { appHeader, innerTabs, helpPane } from "./header.js?v=a3fbeb2f4077";
-import { focusTool, guidePane, question, showTools } from "./questions.js?v=54bd56bf0e98";
+import { appHeader, innerTabs, helpPane } from "./header.js?v=ee64fc6f0474";
+import { focusTool, guidePane, question, showTools } from "./questions.js?v=c94273b7a666";
 import { holdingCSV, holdingLocation } from "./holdings.js?v=fc0f76cff1b6";
 import { relativeView, relativeCSV } from "./relative.js?v=8e202e7ed7e5";
 import { sessionView, sessionCSV } from "./sessions.js?v=495cc10d5dea";
 import { rollingView, rollingCSV, rollingSpec } from "./rolling.js?v=30fb6b76791b";
-import { levelView, levelCSV } from "./levels.js?v=a1102135cf7c";
-import { cohortView, cohortCSV } from "./cohorts.js?v=0e54c44deb7c";
-import { impactCSV } from "./window-impact.js?v=cc991dca4308";
-import { runCSV } from "./trigger-runs.js?v=b2410fcf3805";
-import { episodesCSV } from "./episodes.js?v=e3458251894f";
-import { balanceCSV } from "./calendar-balance.js?v=0aa8b387face";
-import { trajectoryCSV, updateTrajectory } from "./trajectory.js?v=71640cea0b30";
+import { levelView, levelCSV } from "./levels.js?v=0ad25fbd5c22";
+import { cohortView, cohortCSV } from "./cohorts.js?v=6cba72e8cce6";
+import { impactCSV } from "./window-impact.js?v=bf64daff3109";
+import { runCSV } from "./trigger-runs.js?v=9998bc21dcee";
+import { episodesCSV } from "./episodes.js?v=70b46202eff9";
+import { balanceCSV } from "./calendar-balance.js?v=bcd3a7a227e5";
+import { trajectoryCSV, updateTrajectory } from "./trajectory.js?v=48565a343195";
 import { drawdownCSV, pathCSV } from "./drawdowns.js?v=40ec8d8f27e5";
 import { riskView, ratioCSV } from "./relative-risk.js?v=ad5d3238fcda";
 import { draw, cursor, point } from "./chart.js?v=d5f6879acad9";
-import { names, overview, dayPanel } from "./overview.js?v=f9f5c5d8de3b";
-import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=5b50fc72e3b5";
+import { names, overview, dayPanel } from "./overview.js?v=122291d140c9";
+import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=4ea4a1430f5f";
 import { carryCSV } from "./carry.js?v=6f2d88a6330f";
-import { pairedCSV } from "./paired.js?v=4562c3ae12c3";
-import { matchedCSV, matchChange } from "./matched.js?v=fb6dd4eaeb16";
+import { pairedCSV } from "./paired.js?v=ebc627d84fbb";
+import { matchedCSV, matchChange } from "./matched.js?v=8ee36aefec74";
 import { touchCSV } from "./first-touch.js?v=4177a1f244cc";
 import { executionCSV } from "./disposition.js?v=3153c47f3d2a";
 import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=df285ef319e2";
@@ -39,7 +39,7 @@ import { timingCSV } from "./timing.js?v=d353a21fd38b";
 import { stabilityCSV } from "./stability.js?v=ff610e62e91f";
 import { fixedCSV, fixedSpec } from "./fixed-review.js?v=9173cb6077f6";
 import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=f4e82c59a626";
-import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=b7b52b1a5eed";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=959df00c8165";
 import { matches as currentEstimate } from "../engine/forecast.js?v=18d755ee87d9";
 import { forecastCSV } from "./forecast.js?v=2f7e5cabdccc";
 import { orderCSV } from "./forecast-order.js?v=4440729a1031";
@@ -49,7 +49,7 @@ import { disagreementCSV } from "./disagreement.js?v=73027f85297a";
 
 export function launch(root, { worker, owner, offline = false, startScreen = false, onView = null }) {
   const book = localBook(owner);
-  let screenUI, screenRule, portfolioUI;
+  let screenUI, screenRule, portfolioUI, workshop;
   const s = {
     offline,
     loading: true,
@@ -189,6 +189,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
       if (s.screen?.pooled && !s.blind && !s.dirty) return portfolioUI.portfolioView(s);
       return screenUI.screenView(s);
     }
+    if (s.view === "study" && s.tab === "workshop") return workshop.view();
     if (s.view === "study" && s.tab === "levels") return levelView(s);
     if (s.view === "study" && s.tab === "cohorts") return cohortView(s);
     if (s.view === "study") return s.tab === "events" ? events(s) : s.tab === "scan" ? scan(s) : design(s);
@@ -217,10 +218,9 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
       h(s.info.simulated ? "合成示例，仅用于验证计算" : "仅供个人研究 · 未复权成交模拟") +
       "</span>" +
       "<span>" +
-      num(s.result.days.length, 0) +
-      " 个交易日 · 预热 " +
-      num(s.result.preheat, 0) +
-      " 日 · " +
+      (s.view === "study" && s.tab === "workshop"
+        ? "独立试算 · 采用后进入当前研究 · "
+        : num(s.result.days.length, 0) + " 个交易日 · 预热 " + num(s.result.preheat, 0) + " 日 · ") +
       h(s.result.stamp.engine) +
       "</span></footer>";
     for (const active of stage.querySelectorAll('.lab-tabs [aria-pressed="true"]')) {
@@ -232,6 +232,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
       screenUI.filterDirectory(stage);
       $(".etf-items").scrollTop = scroll;
     }
+    if (s.view === "study" && s.tab === "workshop") workshop.refresh();
     onView?.(s.view);
     refreshPlot();
     if (move) root.scrollIntoView({ block: "start" });
@@ -424,7 +425,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
   async function runScreen(rule) {
     cleanOnly();
     check(!s.blind, "请先结束盲复盘");
-    screenUI ??= await import("./screen.js?v=910ac12dfcc4");
+    screenUI ??= await import("./screen.js?v=e045929b4871");
     const pooled = s.screen?.pooled;
     const report = await compute("closingScreen", rule);
     s.screen = report;
@@ -435,7 +436,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     if (pooled) await openPortfolio();
   }
   async function openPortfolio() {
-    portfolioUI ??= await import("./portfolio.js?v=85e81d91c939");
+    portfolioUI ??= await import("./portfolio.js?v=24f0f547d500");
     const screen = s.screen;
     screen.portfolio ??= await compute("portfolio", { key: screen.key });
     screen.pooled = true;
@@ -445,6 +446,14 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     const previous = s.tab;
     if (view !== "review") check(!s.blind, "请先结束盲复盘");
     const mode = tab || { screen:"screen", study: "editor", backtest: "overview", review: "trades", library: "plans" }[view];
+    if (view === "study" && mode === "workshop") {
+      cleanOnly();
+      if (!workshop) {
+        const { createWorkshop } = await import("./workshop.js?v=b90372e1d386");
+        workshop = createWorkshop({s, owner, $, compute, toast, modal, close, render, rerun});
+      }
+      workshop.enter(screenRule);
+    }
     if (view === "screen") {
       cleanOnly();
       if (!s.screen) await runScreen(screenRule);
@@ -700,6 +709,9 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     const p = s.draft.policy;
     let dirty = true;
     switch (kind) {
+      case "mod":
+        if (!s.blind && s.view === "study" && s.tab === "workshop") workshop.edit(node, changed);
+        return;
       case "setting":
         settingsDraft[k] = v;
         return;
@@ -1315,6 +1327,10 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     current?.focus({preventScroll:true});
   }
   async function action(act, arg) {
+    if (act.startsWith("mod-")) {
+      check(!s.blind && !s.dirty && s.view === "study" && s.tab === "workshop", "请先打开指标工坊");
+      return workshop.action(act.slice(4),arg);
+    }
     if (act.startsWith("etf-")) return screenAction(act,arg);
     switch (act) {
       case "close":
