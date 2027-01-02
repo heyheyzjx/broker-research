@@ -1,5 +1,5 @@
 import { h, icon, btn, flex, heading, input, select, label, tag, note, details, tabs } from "./elements.js?v=825085204486";
-import { researchModes, scenarios, icons, sections, names } from "./overview.js?v=f9f5c5d8de3b";
+import { researchModes, scenarios, icons, sections, names } from "./overview.js?v=122291d140c9";
 
 export function appHeader(s) {
   const r = s.result;
@@ -9,7 +9,12 @@ export function appHeader(s) {
       btn("view", v, { arg: k, icon: icons[k], selected: k === s.view, disabled: s.blind && k !== "review" }),
     )
     .join("");
-  const actions = flex(
+  const workshop = s.view === "study" && s.tab === "workshop" && !s.blind;
+  const actions = workshop ? flex(
+    btn("data", "数据", {icon:"data"}) + btn("mod-library", "本机库", {icon:"notes"}) +
+    btn("mod-save", "保存组合", {arg:"recipe", icon:"save"}) +
+    btn("mod-download", "导出组合", {arg:"recipe", icon:"down"}), "top-actions"
+  ) : flex(
     btn("data", "数据", { icon: "data", disabled: s.blind, title: "数据管理与导入" }) +
       btn("save", "保存", { icon: "save", disabled: s.blind, title: "保存当前规则" }) +
       btn("export-dialog", "导出", { icon: "down", disabled: s.blind, title: "导出研究资料" }) +
@@ -29,6 +34,7 @@ export function appHeader(s) {
     "</nav>" +
     actions +
     "</div>";
+  if (workshop) return top;
   const run = s.draft;
   const head = flex(
     '<div class="lab-title"><small>研究方案</small>' +

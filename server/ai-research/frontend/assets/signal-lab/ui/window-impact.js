@@ -1,7 +1,7 @@
 import { check, choice } from "../engine/common.js?v=028d5d23d73b";
 import { csv } from "../engine/csv.js?v=d7caccf4bccc";
-import { cohorts } from "../engine/cohorts.js?v=c965975be58b";
-import { windowImpact } from "../engine/window-impact.js?v=d839619282a0";
+import { cohorts } from "../engine/cohorts.js?v=ccdf753c4769";
+import { windowImpact } from "../engine/window-impact.js?v=84c8eeceaa72";
 import {
   btn, color, compact, details, empty, flex, heading, jump, label, note, pager, paint, panel, plus, select, slice, stats, table,
 } from "./elements.js?v=825085204486";

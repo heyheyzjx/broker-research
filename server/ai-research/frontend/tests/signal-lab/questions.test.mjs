@@ -13,7 +13,7 @@ test("问题入口只指向现有工具，两个同名的 sessions 页面有不�
     library: ["plans"],
   };
   const all = findTools("");
-  assert.equal(all.length, 40);
+  assert.equal(all.length, 41);
   assert.equal(new Set(all.map((q) => q.key)).size, all.length);
   for (const q of all) {
     assert.equal(question(q.key), q);

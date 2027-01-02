@@ -1,5 +1,5 @@
 import { h, btn, icon, opt } from "./elements.js?v=825085204486";
-import { sections, researchModes, scenarios, reviewModes } from "./overview.js?v=f9f5c5d8de3b";
+import { sections, researchModes, scenarios, reviewModes } from "./overview.js?v=122291d140c9";
 
 const panelNames = {
   study: researchModes,
@@ -22,6 +22,7 @@ const topics = [
   ["timing", "backtest", "sensitivity", "决策时点", "把决策时间提前，哪些信号会变？", "晚到 发布 可用时间 前视 未来函数 时点"],
   ["disagreement", "review", "outcomes", "分歧复核", "我和策略意见不同时，后面怎么走？", "看法 判断不一致 判断不同 盲复盘 事后 个人 笔记"],
   ["order", "review", "forecast", "复核盈利排序", "预测概率更高的交易，更常盈利吗？", "auc 打分 排名 区分度 排序 胜率 概率高"],
+  ["workshop", "study", "workshop", "", "如何拆开检验指标，再组合回测？", "指标库 独立信号 信号模块 低频 ETF 条件组合"],
   ["editor", "study", "editor", "", "怎么把交易想法写成规则？", "条件 公式 参数 指标 模板 五层"],
   ["events", "study", "events", "", "信号出现后价格怎么走？", "上涨 胜率 触发后收益 观察期"],
   ["touch", "study", "events", "查看触线顺序", "上涨和下跌，先碰到哪条线？", "先后 上界 下界 止盈 止损 路径"],

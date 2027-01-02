@@ -13,7 +13,7 @@ import { savePool, extendPool } from "./forward-pool.js?v=a135885044f0";
 import { compareCapital } from "./capital.js?v=31a5413c5d31";
 import { compareTiming } from "./timing.js?v=738df89a0206";
 import { pairedStudy } from "./paired.js?v=b84f48252d2b";
-import { matchedStudy } from "./matched.js?v=94803658abd8";
+import { matchedStudy } from "./matched.js?v=df50e960bb1f";
 import { ruleTrace } from "./rule-trace.js?v=5aa959a72a02";
 import { compareRevisions } from "./vintages.js?v=bb42c808760e";
 import { segments } from "./segments.js?v=61da07cefc1f";
@@ -22,6 +22,8 @@ import { template } from "./templates.js?v=90141fcd247f";
 import { demonstration } from "./demo.js?v=85fa07301786";
 import { calibrate, stability, study } from "./analytics.js?v=f22181957f40";
 import { verifyReport, packageReport, sourceFiles, ledgerFiles, recipe, readRecipe } from "./archive.js?v=3c6a9eeab8f5";
+
+import { testIndicator, testCombination, reviewStarts } from "./module-study.js?v=ed70a1d93dfe";
 
 // One value per live account. A later walk replaces the earlier scorecard, and
 // a fresh account cannot reuse it even if both runs have identical settings.
@@ -53,7 +55,7 @@ export class Workspace {
       info: lab.info,
       verified: !!imported,
       ...(change && { change }),
-      sample: (change ? lab.data.bars.filter(row => row.date > change.oldEnd) : lab.data.bars).slice(0, 4),
+      sample: (change ? lab.data.bars.filter((row) => row.date > change.oldEnd) : lab.data.bars).slice(0, 4),
       notes: imported?.notes?.length ?? 0,
     };
   }
@@ -95,6 +97,12 @@ export class Workspace {
     check(this.lab && this.result, "请先导入数据");
     const { lab, result, full } = this;
     switch (type) {
+      case "testIndicator":
+        return testIndicator(lab, result, args);
+      case "reviewStarts":
+        return reviewStarts(lab, result, args, progress);
+      case "testCombination":
+        return testCombination(lab, result, args, progress);
       case "run": {
         const next = lab.run(args);
         this.full = this.result = next;
@@ -184,7 +192,7 @@ export class Workspace {
       case "ruleTrace":
         return ruleTrace(lab, result, args);
       case "sessions":
-        return sessions(result,lab.data);
+        return sessions(result, lab.data);
       case "capital":
         return compareCapital(lab, result, args.values, progress);
       case "timing":
@@ -194,8 +202,10 @@ export class Workspace {
       case "experiment":
         return lab.experiment(result.request, args, progress);
       case "walk-fixed":
-        check(latestWalk.has(result) && latestWalk.get(result) === stable(args.walk),
-          "前推结果与本轮计算不符，请重新执行前推");
+        check(
+          latestWalk.has(result) && latestWalk.get(result) === stable(args.walk),
+          "前推结果与本轮计算不符，请重新执行前推",
+        );
         return fixedReview(lab, result, args);
       case "walk": {
         const walk = lab.walk(result.request, args, progress);

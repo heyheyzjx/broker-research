@@ -1,5 +1,5 @@
 import { check, own } from "../engine/common.js?v=028d5d23d73b";
-import { horizons } from "../engine/cohorts.js?v=c965975be58b";
+import { horizons } from "../engine/cohorts.js?v=ccdf753c4769";
 import { csv } from "../engine/csv.js?v=d7caccf4bccc";
 import {
   h, label, select, btn, flex, heading, panel, stats, paint, pct, note, num, table, empty, slice, pager,

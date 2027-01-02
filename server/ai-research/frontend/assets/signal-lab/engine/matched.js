@@ -1,6 +1,6 @@
 // Review performance only after a point-in-time disagreement. No labels or orders flow back to a run.
 import { check, fields } from "./common.js?v=028d5d23d73b";
-import { horizons } from "./cohorts.js?v=c965975be58b";
+import { horizons } from "./cohorts.js?v=ccdf753c4769";
 import { reviewOutcome } from "./analytics.js?v=f22181957f40";
 import { replayPair } from "./paired.js?v=b84f48252d2b";
 

@@ -2699,17 +2699,6 @@
   .siglab .level-band > :nth-child(3) { display: none; }
 }
 @container lab (max-width: 520px) {
-  .siglab .lab-tabs.sub-nav.study-nav {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 0;
-  }
-  .siglab .lab-tabs.study-nav .lab-button {
-    grid-column: span 2;
-    padding: 10px 0;
-    white-space: normal;
-  }
-  .siglab .lab-tabs.study-nav .lab-button:nth-child(n+4) { grid-column: span 3; }
   .siglab .level-controls > .lab-field {
     flex: 1 1 calc(50% - 12px);
     min-width: 0;
@@ -3134,3 +3123,125 @@
   .siglab .book-state { grid-template-columns:minmax(0,1fr); }
   .siglab .book-state > div:last-child { border:0; padding:10px 0 0; border-top:1px solid var(--line); }
 }
+
+/* Daily ETF indicator workshop */
+.siglab .ms-sample .lab-heading, .siglab .ms-report .lab-heading { flex-wrap:wrap; gap:12px; }
+.siglab :is(.ms-sample,.ms-report,.ms-record,.ms-foot) .lab-flex,
+.siglab :is(.ms-report,.ms-sample)>.lab-flex, .siglab .ms-foot, .siglab .ms-file, .siglab .ms-record {
+  flex-wrap:wrap;
+}
+.siglab .ms-sample>.lab-check {margin-top:14px;}
+.siglab :is(.ms-builder,.ms-scope) select[data-input] {
+  appearance:auto;
+  background-image:none;
+  padding-right:4px;
+}
+.siglab .ms-scope {
+  display:grid;
+  grid-template-columns: minmax(170px,1.5fr) repeat(2,minmax(140px,1fr)) repeat(3,minmax(98px,.72fr));
+  gap:12px;
+  margin-top:14px;
+}
+.siglab .ms-builder { display:grid; align-items:start; grid-template-columns:minmax(207px,.86fr) minmax(315px,1.44fr) minmax(296px,1fr); gap:var(--gap); }
+.siglab .ms-builder .lab-panel { padding:clamp(13px,1.45cqw,20px); }
+.siglab .ms-section, .siglab .ms-layer-head { display:flex; align-items:center; gap:8px; }
+.siglab .ms-section { margin-bottom:14px; }
+.siglab .ms-section b { font:600 12px/1.2 ui-monospace,monospace; color:var(--indigo); background:var(--tint); border-radius:7px; padding:6px; }
+.siglab .ms-section h3 {flex:1;}
+.siglab .ms-name {display:flex;align-items:center;gap:8px;}
+.siglab .ms-categories {gap:4px; flex-wrap:wrap; margin:10px 0;}
+.siglab .ms-categories .lab-button {font-size:12px; min-height:27px; padding:4px 7px; color:var(--muted); border:0; box-shadow:none; background:var(--land);}
+.siglab .ms-categories .lab-button[aria-pressed="true"], .siglab .ms-switch .lab-button[aria-pressed="true"] {color:#fff; background:var(--indigo);}
+.siglab .ms-scroll {max-height:430px;overflow-y:auto;scrollbar-width:thin; margin:0 -4px 9px; padding:0 3px;}
+.siglab .ms-scroll button {display:flex; align-items:center; gap:5px; width:100%; padding:11px 8px; border-bottom:1px solid var(--line); text-align:left;}
+.siglab .ms-scroll strong {font-weight:550;}
+.siglab .ms-scroll button span {margin-left:auto; font-size:12px; color:var(--muted);}
+.siglab .ms-scroll button:hover,.siglab .ms-scroll button[aria-pressed="true"] {background:var(--tint); color:var(--indigo); border-radius:7px;}
+.siglab .ms-layer {border-left:2px solid #c9cbea; padding-left:10px; margin:13px 0;}
+.siglab .ms-layer-head {justify-content:space-between; min-height:27px;}
+.siglab .ms-layer-head b {font-weight:650; font-size:13px;}
+.siglab .ms-layer-head select {max-width:124px; font-size:12px; height:28px;background-color:var(--land); box-shadow:none;}
+.siglab .ms-layer > .lab-field {display:flex; gap:8px; align-items:center; justify-content:space-between; margin-top:5px;}
+.siglab .ms-layer > .lab-field input {width:90px;height:30px;}
+.siglab .ms-veto {border-color:#efc282;}
+.siglab .ms-exit {border-color:#6fbeaf;}
+.siglab .ms-item {display:grid;grid-template-columns:auto 1fr auto; align-items:center;gap:6px; margin-top:5px;}
+.siglab .ms-item button:not(.bare) {border:1px solid var(--line); font-size:13px; text-align:left; justify-content:flex-start; padding:7px 8px; white-space:normal; line-height:1.5; overflow-wrap:anywhere; box-shadow:none;}
+.siglab .ms-item button[aria-pressed="true"] {background:#f3f3ff;border-color:#afaef2;color:#3533af;}
+.siglab .ms-muted button:not(.bare) {color:var(--muted);text-decoration:line-through;}
+.siglab .ms-lead {color:var(--ink);font-size:14px; margin-bottom:14px;}
+.siglab .ms-fields {display:grid; grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin-bottom:8px;}
+.siglab .ms-formula {background:var(--land);border-radius:8px;display:grid;gap:6px;padding:12px;margin:14px 0 10px;}
+.siglab .ms-formula code {overflow-wrap:anywhere; color:#37368d; padding:0;}
+.siglab .ms-formula span {font-size:13px; color:#ab401a;}
+.siglab .ms-caution {color:var(--muted); font-size:13px;}
+.siglab .ms-edit-actions {display:grid; grid-template-columns:1fr 1fr; margin:16px 0 10px;}
+.siglab .ms-edit-actions .lab-button {padding-inline:6px;}
+.siglab .ms-switch {display:none;}
+.siglab .ms-report>.lab-flex:not(.end) {margin:12px 0; font-size:13px; color:var(--muted);}
+.siglab .ms-report .ms-accounts table {width:100%;}
+.siglab .ms-pair {display:grid; gap:5px; white-space:nowrap; font-variant-numeric:tabular-nums;}
+.siglab .ms-pair>span+span {color:var(--muted);}
+.siglab .ms-accounts td {font-variant-numeric:tabular-nums;}
+.siglab .ms-record {padding:10px 0; border-bottom:1px solid var(--line);}
+.siglab .ms-record small {display:block; margin-top:2px;}
+.siglab .ms-file {margin:14px 0;}
+.siglab .ms-file input {flex:1 1 180px;padding:6px;}
+.siglab .ms-chart {padding:14px 16px; background:var(--land); border:1px solid var(--line); border-radius:12px;}
+.siglab .ms-chart figcaption {display:flex; gap:8px 18px; flex-wrap:wrap; align-items:center; font-size:12px;}
+.siglab .ms-chart figcaption i {display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:4px;}
+.siglab .ms-chart figcaption b {padding-left:3px;}
+.siglab .ms-chart>div {position:relative; padding-left:76px; margin-top:10px;}
+.siglab .ms-chart svg {display:block; width:100%; height:158px; background:repeating-linear-gradient(0deg,transparent,transparent 38px,#e4e9f5 39px);}
+.siglab .ms-chart small {position:absolute; max-width:75px; left:0; top:0;}
+.siglab .ms-chart small + small {top:auto; bottom:0;}
+.siglab .ms-chart footer {display:flex; justify-content:space-between; padding-left:76px; font-size:12px; color:var(--muted);}
+@container lab (max-width:935px) {
+  .siglab .ms-scope { grid-template-columns:1fr 1fr 1fr; }
+  .siglab .ms-builder {grid-template-columns:minmax(215px,1fr) minmax(290px,1.2fr);}
+  .siglab .ms-compose {grid-column:2;grid-row:1/3;}
+  .siglab .ms-scroll {max-height:188px;}
+  .siglab .ms-dir, .siglab .ms-inspector {grid-column:1;}
+}
+@container lab (max-width:670px) {
+  .siglab .ms-scope {grid-template-columns:1.12fr 1fr 1fr; gap:8px;}
+  .siglab .ms-scope label:first-child {grid-column:1/-1;}
+  .siglab .ms-scope label:nth-child(2) {grid-column:1/3;}
+  .siglab .ms-scope input {padding:4px;}
+  .siglab .ms-builder {display:block;}
+  .siglab .ms-switch {display:grid; grid-template-columns:repeat(3,1fr); gap:4px;scroll-margin-top:64px;}
+  .siglab .ms-switch .lab-button {padding-inline:4px;}
+  .siglab .ms-builder:not([data-pane=dir]) .ms-dir,
+  .siglab .ms-builder:not([data-pane=compose]) .ms-compose,
+  .siglab .ms-builder:not([data-pane=inspector]) .ms-inspector {display:none;}
+  .siglab .ms-scroll {max-height:330px;}
+  .siglab .ms-chart {padding:10px;}
+  .siglab .ms-chart>div {padding-left:60px;}
+  .siglab .ms-chart small {font-size:11px;max-width:58px;}
+  .siglab .ms-chart footer {padding-left:0;}
+  .siglab .lab-tabs.sub-nav.study-nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;}
+  .siglab .lab-tabs.study-nav .lab-button {grid-column:span 1; padding:10px 0;white-space:normal;}
+}
+@container lab (max-width:470px) {
+  .siglab .ms-scope {grid-template-columns:1fr 1fr;}
+  .siglab .ms-scope label:nth-child(2) {grid-column:auto;}
+  .siglab .ms-scope label:last-child {grid-column:1/-1;}
+  .siglab .ms-scope .lab-field>span {font-size:12px;}
+  .siglab .ms-foot small {flex:1;}
+  .siglab .ms-report .lab-heading {align-items:flex-start;}
+}
+
+/* Indicator workshop: each bar partitions eligible starts, never trades. */
+.siglab .ms-starts { border-top:1px solid var(--rule); margin:22px 0 16px; padding-top:20px; }
+.siglab .ms-start-grid { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); margin:16px 0; }
+.siglab .ms-start-grid section { border:1px solid var(--rule); border-radius:13px; padding:16px; min-width:0; }
+.siglab .ms-start-head,.siglab .ms-measure>div { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px; }
+.siglab .ms-start-head h4 { margin:0; font-size:17px; }
+.siglab .ms-measure { margin-top:15px; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+.siglab .ms-measure strong { font-size:13px; color:var(--ink); }
+.siglab .ms-measure .ms-scale { height:8px; gap:2px; margin:7px 0; background:var(--line); border-radius:5px; overflow:hidden; flex-wrap:nowrap; }
+.siglab .ms-scale i { height:100%; background:var(--bar); }
+.siglab .ms-measure .higher { --bar:var(--rise); }
+.siglab .ms-measure .equal { --bar:#939db2; }
+.siglab .ms-measure .lower { --bar:var(--fall); }
+.siglab .ms-key span::before { content:""; display:inline-block; width:7px; height:7px; background:var(--bar); border-radius:2px; margin-right:5px; }
