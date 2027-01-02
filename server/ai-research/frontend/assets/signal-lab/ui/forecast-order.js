@@ -1,7 +1,7 @@
 import { check } from "../engine/common.js?v=028d5d23d73b";
 import { csv } from "../engine/csv.js?v=41569def0cba";
 import { forecastOrder } from "../engine/forecast-order.js?v=c50e9a65ea93";
-import { rows as forecasts } from "./forecast.js?v=748f2de8d05f";
+import { rows as forecasts } from "./forecast.js?v=6f92457422f5";
 import {
   btn, color, details, empty, flex, h, heading, jump, label, note, num, pager, paint, pct, select, slice, stats, table,
 } from "./elements.js?v=825085204486";

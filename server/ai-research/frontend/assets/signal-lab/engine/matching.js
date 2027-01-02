@@ -337,7 +337,7 @@ function accountDay(a, day, mark, signal, i, item, cfg, baseline, review, edge, 
 // A single occupied or reserved slot. Only an actual opening execution
 // changes cash and inventory. A rejected reservation cannot be reassigned at
 // that opening. The selector sees the settled row and closed trades only.
-export function oneSlot(dates, cfg, quote, select) {
+export function oneSlot(dates, cfg, quote, select, recheck = null) {
   const a = makeAccount(cfg.capital * 100);
   const days = [];
   let active = null;
@@ -349,9 +349,12 @@ export function oneSlot(dates, cfg, quote, select) {
     check(row.date === date, "持仓日历与资金账户不一致", date);
     if (a.closed > prior) a.trades.at(-1).code = active;
     row.held = a.open ? active : null;
+    // A switch can re-rank only after an actual sale and the funded cooldown.
+    if (recheck && !a.open && !row.cooldown && recheck(i)) row.review = true;
+    const allowed = row.review;
     const choice = select(i, row, a.trades);
     if (choice) {
-      check(review && !row.cooldown && !a.open && !row.order, "当前仓位不允许开仓", date);
+      check(allowed && !row.cooldown && !a.open && !row.order, "当前仓位不允许开仓", date);
       const next = quote(choice, i);
       check(next.day.date === date && next.day.bar && next.day.bar.status !== "suspended", "入场日线不可用", date);
       bid(a, row, next.day.bar.close, next.item, cfg);

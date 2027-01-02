@@ -15,7 +15,7 @@ import {
 } from "./elements.js?v=825085204486";
 import { catalog, presetNames, describeModule } from "../engine/modules.js?v=ba8140e1594e";
 import { layers, layerKeys, modes, ops } from "../engine/policy.js?v=019038348ccf";
-import { scopeKind } from "../engine/module-study.js?v=13e49d5e68bb";
+import { scopeKind } from "../engine/module-study.js?v=2cb96fa2cea2";
 import { condition, control } from "./module-results.js?v=dbebf2a38644";
 
 const field = (name, key, value, min, max, step = 1) =>
@@ -206,6 +206,7 @@ export function builder(m, s) {
       flex(
         (m.pin ? control("unpin", "取消对照", { cls: "text" }) : "") +
           control("references", "策略参考库", { icon: "notes" }) +
+          control("rotate", "跨行业轮动 · 数据更新", {cls:"subtle"}) +
           control("board", "宏观 → 行业 → ETF", { cls: "subtle" }) +
           control("library", "载入组合", { icon: "notes" }) +
           control("trial", "组合回测", { icon: "play", cls: "primary" }),

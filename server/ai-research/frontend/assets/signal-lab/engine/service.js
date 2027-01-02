@@ -1,28 +1,29 @@
-import { allocation } from "./allocation.js?v=bbec2c6d2721";
+import { rotate } from "./rotation.js?v=debd899cc4da";
+import { allocation } from "./allocation.js?v=a46583319cff";
 import { check, stable } from "./common.js?v=028d5d23d73b";
 import { fixedReview } from "./fixed-review.js?v=f49d8227d09a";
 import { fromCSV, parseCSV } from "./csv.js?v=41569def0cba";
 import { appendDays, verifyAppend } from "./append.js?v=3698b196960f";
 import { inspectValue } from "./data.js?v=8b84e139099c";
 import { sessions } from "./sessions.js?v=4a0d4bae4d7d";
-import { screen, screenDetail, screenNeighbors } from "./screen.js?v=dd112aa12958";
-import { screenCosts } from "./screen-costs.js?v=36164f8f9314";
-import { screenYears } from "./screen-years.js?v=2674cb9b034a";
-import { portfolio } from "./portfolio.js?v=a423dc583e09";
-import { saveScreen, extendScreen } from "./forward-screen.js?v=dc8563cf3030";
-import { savePool, extendPool } from "./forward-pool.js?v=7dbcc20d0a18";
-import { compareCapital } from "./capital.js?v=ec25bcd7b167";
+import { screen, screenDetail, screenNeighbors } from "./screen.js?v=642f111c4dce";
+import { screenCosts } from "./screen-costs.js?v=4532bff98977";
+import { screenYears } from "./screen-years.js?v=c53678f2ddbf";
+import { portfolio } from "./portfolio.js?v=1333e6e83242";
+import { saveScreen, extendScreen } from "./forward-screen.js?v=62430749f906";
+import { savePool, extendPool } from "./forward-pool.js?v=43c86620945f";
+import { compareCapital } from "./capital.js?v=99f75e455693";
 import { compareTiming } from "./timing.js?v=bf3969ba7ad6";
 import { pairedStudy } from "./paired.js?v=3384be889849";
 import { matchedStudy } from "./matched.js?v=b33839d9dbda";
-import { ruleTrace } from "./rule-trace.js?v=361b85efcb80";
-import { compareRevisions } from "./vintages.js?v=c68cc2a11b5f";
+import { ruleTrace } from "./rule-trace.js?v=05ab2c6168b8";
+import { compareRevisions } from "./vintages.js?v=a4469952326c";
 import { segments } from "./segments.js?v=a9f0998bc439";
-import { Laboratory } from "./research.js?v=73cf4d2f108e";
+import { Laboratory } from "./research.js?v=4d2b709920c0";
 import { template } from "./templates.js?v=ec1916d2be66";
 import { allocationExample } from "./demo.js?v=ea50b4a36176";
 import { calibrate, stability, study } from "./analytics.js?v=87029b430ac4";
-import { verifyReport, packageReport, sourceFiles, ledgerFiles, recipe, readRecipe } from "./archive.js?v=6fbda32deee6";
+import { verifyReport, packageReport, sourceFiles, ledgerFiles, recipe, readRecipe } from "./archive.js?v=a32d05b9a7d0";
 
 import {
   testIndicator,
@@ -30,7 +31,7 @@ import {
   reviewStarts,
   trainVariants,
   revealValidation,
-} from "./module-study.js?v=13e49d5e68bb";
+} from "./module-study.js?v=2cb96fa2cea2";
 
 // One value per live account. A later walk replaces the earlier scorecard, and
 // a fresh account cannot reuse it even if both runs have identical settings.
@@ -104,6 +105,7 @@ export class Workspace {
     check(this.lab && this.result, "请先导入数据");
     const { lab, result, full } = this;
     switch (type) {
+      case "rotate": return rotate(lab, result, args, progress);
       case "allocation":
         return allocation(lab, result, args);
       case "trainVariants":

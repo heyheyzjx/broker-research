@@ -2,7 +2,7 @@
 // Keep market filters separate so an optional overlay cannot change entry logic.
 import { check, own } from "./common.js?v=028d5d23d73b";
 import { createRecipe, createModule, normalizeRecipe } from "./modules.js?v=ba8140e1594e";
-import { allocationFilters } from "./allocation.js?v=bbec2c6d2721";
+import { allocationFilters } from "./allocation.js?v=a46583319cff";
 
 const definitions = {
   moving: {

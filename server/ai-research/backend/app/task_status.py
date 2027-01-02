@@ -24,6 +24,7 @@ TASKS = {
     "app.tasks_valuation.update_market_valuation": ("市场估值", None),
     "app.tasks_macro.update_macro_cycle": ("宏观周期", None),
     "app.tasks_app_features.extract_app_features": ("APP 功能抽取", None),
+    "app.tasks_macro.update_etf_observations": ("ETF 宏观与行业观测", None),
 }
 CHINA = timezone(timedelta(hours=8))
 PREFIX = "briefdesk:task-status:"
@@ -42,9 +43,10 @@ def record_result(sender, state, retval, **kwargs):
     fields = {"finished": now}
     if status == "skipped" and data.get("reason") == "busy":
         status = "busy"
-    if data.get("status") == "ok":
-        status = "ok"
-        fields["last_ok"] = now
+    if data.get("status") in ("ok", "partial"):
+        status = data["status"]
+        if status == "ok":
+            fields["last_ok"] = now
         for key in ("projected", "created", "updated", "total", "date", "empty", "features", "industries"):
             if key in data and data[key] is not None:
                 fields[key] = str(data[key])

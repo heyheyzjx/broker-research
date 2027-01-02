@@ -1,14 +1,17 @@
-import { referenceRecipe } from "../engine/reference-strategies.js?v=53845f640398";
-import { referenceList } from "./module-reference.js?v=477d3c45bedf";
+import { rotationDefaults } from "../engine/rotation.js?v=debd899cc4da";
+import { marketHistory } from "../engine/market-history.js?v=80035da47396";
+import { rotationView, rotationFiles } from "./rotation.js?v=a60efe81c49d";
+import { referenceRecipe } from "../engine/reference-strategies.js?v=654675fdf1f8";
+import { referenceList } from "./module-reference.js?v=9bd46fd5166d";
 import { validationView, validationCSV } from "./module-validation.js?v=b7c34b8f0f0c";
-import { defaults as gates, allocationRecipe } from "../engine/allocation.js?v=bbec2c6d2721";
-import { allocationView, periodsCSV } from "./allocation.js?v=2db163fadcfc";
+import { defaults as gates, allocationRecipe } from "../engine/allocation.js?v=a46583319cff";
+import { allocationView, periodsCSV } from "./allocation.js?v=6da68b07abb7";
 import { startsCSV, reviewCSV } from "./module-starts.js?v=4ed0ffcfedb9";
 import { check, clone, own, stable } from "../engine/common.js?v=028d5d23d73b";
 import { createModule, createRecipe, normalizeRecipe } from "../engine/modules.js?v=ba8140e1594e";
-import { defaults } from "../engine/screen.js?v=dd112aa12958";
-import { scopeKind } from "../engine/module-study.js?v=13e49d5e68bb";
-import { download, readJSON } from "./files.js?v=933097c4c8ad";
+import { defaults } from "../engine/screen.js?v=642f111c4dce";
+import { scopeKind } from "../engine/module-study.js?v=2cb96fa2cea2";
+import { download, readJSON, zip } from "./files.js?v=c20a8729a45f";
 import { moduleBook, moduleFile, readModuleFile } from "./module-book.js?v=70f2073b7da6";
 import {
   builder,
@@ -17,7 +20,7 @@ import {
   groupRows,
   libraryPane,
   templateList,
-} from "./module-builder.js?v=9d90adfff53c";
+} from "./module-builder.js?v=30e98a3026c0";
 import {
   condition,
   combinationCSV,
@@ -28,10 +31,11 @@ import {
 
 // The workshop owns an independent draft, and never writes the current study
 // until the operator explicitly adopts a tested combination.
-export function createWorkshop({ s, owner, $, compute, toast, modal, close, render, rerun }) {
+export function createWorkshop({ s, observations, owner, $, compute, toast, modal, close, render, rerun }) {
   const book = moduleBook(owner);
   const m = {
     recipe: createRecipe(),
+    rotation: { ...rotationDefaults },
     thresholds: { ...gates },
     validation: { axis: "", step: 1, reserve: 120 },
     index: 1,
@@ -43,6 +47,8 @@ export function createWorkshop({ s, owner, $, compute, toast, modal, close, rend
   const current = () => (m.index < 0 ? m.preview : m.recipe.items[m.index]);
   const active = () => !s.blind && !s.dirty && s.view === "study" && s.tab === "workshop";
   function clearResults() {
+    m.rotating = m.rotationResult = null;
+    m.rotation.confirmed = false;
     m.single = m.report = m.pin = m.board = m.training = null;
   }
   function enter(rule) {
@@ -69,6 +75,7 @@ export function createWorkshop({ s, owner, $, compute, toast, modal, close, rend
     clearResults();
   }
   function view() {
+    if (m.rotating) return rotationView(m, s);
     if (m.training) return validationView(m, s.info);
     if (m.board) return allocationView(m, s.info);
     if (m.report) return combinationReport(m.report, m.pin);
@@ -134,6 +141,11 @@ export function createWorkshop({ s, owner, $, compute, toast, modal, close, rend
     const v = node.type === "checkbox" ? node.checked : node.value;
     const p = m.recipe,
       item = current();
+    if (field === "rotation" && own(m.rotation, key)) {
+      m.rotation[key] = v;
+      if (key === "mode") render();
+      return;
+    }
     if (field === "validate" && own(m.validation, key)) {
       m.validation[key] = v;
       return;
@@ -205,6 +217,50 @@ export function createWorkshop({ s, owner, $, compute, toast, modal, close, rend
     check(active(), "请返回指标工坊");
     const p = m.recipe;
     switch (act) {
+      case "rotate":
+      case "sync": {
+        m.rotating = true;
+        m.notice = "";
+        if (observations && (act === "sync" || m.origin !== "本机文件")) {
+          try {
+            m.observations = marketHistory(await observations());
+            m.origin = "主站自动更新";
+          } catch {
+            m.notice = "本次同步未成功。只可使用已载入的快照或 ETF 行情模式。";
+          }
+        }
+        if (active()) render(act === "rotate");
+        return;
+      }
+      case "save-market":
+        return download("ETF-market.json", m.observations);
+      case "read-market": {
+        const data = marketHistory(await readJSON($("[data-market-file]").files[0], 20));
+        if (!active()) return;
+        m.observations = data;
+        m.notice = "";
+        m.origin = "本机文件";
+        return render();
+      }
+      case "rotate-close":
+        m.rotating = false;
+        m.rotationResult = null;
+        return show(m.pane, true);
+      case "rotate-edit":
+        m.rotationResult = null;
+        return render(true);
+      case "rotate-run": {
+        check(m.rotation.mode === "pool" || m.observations, "请先同步或导入观测快照");
+        const report = await compute("rotate", {
+          start: m.scope.start, end: m.scope.end, options: m.rotation, recipe: normalizeRecipe(p),
+          history: m.rotation.mode !== "pool" ? m.observations : null,
+        });
+        if (!active()) return;
+        m.rotationResult = report;
+        return render(true);
+      }
+      case "rotate-export":
+        return download("ETF-rotation.zip", zip(rotationFiles(m.rotationResult, m.observations, s.info.dataId)), "application/zip");
       case "train": {
         const recipe = normalizeRecipe(p);
         const report = await compute("trainVariants", {

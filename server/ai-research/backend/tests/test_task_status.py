@@ -35,39 +35,54 @@ class Pipeline:
         return self.results
 
 
+def task_row(task):
+    return next(row for row in report() if row["name"] == TASKS[task.name][0])
+
+
 class TaskStatusTests(TestCase):
     def test_covers_schedule(self):
         self.assertEqual(set(TASKS), {t["task"] for t in celery_app.conf.beat_schedule.values()})
+
+    def test_partial_observation(self):
+        task = SimpleNamespace(name="app.tasks_macro.update_etf_observations")
+        with patch("app.task_status.redis_client.pipeline", return_value=Pipeline()):
+            record_result(task, "SUCCESS", {"status": "ok", "industries": 31})
+            before = task_row(task)
+            record_result(task, "SUCCESS", {"status": "partial", "industries": 27})
+            after = task_row(task)
+            self.assertEqual(after["last_ok"], before["last_ok"])
+            self.assertEqual(after["status"], "partial")
+            self.assertEqual(after["industries"], "27")
 
     def test_features_zero_is_success(self):
         task = SimpleNamespace(name="app.tasks_app_features.extract_app_features")
         with patch("app.task_status.redis_client.pipeline", return_value=Pipeline()):
             record_result(task, "SUCCESS", 0)
-            self.assertEqual(report()[-1]["features"], "0")
+            self.assertEqual(task_row(task)["features"], "0")
             record_result(task, "SUCCESS", "fixture failure")
-            self.assertEqual(report()[-1]["status"], "failed")
+            self.assertEqual(task_row(task)["status"], "failed")
 
     def test_results_and_recency(self):
         pipe = Pipeline()
         task = SimpleNamespace(name="app.tasks_app_versions.sync_app_versions")
         with patch("app.task_status.redis_client.pipeline", return_value=pipe):
-            self.assertEqual(report()[2]["status"], "unknown")
+            self.assertEqual(task_row(task)["status"], "unknown")
             record_result(task, "SUCCESS", {"skipped": True})
-            self.assertEqual(report()[2]["status"], "skipped")
+            self.assertEqual(task_row(task)["status"], "skipped")
             record_result(task, "SUCCESS", {"skipped": True, "reason": "busy"})
-            self.assertEqual(report()[2]["status"], "busy")
+            self.assertEqual(task_row(task)["status"], "busy")
             record_result(task, "SUCCESS", {"status": "ok", "created": 0})
-            success = report()[2]
+            success = task_row(task)
             self.assertEqual(success["created"], "0")
             self.assertFalse(success["late"])
             for state, result in [("SUCCESS", {"status": "failed"}), ("FAILURE", ValueError())]:
                 record_result(task, state, result)
-                self.assertEqual(report()[2]["status"], "failed")
-                self.assertEqual(report()[2]["last_ok"], success["last_ok"])
-            self.assertEqual(report()[2]["today"], {"ok": 1, "failed": 2, "busy": 1, "skipped": 1})
+                self.assertEqual(task_row(task)["status"], "failed")
+                self.assertEqual(task_row(task)["last_ok"], success["last_ok"])
+            self.assertEqual(task_row(task)["today"], {"ok": 1, "failed": 2, "busy": 1, "skipped": 1})
             self.assertEqual(pipe.ttl, 8 * 86400)
             next(iter(pipe.data.values()))["finished"] = "2020-01-01T00:00:00+00:00"
-            self.assertTrue(report()[2]["late"])
+            self.assertTrue(task_row(task)["late"])
 
 
 class BackupStatusTests(TestCase):

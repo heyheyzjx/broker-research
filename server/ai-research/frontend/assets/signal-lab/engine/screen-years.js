@@ -3,7 +3,7 @@
 import { check } from "./common.js?v=028d5d23d73b";
 import { tradeSummary } from "./analytics.js?v=87029b430ac4";
 import { accountWindow } from "./segments.js?v=a9f0998bc439";
-import { activeScreen, pairedAccounts } from "./screen.js?v=dd112aa12958";
+import { activeScreen, pairedAccounts } from "./screen.js?v=642f111c4dce";
 
 function closed(trades) {
   const { n, wins, losses, flat, winRate, interval, pnl } = tradeSummary(trades);

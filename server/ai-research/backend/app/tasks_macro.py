@@ -72,3 +72,11 @@ def backfill_macro_cycle():
         raise
     finally:
         db.close()
+
+
+@celery_app.task(soft_time_limit=110, time_limit=135)
+def update_etf_observations():
+    from app.etf_observations import Observation, refresh
+    Observation.__table__.create(engine, checkfirst=True)
+    with SessionLocal() as db:
+        return refresh(db)
