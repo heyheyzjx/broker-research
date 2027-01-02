@@ -1,6 +1,6 @@
 import { check, clone, fields } from "./common.js?v=028d5d23d73b";
 import { compileRecipe } from "./modules.js?v=ba8140e1594e";
-import { closeStatus, limits, pairedAccounts } from "./screen.js?v=642f111c4dce";
+import { closeStatus, limits, pairedAccounts } from "./screen.js?v=6c8080e85f1b";
 import { performance } from "./analytics.js?v=87029b430ac4";
 
 // The preview and the eventual full run must have the same clock, contract,

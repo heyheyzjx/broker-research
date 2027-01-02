@@ -2,7 +2,7 @@
 import { check, choice, cmp, fields, stable } from "./common.js?v=028d5d23d73b";
 import { tape } from "./data.js?v=8b84e139099c";
 import { layerKeys } from "./policy.js?v=019038348ccf";
-import { Laboratory } from "./research.js?v=4d2b709920c0";
+import { Laboratory } from "./research.js?v=a3092d413290";
 import { pairAccounts } from "./timing.js?v=bf3969ba7ad6";
 
 const quoteFields = ["open", "high", "low", "close", "volume", "status", "upper", "lower"];

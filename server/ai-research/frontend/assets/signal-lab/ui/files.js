@@ -1,6 +1,6 @@
 import { check, text } from "../engine/common.js?v=028d5d23d73b";
 import { columns, fileNames } from "../engine/csv.js?v=41569def0cba";
-import { actions, readRecipe, reviewNote } from "../engine/archive.js?v=a32d05b9a7d0";
+import { actions, readRecipe, reviewNote } from "../engine/archive.js?v=0ed18f07e4a2";
 import {
   h,
   btn,
@@ -321,6 +321,7 @@ export function dataPane(s) {
   const tab = s.dataTab || "source";
   const contents = {
     source: () =>
+      (s.hasFunds ? flex(btn("fund-open", "自动行情库 · 日线与分红", {cls:"primary"})) : "") +
       summary +
       flex(
         btn("export", "下载快照", { icon: "down", arg: "snapshot" }) +

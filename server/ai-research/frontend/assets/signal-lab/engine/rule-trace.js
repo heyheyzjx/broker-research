@@ -1,6 +1,6 @@
 import { check, fields, integer } from "./common.js?v=028d5d23d73b";
 import { layerKeys, ruleLabel, rightValue } from "./policy.js?v=019038348ccf";
-import { ablations } from "./research.js?v=4d2b709920c0";
+import { ablations } from "./research.js?v=a3092d413290";
 import { pairAccounts } from "./timing.js?v=bf3969ba7ad6";
 
 // Rebuild the chosen experiment, never accept a replacement request from the UI.

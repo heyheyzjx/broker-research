@@ -1,6 +1,7 @@
 import { check, asMoney, round } from "./common.js?v=028d5d23d73b";
 
 export const reasons = {
+  rotate: "换出行业",
   unavailable: "日线尚不可用",
   suspended: "停牌",
   up_locked: "开盘涨停，买单未成交",
@@ -422,4 +423,62 @@ export function simulate(prepared, cfg, start, end, { compact = false, allowEntr
     preheat: left,
     benchmark: { days: benchmark, orders: base.orders, events: base.events },
   };
+}
+
+// Equal initial sleeves, no borrowing or re-scaling open positions. Settle all
+// openings before making any decision at the close. Amounts are joined in cents.
+export function fundedSlots(dates,cfg,count,quote,allocate) {
+  const base = Math.floor(cfg.capital / count);
+  const slots = Array.from({length:count},(_,j)=>{
+    const capital = base + Number(j < cfg.capital % count);
+    return { slot:j+1, account:makeAccount(capital*100), settings:{...cfg,capital}, active:null };
+  });
+  const orders=[],trades=[],events=[], days=[], ledger=[];
+  let peak = cfg.capital;
+  for (const [i,date] of dates.entries()) {
+    const review = i % cfg.interval === 0;
+    const rows = slots.map(({account:a,active,settings,slot})=>{
+      const data = active ? quote(active,i) : null;
+      const closed = a.closed, n = a.events.length;
+      const row = settle(a,data?.day ?? {date},data?.mark,data?.signal,i,data?.item,settings,false,review,active);
+      check(row.date===date,"持仓日历不一致");
+      if (closed < a.closed) trades.push({...a.trades.at(-1),slot,id:trades.length+1,code:active});
+      for (const event of a.events.slice(n)) events.push({...event,slot});
+      return {...row,slot,held:a.open?active:null};
+    });
+    const choices = allocate(i,rows);
+    for (const [j,row] of rows.entries()){
+      const {account:a,settings,slot}=slots[j],choice=choices[j];
+      if(choice?.sell){
+        check(review && row.held && !row.order && !a.open.exit,"换出状态冲突");
+        a.open.exit={reason:"rotate",date};
+        row.reason="rotate";
+        publish(a,row,{side:"sell",reason:"rotate",qty:a.open.qty,initial:date,limit:null});
+      }
+      if(choice?.buy){
+        check(!row.held && !row.order && !row.cooldown,"资金仍被占用");
+        const q=quote(choice.buy,i);
+        check(q.day.date===date && q.day.bar && q.day.bar.status!=="suspended","买入日线不可用");
+        bid(a,row,q.day.bar.close,q.item,settings);
+      }
+      if(row.order){
+        const o=a.orders[row.order-1];
+        o.code=choice?.buy ?? row.held;
+        o.slot=slot;
+        orders.push(o);
+      }
+      slots[j].active=a.pending?.code ?? row.held;
+      ledger.push(row);
+    }
+    const sum=k=>cents(rows.reduce((n,r)=>n+Math.round(r[k]*100),0));
+    const day={date,qty:0,stale:0,held:rows.map(r=>r.held).filter(Boolean).join(" / "),closed:trades.length};
+    for(const k of ["cash","market","receivable","equity","realized","floating","fees","slippage","dividends","turnover"])day[k]=sum(k);
+    for(const k of ["qty","stale"]) day[k]=rows.reduce((n,r)=>n+r[k],0);
+    check(Math.abs(day.equity-cfg.capital-day.realized-day.floating)<.005,"组合资金对账失败");
+    peak=Math.max(peak,day.equity);
+    day.drawdown=round(100*(day.equity/peak-1));
+    day.equityPct=round(100*(day.equity/cfg.capital-1));
+    days.push(day);
+  }
+  return {days,ledger,orders,trades,events};
 }

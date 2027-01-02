@@ -1271,6 +1271,42 @@ class Lab:
 
     def workshop(self):
         self.ready()
+        self.click("data")
+        if "/signals.html" in self.page.url:
+            path = "**/api/signals/etf-library"
+            recorded = []
+            def library(route):
+                if route.request.method == "GET":
+                    route.fulfill(json={"items": recorded, "version": "test"})
+                    return
+                assert route.request.headers["x-etf-request"] == "lab"
+                body = route.request.post_data_json
+                assert body["version"] == "test"
+                if "items" in body:
+                    assert body["items"] == [dict(code="510001", sector="样本")]
+                    recorded.append(dict(**body["items"][0], name="样本ETF", count=2, events=0,
+                                         stamp="2026-01-09T17:10:00", source="样本",
+                                         first="2026-01-08", last="2026-01-09"))
+                    route.fulfill(json={"queued": True})
+                    return
+                assert body["codes"] == ["510001"]
+                dates = ["2026-01-08", "2026-01-09"]
+                route.fulfill(json=dict(format="lab-data/1", price="raw", source="模拟归档", simulated=True,
+                                        calendar=dates, instruments=[dict(code="510001", name="虚构样本", venue="SH")],
+                                        bars=[dict(code="510001", date=d, open=1, high=1, low=1, close=1, volume=100)
+                                              for d in dates]))
+            self.page.route(path, library)
+            self.click("fund-open")
+            self.root.locator("[data-fund-list]").fill("510001 样本")
+            self.root.locator("[data-fund-confirm]").check()
+            self.click("fund-save")
+            self.click("fund-read")
+            assert self.btn("accept").count() and "虚构样本" in self.root.inner_text()
+            self.click("discard")
+            self.page.unroute(path, library)
+        else:
+            assert not self.btn("fund-open").count()
+        self.click("close")
         self.click("view", "study")
         self.click("tab", "workshop")
         self.capture("studio")
@@ -1296,10 +1332,12 @@ class Lab:
             {"name": "market.json", "mimeType": "application/json", "buffer": json.dumps(sample).encode()})
         self.click("mod-read-market")
         assert "模拟公示" in self.root.inner_text()
+        self.field("mod~rotation~slots").select_option("2")
         self.capture("rotation")
         self.click("mod-rotate-run")
         self.capture("rotation-ledger")
         with zipfile.ZipFile(io.BytesIO(self.download("mod-rotate-export"))) as archive:
+            assert len(archive.read("sleeves.csv").splitlines()) > 200
             assert len(archive.read("account.csv").splitlines()) > 100
             assert len(archive.read("reviews.csv").splitlines()) > 10
             assert len(json.loads(archive.read("settings.json"))["members"]) == 3

@@ -1,7 +1,7 @@
 import { ENGINE, check, fields, list, text, choice, idFor, dateOf, stable, number } from "./common.js?v=028d5d23d73b";
 import { csv, columns, tableCSV } from "./csv.js?v=41569def0cba";
 import { layerKeys, layers, ruleLabel } from "./policy.js?v=019038348ccf";
-import { reasons } from "./matching.js?v=f1c113aaee91";
+import { reasons } from "./matching.js?v=bc99f071907b";
 
 export const actions = { watch: "观察", buy: "模拟买入", hold: "持有", sell: "模拟卖出", avoid: "回避" };
 export const decisions = { buy: "委托买入", sell: "委托卖出", hold: "持仓", wait: "等待" };

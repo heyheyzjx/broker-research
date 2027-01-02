@@ -383,11 +383,11 @@ window.addEventListener("DOMContentLoaded", async () => {
         let worker;
         try {
             const [{launch}] = await Promise.all([
-                import("/assets/signal-lab/ui/app.js?v=6c0942c3c8a3"),
+                import("/assets/signal-lab/ui/app.js?v=2a1061e892e2"),
                 App.loadAsset("/assets/signal-lab/lab.css?v=3e238e425e8e")
             ]);
             if (!display() || !selected()) return;
-            worker = new Worker("/assets/signal-lab/worker.js?v=640e2b9946fb", {type:"module"});
+            worker = new Worker("/assets/signal-lab/worker.js?v=0631049a42a7", {type:"module"});
             const observations = async () => {
                 const reply = await fetch("/api/signals/etf-observations", {
                     credentials:"same-origin", cache:"no-store", redirect:"error", signal:AbortSignal.timeout(12000)
@@ -395,7 +395,17 @@ window.addEventListener("DOMContentLoaded", async () => {
                 if (!reply.ok) throw new Error("数据服务未就绪");
                 return reply.json();
             };
-            instance = launch(lab, {worker, observations, owner:"admin-" + owner, startScreen:location.hash === "#etf", onView:followView});
+            const funds = async (payload) => {
+                const reply = await fetch("/api/signals/etf-library", {
+                    credentials:"same-origin", cache:"no-store", redirect:"error", signal:AbortSignal.timeout(30000),
+                    ...(payload ? {method:"POST", body:JSON.stringify(payload),
+                        headers:{"Content-Type":"application/json","X-ETF-Request":"lab"}} : {})
+                });
+                const data = await reply.json();
+                if (!reply.ok) throw new Error(typeof data.detail === "string" ? data.detail : "行情库暂不可用");
+                return data;
+            };
+            instance = launch(lab, {worker, observations, funds, owner:"admin-" + owner, startScreen:location.hash === "#etf", onView:followView});
         } catch {
             worker?.terminate();
             lab.textContent = "实验室加载失败。请刷新本页，或切回指标总览。";

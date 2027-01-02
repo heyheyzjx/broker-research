@@ -15,7 +15,7 @@ import {
 } from "./elements.js?v=825085204486";
 import { catalog, presetNames, describeModule } from "../engine/modules.js?v=ba8140e1594e";
 import { layers, layerKeys, modes, ops } from "../engine/policy.js?v=019038348ccf";
-import { scopeKind } from "../engine/module-study.js?v=2cb96fa2cea2";
+import { scopeKind } from "../engine/module-study.js?v=763fe2dd7555";
 import { condition, control } from "./module-results.js?v=dbebf2a38644";
 
 const field = (name, key, value, min, max, step = 1) =>

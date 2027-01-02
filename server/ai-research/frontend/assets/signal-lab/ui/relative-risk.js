@@ -1,7 +1,7 @@
 import { check, ResearchError } from "../engine/common.js?v=028d5d23d73b";
 import { relativeRisk } from "../engine/relative-risk.js?v=f7cce90aca0a";
 import { csv } from "../engine/csv.js?v=41569def0cba";
-import { drawdownView, riskCurve } from "./drawdowns.js?v=2c4d5af15d5a";
+import { drawdownView, riskCurve } from "./drawdowns.js?v=b0a7ab01e7b3";
 import {
   h,
   btn,

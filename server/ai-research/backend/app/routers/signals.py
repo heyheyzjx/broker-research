@@ -6,7 +6,7 @@
 """
 from typing import Optional
 
-from fastapi import APIRouter, Body, HTTPException, Query
+from fastapi import APIRouter, Header, Body, HTTPException, Query
 
 from app import indicators as ind
 from app.deps import SessionLocal
@@ -287,3 +287,39 @@ def etf_observations():
     from app.etf_observations import history
     with SessionLocal() as db:
         return JSONResponse(history(db), headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/signals/etf-library")
+def etf_library_status():
+    from fastapi.responses import JSONResponse
+    from app.etf_library import status
+    with SessionLocal() as db:
+        return JSONResponse(status(db), headers={"Cache-Control": "private, no-store"})
+
+
+@router.post("/signals/etf-library")
+def etf_library_request(payload: dict = Body(...), x_etf_request: str = Header("")):
+    from fastapi.responses import JSONResponse
+    from app.etf_library import change, snapshot
+    if x_etf_request != "lab":
+        raise HTTPException(403, "请从投研实验室操作")
+    version = payload.get("version")
+    with SessionLocal() as db:
+        try:
+            if set(payload) == {"version", "codes"}:
+                codes = payload["codes"]
+                if not isinstance(codes, list) or len(codes) > 20 or not all(isinstance(k, str) for k in codes):
+                    raise ValueError("请选择有效清单")
+                return JSONResponse(snapshot(db, codes, version), headers={"Cache-Control": "private, no-store"})
+            if set(payload) != {"version", "items"}:
+                raise ValueError("配置字段不正确")
+            new = change(db, payload["items"], version)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+    if payload["items"]:
+        try:
+            from app.celery_app import celery_app
+            celery_app.send_task("app.tasks_macro.update_etf_history", args=[new], expires=900, retry=False)
+        except Exception:
+            return {"queued": False}
+    return {"queued": True}

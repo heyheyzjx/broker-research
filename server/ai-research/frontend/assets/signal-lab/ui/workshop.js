@@ -1,17 +1,17 @@
-import { rotationDefaults } from "../engine/rotation.js?v=debd899cc4da";
+import { rotationDefaults } from "../engine/rotation.js?v=db31df079cd6";
 import { marketHistory } from "../engine/market-history.js?v=80035da47396";
-import { rotationView, rotationFiles } from "./rotation.js?v=a60efe81c49d";
-import { referenceRecipe } from "../engine/reference-strategies.js?v=654675fdf1f8";
-import { referenceList } from "./module-reference.js?v=9bd46fd5166d";
+import { rotationView, rotationFiles } from "./rotation.js?v=730912a055cd";
+import { referenceRecipe } from "../engine/reference-strategies.js?v=494c55086066";
+import { referenceList } from "./module-reference.js?v=bde1e378e613";
 import { validationView, validationCSV } from "./module-validation.js?v=b7c34b8f0f0c";
-import { defaults as gates, allocationRecipe } from "../engine/allocation.js?v=a46583319cff";
-import { allocationView, periodsCSV } from "./allocation.js?v=6da68b07abb7";
+import { defaults as gates, allocationRecipe } from "../engine/allocation.js?v=370d036bf7b7";
+import { allocationView, periodsCSV } from "./allocation.js?v=2b73815dbc01";
 import { startsCSV, reviewCSV } from "./module-starts.js?v=4ed0ffcfedb9";
 import { check, clone, own, stable } from "../engine/common.js?v=028d5d23d73b";
 import { createModule, createRecipe, normalizeRecipe } from "../engine/modules.js?v=ba8140e1594e";
-import { defaults } from "../engine/screen.js?v=642f111c4dce";
-import { scopeKind } from "../engine/module-study.js?v=2cb96fa2cea2";
-import { download, readJSON, zip } from "./files.js?v=c20a8729a45f";
+import { defaults } from "../engine/screen.js?v=6c8080e85f1b";
+import { scopeKind } from "../engine/module-study.js?v=763fe2dd7555";
+import { download, readJSON, zip } from "./files.js?v=c0abab29035b";
 import { moduleBook, moduleFile, readModuleFile } from "./module-book.js?v=70f2073b7da6";
 import {
   builder,
@@ -20,7 +20,7 @@ import {
   groupRows,
   libraryPane,
   templateList,
-} from "./module-builder.js?v=30e98a3026c0";
+} from "./module-builder.js?v=a574d4ad7ea5";
 import {
   condition,
   combinationCSV,

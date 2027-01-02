@@ -1,10 +1,10 @@
-import { candidates } from "./research.js?v=4d2b709920c0";
-import { limits, pairedAccounts } from "./screen.js?v=642f111c4dce";
+import { candidates } from "./research.js?v=a3092d413290";
+import { limits, pairedAccounts } from "./screen.js?v=6c8080e85f1b";
 import { check, dateOf, fields, integer, number, clone, idFor } from "./common.js?v=028d5d23d73b";
 import { datesFor } from "./data.js?v=8b84e139099c";
 import { indicatorGrids } from "./cohorts.js?v=141a0a384ef7";
 import { createRecipe, normalizeRecipe } from "./modules.js?v=ba8140e1594e";
-import { moduleTrials, moduleRequest, trialSummary } from "./module-trials.js?v=b37719f2d836";
+import { moduleTrials, moduleRequest, trialSummary } from "./module-trials.js?v=807fedc09f99";
 
 // Imported instrument rows do not contain a verified underlying asset type.
 // Reject incompatible identifiers and require confirmation for the actual product.
