@@ -80,3 +80,10 @@ def update_etf_observations():
     Observation.__table__.create(engine, checkfirst=True)
     with SessionLocal() as db:
         return refresh(db)
+
+
+@celery_app.task(soft_time_limit=285, time_limit=315)
+def update_etf_history(version=None):
+    from app.etf_library import refresh
+    with SessionLocal() as db:
+        return refresh(db, version)

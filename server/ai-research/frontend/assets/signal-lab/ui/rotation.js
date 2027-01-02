@@ -16,16 +16,21 @@ import {
   details,
   num,
 } from "./elements.js?v=825085204486";
-import { reasons } from "../engine/matching.js?v=f1c113aaee91";
+import { reasons } from "../engine/matching.js?v=bc99f071907b";
 import { reader } from "../engine/market-history.js?v=80035da47396";
-import { scopeKind } from "../engine/module-study.js?v=2cb96fa2cea2";
+import { scopeKind } from "../engine/module-study.js?v=763fe2dd7555";
 import { csv } from "../engine/csv.js?v=41569def0cba";
 
 const action = (id, name, opts = {}) => btn("mod-" + id, name, opts);
 const back = () => action("rotate-close", "返回组合草稿");
 const line = (raw) =>
   raw
-    ? raw.date + " · 第 " + raw.revision + " 版 · " + raw.available.slice(0, 16).replace("T", " ") + " 入库"
+    ? raw.date +
+      " · 第 " +
+      raw.revision +
+      " 版 · " +
+      raw.available.slice(0, 16).replace("T", " ") +
+      " 入库"
     : "无有效观测";
 export function observationView(m, s) {
   const data = m.observations;
@@ -33,7 +38,9 @@ export function observationView(m, s) {
     (!s.offline ? action("sync", "同步观测") : "") +
       action("save-market", "下载快照", { disabled: !data?.rows.length }),
   );
-  const csi = m.rotation.mode === "csi" || (m.rotation.mode === "pool" && data?.rows.some((r) => r.kind === "csi"));
+  const csi =
+    m.rotation.mode === "csi" ||
+    (m.rotation.mode === "pool" && data?.rows.some((r) => r.kind === "csi"));
   const family = csi ? "中证" : "申万";
   let body = heading(
     "宏观与" + family + "行业",
@@ -43,14 +50,33 @@ export function observationView(m, s) {
   if (m.notice) body += note(m.notice, "warn");
   if (data?.rows.length) {
     const last = data.rows.at(-1).available.slice(0, 10);
-    const { monthly, market, breadth, state, known, yes } = reader(data, "23:59", csi ? "csi" : "market")(last);
-    const list = market?.industries.slice().sort((a, b) => b.excess - a.excess) || [];
+    const { monthly, market, breadth, state, known, yes } = reader(
+      data,
+      "23:59",
+      csi ? "csi" : "market",
+    )(last);
+    const list =
+      market?.industries.slice().sort((a, b) => b.excess - a.excess) || [];
     body +=
-      flex(tag(state, "indigo") + " " + h(last) + " 快照 · " + yes + " 票通过，" + known + " 项已知 · " + h(m.origin)) +
+      flex(
+        tag(state, "indigo") +
+          " " +
+          h(last) +
+          " 快照 · " +
+          yes +
+          " 票通过，" +
+          known +
+          " 项已知 · " +
+          h(m.origin),
+      ) +
       stats([
         ["制造业 PMI", num(monthly?.pmi), monthly?.source],
         ["股债利差", num(market?.erp), "百分点"],
-        ["沪深 300 偏离", pct(market?.trend), "60 日均线 · " + (market?.source || "主站行情")],
+        [
+          "沪深 300 偏离",
+          pct(market?.trend),
+          "60 日均线 · " + (market?.source || "主站行情"),
+        ],
         ["行业广度", pct(breadth), family + "行业指数站上均线"],
       ]) +
       note(
@@ -65,12 +91,25 @@ export function observationView(m, s) {
       details(
         "行业强弱 · " + list.length + " / " + (market?.expected ?? 0),
         table(
-          [family + "行业", "代码", "20 日价格超额（百分点）", "60 日均线偏离", "来源"],
-          list.map((x) => [h(x.name), h(x.code), num(x.excess), pct(x.trend), h(x.source || "主站申万")]),
+          [
+            family + "行业",
+            "代码",
+            "20 日价格超额（百分点）",
+            "60 日均线偏离",
+            "来源",
+          ],
+          list.map((x) => [
+            h(x.name),
+            h(x.code),
+            num(x.excess),
+            pct(x.trend),
+            h(x.source || "主站申万"),
+          ]),
           family + "行业价格强弱",
         ),
       );
-  } else body += note("暂无快照。可直接用 ETF 行情试算，或读取主站导出的观测文件。");
+  } else
+    body += note("暂无快照。可直接用 ETF 行情试算，或读取主站导出的观测文件。");
   return panel(
     body +
       details(
@@ -95,7 +134,12 @@ function curve(book) {
     high = Math.max(...vals, 0);
   const y = (v) => 8 + (104 * (high - v)) / (high - low || 1);
   const points = vals
-    .map((v, i) => ((760 * i) / Math.max(1, vals.length - 1)).toFixed(2) + "," + y(v).toFixed(2))
+    .map(
+      (v, i) =>
+        ((760 * i) / Math.max(1, vals.length - 1)).toFixed(2) +
+        "," +
+        y(v).toFixed(2),
+    )
     .join(" ");
   return (
     '<svg class="rotation-curve" viewBox="0 0 760 120" role="img" aria-label="扣费后累计收益曲线，虚线为起始本金"><path d="M0 ' +
@@ -112,7 +156,11 @@ function report(x) {
     panel(
       heading(
         "轮动复核",
-        flex(action("rotate-export", "导出全部明细", { cls: "primary" }) + action("rotate-edit", "调整轮动") + back()),
+        flex(
+          action("rotate-export", "导出全部明细", { cls: "primary" }) +
+            action("rotate-edit", "调整轮动") +
+            back(),
+        ),
         x.recipe.name +
           " · " +
           x.from +
@@ -125,15 +173,24 @@ function report(x) {
           ["扣费后收益", pct(a.returnPct), "含期末持仓"],
           ["最大回撤", pct(a.drawdown)],
           ["平仓胜率", pct(a.winRate), "已平 " + a.n + " 笔"],
-          ["费用与滑点", num(a.cost), "未成交 " + a.unfilled + " · 在途 " + a.pending],
+          [
+            "费用与滑点",
+            num(a.cost),
+            "未成交 " + a.unfilled + " · 在途 " + a.pending,
+          ],
         ]) +
         curve(book) +
         flex(h(x.from) + " · 虚线为起始本金 · " + h(x.to)) +
         note(
-          "单仓账户 · " +
+          (x.options.slots > 1
+            ? x.options.slots + " 仓组合 · "
+            : "单仓账户 · ") +
             reviews.length +
             " 次复核 · " +
-            reviews.filter((r) => r.action === "换出").length +
+            reviews.reduce(
+              (n, r) => n + (r.switches ?? Number(r.action === "换出")),
+              0,
+            ) +
             " 次换出信号。平仓笔数少时胜率不稳定。" +
             (a.stale ? "有 " + a.stale + " 天沿用最近估值。" : ""),
         ) +
@@ -144,12 +201,29 @@ function report(x) {
               "warn",
             )
           : "") +
-        (reviews.every((r) => !r.top) ? note("没有合格候选。请核对预热、观测时间、行业名称和草稿门槛。", "warn") : ""),
+        (reviews.every((r) => !r.top)
+          ? note(
+              "没有合格候选。请核对预热、观测时间、行业名称和草稿门槛。",
+              "warn",
+            )
+          : ""),
     ) +
     panel(
-      heading("复核与换仓", "", "最近 80 次 · 行业排名只使用当时可用的收盘数据") +
+      heading(
+        "复核与换仓",
+        "",
+        "最近 80 次 · 行业排名只使用当时可用的收盘数据",
+      ) +
         table(
-          ["复核日", "环境", "持有", "领先行业", "得分", "候选 ETF", "收盘决定"],
+          [
+            "复核日",
+            "环境",
+            "持有",
+            "领先行业",
+            "得分",
+            "候选 ETF",
+            "收盘决定",
+          ],
           list.map((d) => [
             h(d.date) + (d.recheck ? " 补选" : ""),
             h(d.state),
@@ -165,11 +239,41 @@ function report(x) {
           "查看最近一次行业排序",
           table(
             ["行业", "有读数", "强度", "候选", "未通过原因"],
-            list[0].rows.map((r) => [h(r.name), r.count, num(r.score), h(r.pick || "—"), h(r.reason || "—")]),
+            list[0].rows.map((r) => [
+              h(r.name),
+              r.count,
+              num(r.score),
+              h(r.pick || "—"),
+              h(r.reason || "—"),
+            ]),
             "轮动候选",
           ),
         ),
     ) +
+    (book.ledger
+      ? panel(
+          heading(
+            "期末分仓",
+            "",
+            "初始资金等分 · 各仓独立结算，未分配或冷却资金留作现金",
+          ) +
+            table(
+              ["仓位", "持有", "份额", "现金", "应收", "市值", "权益"],
+              book.ledger
+                .slice(-x.options.slots)
+                .map((r) => [
+                  r.slot,
+                  h(r.held || "空仓"),
+                  r.qty,
+                  num(r.cash),
+                  num(r.receivable),
+                  num(r.market),
+                  num(r.equity),
+                ]),
+              "分仓对账",
+            ),
+        )
+      : "") +
     panel(
       heading("委托流水", "", "最近 60 笔 · 历史决策不代表实际成交") +
         table(
@@ -195,12 +299,22 @@ export function rotationView(m, s) {
   if (m.rotationResult) return report(m.rotationResult);
   const cfg = m.rotation;
   const members = s.info.summaries.filter(
-    (x) => scopeKind(x) !== "other" && x.sector && x.start <= m.scope.end && x.end >= m.scope.start,
+    (x) =>
+      scopeKind(x) !== "other" &&
+      x.sector &&
+      x.start <= m.scope.end &&
+      x.end >= m.scope.start,
   );
   const field = (name, k, min, max, step) =>
     label(
       name,
-      input("mod~rotation~" + k, cfg[k], name, "number", 'min="' + min + '" max="' + max + '" step="' + step + '"'),
+      input(
+        "mod~rotation~" + k,
+        cfg[k],
+        name,
+        "number",
+        'min="' + min + '" max="' + max + '" step="' + step + '"',
+      ),
     );
   return (
     panel(
@@ -219,16 +333,35 @@ export function rotationView(m, s) {
           " 日",
       ) +
         note(
-          "使用当前组合的买卖条件、持有期与主研究交易成本。全池共用一份资金，同一时刻最多持有一只。独立试算，不套用单只 ETF 的历史胜率筛选账户。",
+          "使用当前组合的买卖条件、持有期与主研究交易成本。按行业数等分初始资金，每仓最多一只，每行业最多一仓，空缺保留现金，不自动再平衡。独立试算，不套用单只 ETF 的历史胜率筛选账户。",
         ) +
         '<div class="ms-config">' +
         label(
           "行业排序",
           select(
             "mod~rotation~mode",
-            { pool: "ETF 行情 · 行业中位数", csi: "自动观测 · 宏观与中证", market: "自动观测 · 宏观与申万" },
+            {
+              pool: "ETF 行情 · 行业中位数",
+              csi: "自动观测 · 宏观与中证",
+              market: "自动观测 · 宏观与申万",
+            },
             cfg.mode,
             "行业排序",
+          ),
+        ) +
+        label(
+          "最多持有行业数",
+          select(
+            "mod~rotation~slots",
+            {
+              1: "1 · 单仓",
+              2: "2 · 双行业",
+              3: "3 · 三行业",
+              4: "4 · 四行业",
+              5: "5 · 五行业",
+            },
+            String(cfg.slots),
+            "最多持有行业数",
           ),
         ) +
         field("ETF 动量窗口（日）", "window", 5, 250, 1) +
@@ -238,7 +371,12 @@ export function rotationView(m, s) {
         (cfg.mode !== "pool"
           ? note(
               "仅进攻档可买，行业须站上 60 日均线且相对沪深 300 的 20 日价格超额通过门槛。请把 sector 填成对应体系的行业代码或表内名称，同一行业统一填写。至少两个行业有有效读数才可开仓。自动观测不替代草稿额外引用的外部因子。",
-            ) + toggle("mod~rotation~defend", cfg.defend, "复核日确认为防守时退出已有持仓")
+            ) +
+            toggle(
+              "mod~rotation~defend",
+              cfg.defend,
+              "复核日确认为防守时退出已有持仓",
+            )
           : note(
               "按当时有读数的 ETF 含息涨幅中位数评估行业，宏观限制沿用草稿本身。优先最强合格行业，再按 ETF 动量和代码选取。",
             )) +
@@ -260,7 +398,12 @@ export function rotationView(m, s) {
               "已核实全池为沪深 A 股股票 ETF，行业归属在期初已知且区间内不变，交易单位及报价正确",
             )
           : "") +
-        flex(action("rotate-run", "运行轮动回测", { cls: "primary", icon: "play" })),
+        flex(
+          action("rotate-run", "运行轮动回测", {
+            cls: "primary",
+            icon: "play",
+          }),
+        ),
     ) + observationView(m, s)
   );
 }
@@ -306,12 +449,85 @@ export function rotationFiles(x, history, dataId) {
         ]),
       ),
     ),
+    ...(book.ledger
+      ? {
+          "sleeves.csv": csv(
+            [
+              "日期",
+              "仓位",
+              "持仓",
+              "份额",
+              "现金",
+              "应收",
+              "市值",
+              "权益",
+              "盈亏",
+              "浮盈",
+              "冷却",
+              "委托",
+              "执行",
+            ],
+            book.ledger.map((r) => [
+              r.date,
+              r.slot,
+              r.held,
+              r.qty,
+              r.cash,
+              r.receivable,
+              r.market,
+              r.equity,
+              r.realized,
+              r.floating,
+              r.cooldown,
+              r.order,
+              r.execution,
+            ]),
+          ),
+        }
+      : {}),
     "orders.csv": csv(
-      ["信号日", "执行日", "代码", "方向", "份额", "价格", "费用", "滑点", "状态"],
-      book.orders.map((o) => [o.signal, o.execution, o.code, o.side, o.qty, o.price, o.fee, o.slip, reasons[o.status]]),
+      [
+        "信号日",
+        "执行日",
+        "代码",
+        "方向",
+        "份额",
+        "价格",
+        "费用",
+        "滑点",
+        "状态",
+        "仓位",
+        "仓内序号",
+        "原因",
+      ],
+      book.orders.map((o) => [
+        o.signal,
+        o.execution,
+        o.code,
+        o.side,
+        o.qty,
+        o.price,
+        o.fee,
+        o.slip,
+        reasons[o.status],
+        o.slot ?? 1,
+        o.id,
+        reasons[o.reason],
+      ]),
     ),
     "account.csv": csv(
-      ["日期", "持仓", "份额", "可用现金", "应收分红", "权益", "收益率", "回撤", "委托", "执行"],
+      [
+        "日期",
+        "持仓",
+        "份额",
+        "可用现金",
+        "应收分红",
+        "权益",
+        "收益率",
+        "回撤",
+        "委托",
+        "执行",
+      ],
       book.days.map((d) => [
         d.date,
         d.held,

@@ -18,7 +18,7 @@ import {
 import { historyId, manifest, normalize, tape, datesFor } from "./data.js?v=8b84e139099c";
 import { evaluate } from "./formulas.js?v=fa72b92035b1";
 import { model, settings, signals, layers, layerKeys, ruleLabel, orderFields } from "./policy.js?v=019038348ccf";
-import { simulate } from "./matching.js?v=f1c113aaee91";
+import { simulate } from "./matching.js?v=bc99f071907b";
 import { pressureAccount, pressureDifference, pressureLimit, pressureTerms } from "./cost-pressure.js?v=0e2372b28194";
 import { tradeSummary, performance, funnel, signalSample } from "./analytics.js?v=87029b430ac4";
 import { accountWindow } from "./segments.js?v=a9f0998bc439";

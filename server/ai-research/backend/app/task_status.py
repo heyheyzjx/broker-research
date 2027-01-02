@@ -24,6 +24,7 @@ TASKS = {
     "app.tasks_valuation.update_market_valuation": ("市场估值", None),
     "app.tasks_macro.update_macro_cycle": ("宏观周期", None),
     "app.tasks_app_features.extract_app_features": ("APP 功能抽取", None),
+    "app.tasks_macro.update_etf_history": ("ETF 日线与分红", None),
     "app.tasks_macro.update_etf_observations": ("ETF 宏观与行业观测", None),
 }
 CHINA = timezone(timedelta(hours=8))

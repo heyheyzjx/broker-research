@@ -1,57 +1,59 @@
+import { archivePane, subscriptions } from "./fund-archive.js?v=ad7e9524974f";
 import { check, clone, ident, own, number } from "../engine/common.js?v=028d5d23d73b";
 import { template } from "../engine/templates.js?v=ec1916d2be66";
 import { orderFields } from "../engine/policy.js?v=019038348ccf";
-import { reviewNote, readRecipe, recipe } from "../engine/archive.js?v=a32d05b9a7d0";
+import { reviewNote, readRecipe, recipe } from "../engine/archive.js?v=0ed18f07e4a2";
 import { csv, fileNames } from "../engine/csv.js?v=41569def0cba";
 
-import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=c20a8729a45f";
+import { download, zip, readFile, readJSON, localBook, dataPane, exportPane, library } from "./files.js?v=c0abab29035b";
 import { h, num, compact, flex, heading, table, jump, tag, btn } from "./elements.js?v=825085204486";
-import { appHeader, innerTabs, helpPane } from "./header.js?v=0d0ea024be4a";
-import { focusTool, guidePane, question, showTools } from "./questions.js?v=dedc2eeec3b2";
-import { holdingCSV, holdingLocation } from "./holdings.js?v=f6d07efd837d";
+import { appHeader, innerTabs, helpPane } from "./header.js?v=ec0aa2065c5c";
+import { focusTool, guidePane, question, showTools } from "./questions.js?v=1b921597eb9f";
+import { holdingCSV, holdingLocation } from "./holdings.js?v=61183015ba0b";
 import { relativeView, relativeCSV } from "./relative.js?v=24d687142a12";
 import { sessionView, sessionCSV } from "./sessions.js?v=3bbba8b308f8";
 import { rollingView, rollingCSV, rollingSpec } from "./rolling.js?v=3a5ff2ce48a9";
-import { levelView, levelCSV } from "./levels.js?v=37e9ff2bf583";
-import { cohortView, cohortCSV } from "./cohorts.js?v=a3a385dfad93";
+import { levelView, levelCSV } from "./levels.js?v=a556a34e6017";
+import { cohortView, cohortCSV } from "./cohorts.js?v=4cc747812031";
 import { impactCSV } from "./window-impact.js?v=ddb27c167666";
-import { runCSV } from "./trigger-runs.js?v=91f454975f87";
-import { episodesCSV } from "./episodes.js?v=517bc3d7ed4c";
-import { balanceCSV } from "./calendar-balance.js?v=1316bae7facd";
+import { runCSV } from "./trigger-runs.js?v=354cc143ff1d";
+import { episodesCSV } from "./episodes.js?v=02971d3fe4a5";
+import { balanceCSV } from "./calendar-balance.js?v=c9683f22384b";
 import { trajectoryCSV, updateTrajectory } from "./trajectory.js?v=dfe96768e40f";
-import { drawdownCSV, pathCSV } from "./drawdowns.js?v=2c4d5af15d5a";
-import { riskView, ratioCSV } from "./relative-risk.js?v=6b645b128063";
+import { drawdownCSV, pathCSV } from "./drawdowns.js?v=b0a7ab01e7b3";
+import { riskView, ratioCSV } from "./relative-risk.js?v=b1d7c0d8696c";
 import { draw, cursor, point } from "./chart.js?v=d5f6879acad9";
-import { names, overview, dayPanel } from "./overview.js?v=56053dbd3520";
-import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=c0fc2b2a8f75";
-import { carryCSV } from "./carry.js?v=1b7099d9d7da";
-import { pairedCSV } from "./paired.js?v=1e83f472bbc3";
+import { names, overview, dayPanel } from "./overview.js?v=28be795801a2";
+import { assumptions, design, templatePane, events, eventsCSV, scan } from "./design.js?v=6ecce680326d";
+import { carryCSV } from "./carry.js?v=1aef88c175ab";
+import { pairedCSV } from "./paired.js?v=d2e341a2000d";
 import { matchedCSV, matchChange } from "./matched.js?v=cf40f187c775";
-import { touchCSV } from "./first-touch.js?v=17f09b535fc9";
-import { executionCSV } from "./disposition.js?v=f12790445ee0";
-import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=2cf2153f1149";
+import { touchCSV } from "./first-touch.js?v=991c539fd2a5";
+import { executionCSV } from "./disposition.js?v=299d89eaf98b";
+import { experiments, walkForward, frozen, segmentView, segmentsCSV, walkCSV } from "./comparisons.js?v=61d1068726f9";
 import { pressureCSV } from "./cost-pressure.js?v=61f509bd34f8";
-import { traceCSV } from "./rule-trace.js?v=13b4178e4054";
-import { revisionCSV } from "./vintages.js?v=cd3dbf926135";
-import { capitalCSV, capitalsInput } from "./capital.js?v=88762d4030f4";
-import { suggestions } from "../engine/capital.js?v=99f75e455693";
-import { timingCSV } from "./timing.js?v=4553c968a76c";
+import { traceCSV } from "./rule-trace.js?v=8d904a07c2c5";
+import { revisionCSV } from "./vintages.js?v=3a184d0aff6f";
+import { capitalCSV, capitalsInput } from "./capital.js?v=1d4dda057f3e";
+import { suggestions } from "../engine/capital.js?v=f34211a02393";
+import { timingCSV } from "./timing.js?v=8a3a6e7d1930";
 import { stabilityCSV } from "./stability.js?v=29f5841c1051";
-import { fixedCSV, fixedSpec } from "./fixed-review.js?v=bbb5070b5349";
-import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=7053beaa4702";
-import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=c290b53128c6";
+import { fixedCSV, fixedSpec } from "./fixed-review.js?v=f89ea72a436c";
+import { evidence, evidenceState, evidenceList, evidenceCSV, windowSpec } from "./evidence.js?v=d78cabef3ec9";
+import { journal, journalTable, tradeCard, dayExplanation, noteEditor, outcomesCSV } from "./journal.js?v=5b6cf4710e9f";
 import { matches as currentEstimate } from "../engine/forecast.js?v=18d755ee87d9";
-import { forecastCSV } from "./forecast.js?v=6f92457422f5";
-import { orderCSV } from "./forecast-order.js?v=09ab47ab3dfc";
-import { exitsCSV, sameGroups } from "./exits.js?v=42eb9270dfcf";
-import { decisionsCSV } from "./decisions.js?v=8a164a49f81c";
-import { disagreementCSV } from "./disagreement.js?v=41576024dea3";
+import { forecastCSV } from "./forecast.js?v=b9b98368fc3d";
+import { orderCSV } from "./forecast-order.js?v=457901c7125a";
+import { exitsCSV, sameGroups } from "./exits.js?v=3ec5f2dd0eb8";
+import { decisionsCSV } from "./decisions.js?v=af46b220ca41";
+import { disagreementCSV } from "./disagreement.js?v=c50eca585ff0";
 
-export function launch(root, { worker, owner, observations = null, offline = false, startScreen = false, onView = null }) {
+export function launch(root, { worker, owner, observations = null, funds = null, offline = false, startScreen = false, onView = null }) {
   const book = localBook(owner);
   let screenUI, screenRule, portfolioUI, workshop;
   const s = {
     offline,
+    hasFunds: !!funds,
     loading: true,
     view: "backtest",
     tab: "overview",
@@ -425,7 +427,7 @@ export function launch(root, { worker, owner, observations = null, offline = fal
   async function runScreen(rule) {
     cleanOnly();
     check(!s.blind, "请先结束盲复盘");
-    screenUI ??= await import("./screen.js?v=7331a22c86b7");
+    screenUI ??= await import("./screen.js?v=268d8828d4b2");
     const pooled = s.screen?.pooled;
     const report = await compute("closingScreen", rule);
     s.screen = report;
@@ -436,7 +438,7 @@ export function launch(root, { worker, owner, observations = null, offline = fal
     if (pooled) await openPortfolio();
   }
   async function openPortfolio() {
-    portfolioUI ??= await import("./portfolio.js?v=db554ad009e6");
+    portfolioUI ??= await import("./portfolio.js?v=98b932173a05");
     const screen = s.screen;
     screen.portfolio ??= await compute("portfolio", { key: screen.key });
     screen.pooled = true;
@@ -449,7 +451,7 @@ export function launch(root, { worker, owner, observations = null, offline = fal
     if (view === "study" && mode === "workshop") {
       cleanOnly();
       if (!workshop) {
-        const { createWorkshop } = await import("./workshop.js?v=d95adfeef72d");
+        const { createWorkshop } = await import("./workshop.js?v=c4a8b77abc82");
         workshop = createWorkshop({s, observations, owner, $, compute, toast, modal, close, render, rerun});
       }
       workshop.enter(screenRule);
@@ -573,6 +575,13 @@ export function launch(root, { worker, owner, observations = null, offline = fal
     s.groups = s.calibration = null;
     resetDraft();
     render();
+  }
+  let archive;
+  async function openArchive(msg = "") {
+    const value = await funds();
+    if (!dialog.open) return;
+    archive = value;
+    modal("ETF 日线与分红", archivePane(value, msg), "funds");
   }
   function viewData() {
     modal("数据管理", dataPane(s), "data");
@@ -1366,6 +1375,20 @@ export function launch(root, { worker, owner, observations = null, offline = fal
         const target = question(arg);
         if (!s.blind && currentModal === "guide" && dialog.open && target)
           return openTab(target.view, target.tab, false, target);
+        return;
+      }
+      case "fund-open":
+        return openArchive();
+      case "fund-save": {
+        check($("[data-fund-confirm]").checked, "请先确认替换清单");
+        const result = await funds({version:archive.version, items:subscriptions($("[data-fund-list]").value)});
+        return openArchive(result.queued ? "清单已保存。" : "清单已保存。即时调度失败，请等待定时更新。");
+      }
+      case "fund-read": {
+        const codes = [...dialog.querySelectorAll("[data-fund]:checked")].map(node=>node.dataset.fund);
+        check(codes.length, "请先勾选就绪的标的");
+        const snapshot = await funds({version:archive.version,codes});
+        if (dialog.open && currentModal === "funds") return preview(snapshot);
         return;
       }
       case "data":

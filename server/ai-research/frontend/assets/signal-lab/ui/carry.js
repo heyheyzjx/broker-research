@@ -1,7 +1,7 @@
 import { carryLedger } from "../engine/carry.js?v=df35e6cc327f";
 import { check } from "../engine/common.js?v=028d5d23d73b";
 import { csv } from "../engine/csv.js?v=41569def0cba";
-import { orderStatus, sides } from "../engine/archive.js?v=a32d05b9a7d0";
+import { orderStatus, sides } from "../engine/archive.js?v=0ed18f07e4a2";
 import { btn, heading, num, paint, plus, money, note, table, pager, slice } from "./elements.js?v=825085204486";
 
 const labels = { held: "原有持仓", queued: "冻结日买单", fresh: "续验期新信号", total: "续验合计", cash: "空仓" };

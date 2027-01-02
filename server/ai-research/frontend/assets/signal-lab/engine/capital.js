@@ -1,7 +1,7 @@
 // Re-size each simulation from cash. Neither eligibility nor the fee bound
 // depends on tomorrow's open, or on what happened in a different account.
 import { check, integer, list, round } from "./common.js?v=028d5d23d73b";
-import { size } from "./matching.js?v=f1c113aaee91";
+import { size } from "./matching.js?v=bc99f071907b";
 import { orderFields } from "./policy.js?v=019038348ccf";
 
 const fen = (value) => {

@@ -28,14 +28,14 @@ import { functions, inputs } from "../engine/formulas.js?v=fa72b92035b1";
 import { check } from "../engine/common.js?v=028d5d23d73b";
 import { csv } from "../engine/csv.js?v=41569def0cba";
 import { layers, layerKeys, ops, modes, orderFields } from "../engine/policy.js?v=019038348ccf";
-import { reasons } from "../engine/matching.js?v=f1c113aaee91";
+import { reasons } from "../engine/matching.js?v=bc99f071907b";
 import { templateNames } from "../engine/templates.js?v=ec1916d2be66";
-import { orderStatus, decisions } from "../engine/archive.js?v=a32d05b9a7d0";
-import { flowPanel, names } from "./overview.js?v=56053dbd3520";
-import { pairedView } from "./paired.js?v=1e83f472bbc3";
-import { touchPane } from "./first-touch.js?v=17f09b535fc9";
-import { eventModes, executionPane } from "./disposition.js?v=f12790445ee0";
-import { sampleSummary, observationLabels } from "./evidence.js?v=7053beaa4702";
+import { orderStatus, decisions } from "../engine/archive.js?v=0ed18f07e4a2";
+import { flowPanel, names } from "./overview.js?v=28be795801a2";
+import { pairedView } from "./paired.js?v=d2e341a2000d";
+import { touchPane } from "./first-touch.js?v=991c539fd2a5";
+import { eventModes, executionPane } from "./disposition.js?v=299d89eaf98b";
+import { sampleSummary, observationLabels } from "./evidence.js?v=d78cabef3ec9";
 
 export function assumptions(s) {
   const cfg = s.draft.settings;

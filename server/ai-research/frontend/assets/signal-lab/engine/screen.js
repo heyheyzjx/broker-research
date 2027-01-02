@@ -3,7 +3,7 @@
 // samples; the filter cannot select its own winners or suppress a sell.
 import { check, fields, integer, codeOf, idFor, round } from "./common.js?v=028d5d23d73b";
 import { tradeSummary, performance, wilson } from "./analytics.js?v=87029b430ac4";
-import { simulate } from "./matching.js?v=f1c113aaee91";
+import { simulate } from "./matching.js?v=bc99f071907b";
 import { accountWindow } from "./segments.js?v=a9f0998bc439";
 
 export const sampleSize = 20;
