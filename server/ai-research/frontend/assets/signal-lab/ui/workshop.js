@@ -1,13 +1,15 @@
-import { validationView, validationCSV } from "./module-validation.js?v=9086fcd09070";
-import { defaults as gates, allocationRecipe } from "../engine/allocation.js?v=5bf12184bc56";
-import { allocationView, periodsCSV } from "./allocation.js?v=2090bf1d6c93";
-import { startsCSV, reviewCSV } from "./module-starts.js?v=c94caeda32f3";
+import { referenceRecipe } from "../engine/reference-strategies.js?v=53845f640398";
+import { referenceList } from "./module-reference.js?v=477d3c45bedf";
+import { validationView, validationCSV } from "./module-validation.js?v=b7c34b8f0f0c";
+import { defaults as gates, allocationRecipe } from "../engine/allocation.js?v=bbec2c6d2721";
+import { allocationView, periodsCSV } from "./allocation.js?v=2db163fadcfc";
+import { startsCSV, reviewCSV } from "./module-starts.js?v=4ed0ffcfedb9";
 import { check, clone, own, stable } from "../engine/common.js?v=028d5d23d73b";
-import { createModule, createRecipe, normalizeRecipe } from "../engine/modules.js?v=10331977ad57";
+import { createModule, createRecipe, normalizeRecipe } from "../engine/modules.js?v=ba8140e1594e";
 import { defaults } from "../engine/screen.js?v=dd112aa12958";
-import { scopeKind } from "../engine/module-study.js?v=637a9f5e55d3";
+import { scopeKind } from "../engine/module-study.js?v=13e49d5e68bb";
 import { download, readJSON } from "./files.js?v=933097c4c8ad";
-import { moduleBook, moduleFile, readModuleFile } from "./module-book.js?v=183cc404ca3f";
+import { moduleBook, moduleFile, readModuleFile } from "./module-book.js?v=70f2073b7da6";
 import {
   builder,
   formulaNote,
@@ -15,14 +17,14 @@ import {
   groupRows,
   libraryPane,
   templateList,
-} from "./module-builder.js?v=cb50a5438008";
+} from "./module-builder.js?v=9d90adfff53c";
 import {
   condition,
   combinationCSV,
   combinationReport,
   singleCSV,
   singleReport,
-} from "./module-results.js?v=3d1ddceb1a04";
+} from "./module-results.js?v=dbebf2a38644";
 
 // The workshop owns an independent draft, and never writes the current study
 // until the operator explicitly adopts a tested combination.
@@ -301,6 +303,12 @@ export function createWorkshop({ s, owner, $, compute, toast, modal, close, rend
         } else if (m.index > i) m.index--;
         p.items.splice(i, 1);
         return show("compose");
+      }
+      case "references":
+        return modal("ETF 策略参考库", referenceList(m.thresholds, s.info), "modules");
+      case "reference": {
+        const [key, extra] = arg.split("~");
+        return replace(referenceRecipe(key, extra === "overlay" ? m.thresholds : null));
       }
       case "presets":
         return modal("选择研究起点", templateList(), "modules");

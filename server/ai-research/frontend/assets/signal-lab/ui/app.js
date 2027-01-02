@@ -449,7 +449,7 @@ export function launch(root, { worker, owner, offline = false, startScreen = fal
     if (view === "study" && mode === "workshop") {
       cleanOnly();
       if (!workshop) {
-        const { createWorkshop } = await import("./workshop.js?v=bbd5e542557d");
+        const { createWorkshop } = await import("./workshop.js?v=97cdaae3e72a");
         workshop = createWorkshop({s, owner, $, compute, toast, modal, close, render, rerun});
       }
       workshop.enter(screenRule);

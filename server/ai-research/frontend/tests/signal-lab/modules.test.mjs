@@ -21,8 +21,8 @@ function request(raw) {
 }
 
 test("指标目录只提供固定构造器，每次新建的组合、参数和组设置都独立", () => {
-  assert.equal(Object.keys(catalog).length, 31);
-  assert.equal(new Set(Object.values(catalog).map((m) => m.name)).size, 31);
+  assert.equal(Object.keys(catalog).length, 32);
+  assert.equal(new Set(Object.values(catalog).map((m) => m.name)).size, 32);
   for (const [id, spec] of Object.entries(catalog)) {
     for (const field of ["name", "category", "description", "caution", "unit"])
       assert.ok(spec[field]?.length, id + " " + field);
@@ -191,6 +191,7 @@ function expected(bars) {
     slope: [6, pct(mean(z), mean(p.slice(-6, -2))) / 2],
     efficiency: [5, (100 * (c - p.at(-5))) / sum(dp.slice(-4).map(Math.abs))],
     breakout: [5, pct(c, Math.max(...p.slice(-5, -1)))],
+    breakdown: [5, pct(c, Math.min(...p.slice(-5, -1)))],
     momentum: [5, pct(c, p.at(-5))],
     acceleration: [9, pct(c, p.at(-5)) - pct(p.at(-5), p.at(-9))],
     rsi: [5, (100 * sum(dp.slice(-4).map((x) => Math.max(x, 0)))) / sum(dp.slice(-4).map(Math.abs))],
@@ -209,7 +210,7 @@ function expected(bars) {
   };
 }
 
-test("20 项原子指标逐项对照独立手算、最早有效日和逐日截短的收盘读数", () => {
+test("21 项原子指标逐项对照独立手算、最早有效日和逐日截短的收盘读数", () => {
   const data = make(22);
   const close = [
     10, 9.8, 10.2, 10.1, 10.4, 10.3, 10.08, 10.6, 9.45, 9.95, 10.25, 10.89, 9.83, 10.27, 10.66, 10.32, 10.96, 10.2,

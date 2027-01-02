@@ -1,4 +1,4 @@
-import { validationControls } from "./module-validation.js?v=9086fcd09070";
+import { validationControls } from "./module-validation.js?v=b7c34b8f0f0c";
 import {
   h,
   flex,
@@ -13,10 +13,10 @@ import {
   toggle,
   details,
 } from "./elements.js?v=825085204486";
-import { catalog, presetNames, describeModule } from "../engine/modules.js?v=10331977ad57";
+import { catalog, presetNames, describeModule } from "../engine/modules.js?v=ba8140e1594e";
 import { layers, layerKeys, modes, ops } from "../engine/policy.js?v=019038348ccf";
-import { scopeKind } from "../engine/module-study.js?v=637a9f5e55d3";
-import { condition, control } from "./module-results.js?v=3d1ddceb1a04";
+import { scopeKind } from "../engine/module-study.js?v=13e49d5e68bb";
+import { condition, control } from "./module-results.js?v=dbebf2a38644";
 
 const field = (name, key, value, min, max, step = 1) =>
   label(name, input("mod~" + key, value, name, "number", `step="${step}" min="${min}" max="${max}"`));
@@ -205,6 +205,7 @@ export function builder(m, s) {
       "A 股 ETF · 低频组合",
       flex(
         (m.pin ? control("unpin", "取消对照", { cls: "text" }) : "") +
+          control("references", "策略参考库", { icon: "notes" }) +
           control("board", "宏观 → 行业 → ETF", { cls: "subtle" }) +
           control("library", "载入组合", { icon: "notes" }) +
           control("trial", "组合回测", { icon: "play", cls: "primary" }),

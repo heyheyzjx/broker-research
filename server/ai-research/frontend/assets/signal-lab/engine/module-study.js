@@ -3,8 +3,8 @@ import { limits, pairedAccounts } from "./screen.js?v=dd112aa12958";
 import { check, dateOf, fields, integer, number, clone, idFor } from "./common.js?v=028d5d23d73b";
 import { datesFor } from "./data.js?v=8b84e139099c";
 import { indicatorGrids } from "./cohorts.js?v=141a0a384ef7";
-import { createRecipe, normalizeRecipe } from "./modules.js?v=10331977ad57";
-import { moduleTrials, moduleRequest, trialSummary } from "./module-trials.js?v=a2bfee34dcf4";
+import { createRecipe, normalizeRecipe } from "./modules.js?v=ba8140e1594e";
+import { moduleTrials, moduleRequest, trialSummary } from "./module-trials.js?v=d20aadb8d289";
 
 // Imported instrument rows do not contain a verified underlying asset type.
 // Reject incompatible identifiers and require confirmation for the actual product.

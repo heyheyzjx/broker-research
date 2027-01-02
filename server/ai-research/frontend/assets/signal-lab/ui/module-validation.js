@@ -1,5 +1,5 @@
 import { h, btn, table, note, heading, flex, panel, pct, tag, select, input, label, details, num } from "./elements.js?v=825085204486";
-import { catalog } from "../engine/modules.js?v=10331977ad57";
+import { catalog } from "../engine/modules.js?v=ba8140e1594e";
 import { layers, ops } from "../engine/policy.js?v=019038348ccf";
 import { csv } from "../engine/csv.js?v=41569def0cba";
 const action = (key, text, opt = {}) => btn("mod-" + key, text, opt);

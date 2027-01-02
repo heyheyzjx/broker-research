@@ -17,7 +17,7 @@ import {
   compact,
 } from "./elements.js?v=825085204486";
 import { factors } from "../engine/allocation-factors.js?v=e7a17a85cbe5";
-import { defaults, macro as voteIds } from "../engine/allocation.js?v=5bf12184bc56";
+import { defaults, macro as voteIds } from "../engine/allocation.js?v=bbec2c6d2721";
 const button = (key, text, opt = {}) => btn("mod-" + key, text, opt);
 const display = (v) => v.reason || compact(v.value) + factors[v.id].unit;
 const test = (a, id) => ({ gt: ">", gte: "≥" })[factors[id].op] + " " + a.thresholds[id] + factors[id].unit;

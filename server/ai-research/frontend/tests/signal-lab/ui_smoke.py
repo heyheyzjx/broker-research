@@ -1274,6 +1274,14 @@ class Lab:
         self.click("view", "study")
         self.click("tab", "workshop")
         self.capture("studio")
+        self.click("mod-references")
+        assert self.root.locator(".ms-references section").count() == 7
+        self.capture("references")
+        self.click("mod-reference", "channel~overlay")
+        assert self.field("mod~name").input_value() == "唐奇安通道突破 · 配置筛选"
+        assert not self.btn("mod-review-starts").count()
+        self.click("mod-undo")
+        assert self.field("mod~name").input_value() == "趋势内回撤反弹"
 
         def pane(key):
             if self.btn("mod-pane", key).count():
@@ -1282,7 +1290,7 @@ class Lab:
         self.field("mod~code").select_option("SAMPLE-3")
         self.field("mod~start").fill("2021-06-01")
         pane("dir")
-        assert self.root.locator("[data-find]:visible").count() == 31
+        assert self.root.locator("[data-find]:visible").count() == 32
         self.field("mod~query").fill("RSI")
         self.click("tab", "editor")
         self.click("tab", "workshop")
