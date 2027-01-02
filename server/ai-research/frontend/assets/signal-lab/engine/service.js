@@ -1,4 +1,4 @@
-import { allocation } from "./allocation.js?v=5bf12184bc56";
+import { allocation } from "./allocation.js?v=bbec2c6d2721";
 import { check, stable } from "./common.js?v=028d5d23d73b";
 import { fixedReview } from "./fixed-review.js?v=f49d8227d09a";
 import { fromCSV, parseCSV } from "./csv.js?v=41569def0cba";
@@ -30,7 +30,7 @@ import {
   reviewStarts,
   trainVariants,
   revealValidation,
-} from "./module-study.js?v=637a9f5e55d3";
+} from "./module-study.js?v=13e49d5e68bb";
 
 // One value per live account. A later walk replaces the earlier scorecard, and
 // a fresh account cannot reuse it even if both runs have identical settings.

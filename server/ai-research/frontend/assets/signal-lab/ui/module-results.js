@@ -1,4 +1,4 @@
-import { startPanel, reviewPanel } from "./module-starts.js?v=c94caeda32f3";
+import { startPanel, reviewPanel } from "./module-starts.js?v=4ed0ffcfedb9";
 import {
   h,
   flex,
@@ -16,7 +16,7 @@ import {
   details,
 } from "./elements.js?v=825085204486";
 import { csv } from "../engine/csv.js?v=41569def0cba";
-import { catalog, describeModule } from "../engine/modules.js?v=10331977ad57";
+import { catalog, describeModule } from "../engine/modules.js?v=ba8140e1594e";
 import { layers, ops, modes } from "../engine/policy.js?v=019038348ccf";
 
 export const control = (a, text, opt = {}) => btn("mod-" + a, text, opt);

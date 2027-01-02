@@ -1,5 +1,5 @@
 import { ENGINE, check, choice, fields, idFor, list, stable } from "../engine/common.js?v=028d5d23d73b";
-import { createRecipe, describeModule, normalizeRecipe } from "../engine/modules.js?v=10331977ad57";
+import { createRecipe, describeModule, normalizeRecipe } from "../engine/modules.js?v=ba8140e1594e";
 
 const format = "lab-module/1";
 const limit = 30;

@@ -1,7 +1,7 @@
 import { number, check, dateOf, fields, cutAt } from "./common.js?v=028d5d23d73b";
 import { factors, readObservation } from "./allocation-factors.js?v=e7a17a85cbe5";
-import { createRecipe, createModule } from "./modules.js?v=10331977ad57";
-import { scopeKind } from "./module-study.js?v=637a9f5e55d3";
+import { createRecipe, createModule } from "./modules.js?v=ba8140e1594e";
+import { scopeKind } from "./module-study.js?v=13e49d5e68bb";
 
 export const macro = ["pmi", "creditPulse", "equitySpread", "breadth"];
 export const sectorTests = ["industryExcess", "industryBreadth"];
@@ -17,12 +17,16 @@ function settings(raw) {
     }),
   );
 }
-export function allocationRecipe(raw) {
+export function allocationFilters(raw) {
   const thresholds = settings(raw);
   const plan = createRecipe("blank");
   plan.name = "宏观进攻 · 行业优选";
   plan.groups.regime = { mode: "score", threshold: 75 };
   plan.items = ids.map((id) => ({ ...createModule(id), right: thresholds[id] }));
+  return plan;
+}
+export function allocationRecipe(raw) {
+  const plan = allocationFilters(raw);
   plan.items.push(createModule("momentum"), createModule("volatility"), {
     ...createModule("deviation"),
     layer: "exit",

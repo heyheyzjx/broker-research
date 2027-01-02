@@ -3256,3 +3256,10 @@
 .siglab .ms-board small {color:var(--muted);overflow-wrap:anywhere}
 .siglab .ms-board td {max-width:32em;overflow-wrap:anywhere;white-space:normal}
 .siglab .ms-board .lab-button {white-space:normal}
+
+.siglab .ms-references {display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));margin:14px 0}
+.siglab .ms-references section {display:flex;flex-direction:column;min-width:0;gap:10px;padding:16px;border:1px solid var(--rule);border-radius:14px}
+.siglab .ms-references section p {margin:0;line-height:1.65}
+.siglab .ms-references section small {color:var(--muted)}
+.siglab .ms-references section>.lab-flex {margin-top:auto;flex-wrap:wrap}
+.siglab .ms-references section li {overflow-wrap:anywhere}

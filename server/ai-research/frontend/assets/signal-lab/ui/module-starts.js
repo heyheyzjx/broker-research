@@ -13,7 +13,7 @@ import {
   paint,
 } from "./elements.js?v=825085204486";
 import { csv } from "../engine/csv.js?v=41569def0cba";
-import { describeModule } from "../engine/modules.js?v=10331977ad57";
+import { describeModule } from "../engine/modules.js?v=ba8140e1594e";
 
 const label = (s) => (!s.first ? "区间过短" : s.rateGap == null ? "缺一组" : s.enough ? "可对照" : "样本少");
 function gap(value) {
