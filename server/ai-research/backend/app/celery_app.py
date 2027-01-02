@@ -27,6 +27,11 @@ celery_app.conf.update(
     timezone="Asia/Shanghai",
     enable_utc=True,
     beat_schedule={
+        "etf-observations": {
+            "task": "app.tasks_macro.update_etf_observations",
+            "schedule": crontab(hour="17,20", minute=40),
+            "options": {"expires": 900},
+        },
         "health-check-every-minute": {
             "task": "app.tasks.health_check",
             "schedule": 60.0,

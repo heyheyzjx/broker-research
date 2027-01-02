@@ -2,7 +2,7 @@ import { btn, color, details, flex, h, label, note, num, paint, select, stats, t
 import { matches, scoreHistory, scoreSlice } from "../engine/forecast.js?v=18d755ee87d9";
 import { check } from "../engine/common.js?v=028d5d23d73b";
 import { csv } from "../engine/csv.js?v=41569def0cba";
-import { reasons } from "../engine/matching.js?v=48eec8d683e9";
+import { reasons } from "../engine/matching.js?v=f1c113aaee91";
 
 export function rows(s) {
   check(matches(s.predict, s.calibration), "请按当前参数重新复核");

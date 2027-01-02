@@ -1274,6 +1274,36 @@ class Lab:
         self.click("view", "study")
         self.click("tab", "workshop")
         self.capture("studio")
+        sample = {"format": "etf-market/1", "rows": [
+            {"kind": "pmi", "date": "2025-03-31", "available": "2025-04-01T15:00:00.000+08:00",
+             "pmi": 51, "source": "模拟公示", "url": "", "revision": 1}
+        ]}
+        calls = []
+        def observe(route):
+            calls.append((route.request.method, route.request.post_data))
+            route.fulfill(json=sample)
+        endpoint = "**/api/signals/etf-observations"
+        self.page.route(endpoint, observe)
+        self.click("mod-rotate")
+        if "/signals.html" in self.page.url:
+            assert calls == [("GET", None)]
+            assert json.loads(self.download("mod-save-market")) == sample
+        else:
+            assert not calls and not self.btn("mod-sync").count()
+        self.page.unroute(endpoint, observe)
+        self.root.locator("summary").filter(has_text="观测口径与离线导入").click()
+        self.root.locator("[data-market-file]").set_input_files(
+            {"name": "market.json", "mimeType": "application/json", "buffer": json.dumps(sample).encode()})
+        self.click("mod-read-market")
+        assert "模拟公示" in self.root.inner_text()
+        self.capture("rotation")
+        self.click("mod-rotate-run")
+        self.capture("rotation-ledger")
+        with zipfile.ZipFile(io.BytesIO(self.download("mod-rotate-export"))) as archive:
+            assert len(archive.read("account.csv").splitlines()) > 100
+            assert len(archive.read("reviews.csv").splitlines()) > 10
+            assert len(json.loads(archive.read("settings.json"))["members"]) == 3
+        self.click("mod-rotate-close")
         self.click("mod-references")
         assert self.root.locator(".ms-references section").count() == 7
         self.capture("references")

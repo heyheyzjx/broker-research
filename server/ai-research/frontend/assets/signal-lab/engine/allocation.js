@@ -1,7 +1,7 @@
 import { number, check, dateOf, fields, cutAt } from "./common.js?v=028d5d23d73b";
 import { factors, readObservation } from "./allocation-factors.js?v=e7a17a85cbe5";
 import { createRecipe, createModule } from "./modules.js?v=ba8140e1594e";
-import { scopeKind } from "./module-study.js?v=13e49d5e68bb";
+import { scopeKind } from "./module-study.js?v=2cb96fa2cea2";
 
 export const macro = ["pmi", "creditPulse", "equitySpread", "breadth"];
 export const sectorTests = ["industryExcess", "industryBreadth"];

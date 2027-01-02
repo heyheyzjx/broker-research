@@ -1,7 +1,7 @@
 /* 管理概览只在进入页签和手动刷新时取数。 */
 window.Operations = (() => {
     const el = id => document.getElementById(id);
-    const states = {ok: "成功", failed: "失败", busy: "上批运行中", skipped: "跳过", unknown: "暂无记录"};
+    const states = {partial: "部分更新", ok: "成功", failed: "失败", busy: "上批运行中", skipped: "跳过", unknown: "暂无记录"};
     const clock = new Intl.DateTimeFormat("zh-CN", {
         timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
         hour: "2-digit", minute: "2-digit", hourCycle: "h23",
@@ -30,16 +30,17 @@ window.Operations = (() => {
     }
     function taskRows(tasks, warnings) {
         const body = el("task-rows");
-        let ok = 0, failed = 0;
+        let ok = 0, failed = 0, partial = 0;
         for (const t of tasks || []) {
             const counts = t.today || {};
-            const n = (counts.ok || 0) + (counts.failed || 0);
+            const n = (counts.ok || 0) + (counts.failed || 0) + (counts.partial || 0);
             if (!t.heartbeat) {
                 ok += counts.ok || 0;
                 failed += counts.failed || 0;
+                partial += counts.partial || 0;
             }
-            const issue = t.late || t.status === "failed" || (t.status === "ok" && t.empty === "True");
-            if (issue) warnings.push(t.name + (t.late ? "超时" : t.status === "failed" ? "失败" : "快照为空"));
+            const issue = t.late || t.status === "partial" || t.status === "failed" || (t.status === "ok" && t.empty === "True");
+            if (issue) warnings.push(t.name + (t.late ? "超时" : states[t.status] && t.status !== "ok" ? states[t.status] : "快照为空"));
             const row = body.insertRow();
             for (const value of [t.name, (t.late ? "超时 · " : "") + states[t.status],
                 n ? (counts.ok || 0) + " / " + n : "—", (counts.skipped || 0) + " / " + (counts.busy || 0),
@@ -47,8 +48,8 @@ window.Operations = (() => {
             if (issue) row.cells[1].className = "attention";
         }
         if (!tasks?.length) body.insertRow().insertCell().textContent = "任务记录不可用";
-        card("今日业务任务成功率", ok + failed ? (100 * ok / (ok + failed)).toFixed(1) + "%" : "暂无统计",
-            "成功 " + ok + " 次 · 失败 " + failed + " 次（不含调度心跳）", failed > 0);
+        card("今日业务任务成功率", ok + failed + partial ? (100 * ok / (ok + failed + partial)).toFixed(1) + "%" : "暂无统计",
+            "成功 " + ok + " 次 · 失败 " + failed + " 次" + (partial ? " · 部分更新 " + partial + " 次" : "") + "（不含调度心跳）", failed + partial > 0);
     }
     const failureText = (counts) => {
         const labels = {connection:"连接异常", timeout:"超时", auth:"认证失败", quota:"限流或额度不足",

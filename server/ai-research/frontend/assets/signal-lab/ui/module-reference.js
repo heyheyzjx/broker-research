@@ -1,5 +1,5 @@
-import { references, referenceRecipe } from "../engine/reference-strategies.js?v=53845f640398";
-import { allocationFilters } from "../engine/allocation.js?v=bbec2c6d2721";
+import { references, referenceRecipe } from "../engine/reference-strategies.js?v=654675fdf1f8";
+import { allocationFilters } from "../engine/allocation.js?v=a46583319cff";
 import { catalog, describeModule } from "../engine/modules.js?v=ba8140e1594e";
 import { layers } from "../engine/policy.js?v=019038348ccf";
 import { h, tag, note, details, flex } from "./elements.js?v=825085204486";

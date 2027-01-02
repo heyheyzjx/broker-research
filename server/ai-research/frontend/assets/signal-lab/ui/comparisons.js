@@ -1,9 +1,9 @@
-import { carryView } from "./carry.js?v=3137a63542c5";
-import { traceView } from "./rule-trace.js?v=1cb9d0d5142a";
-import { capitalView } from "./capital.js?v=56d8a69b4baa";
+import { carryView } from "./carry.js?v=1b7099d9d7da";
+import { traceView } from "./rule-trace.js?v=13b4178e4054";
+import { capitalView } from "./capital.js?v=88762d4030f4";
 import { pressureView } from "./cost-pressure.js?v=61f509bd34f8";
-import { revisionsView } from "./vintages.js?v=70cd767a971e";
-import { timingView, timingResults } from "./timing.js?v=97bdebcd4038";
+import { revisionsView } from "./vintages.js?v=cd3dbf926135";
+import { timingView, timingResults } from "./timing.js?v=4553c968a76c";
 import {
   h,
   btn,
@@ -30,12 +30,12 @@ import {
   pager,
   slice,
 } from "./elements.js?v=825085204486";
-import { sampleSummary, accountTable, points } from "./evidence.js?v=06868bc7bd82";
+import { sampleSummary, accountTable, points } from "./evidence.js?v=7053beaa4702";
 import { stabilityView } from "./stability.js?v=29f5841c1051";
-import { fixedView } from "./fixed-review.js?v=6f100e227200";
+import { fixedView } from "./fixed-review.js?v=bbb5070b5349";
 import { check, idFor } from "../engine/common.js?v=028d5d23d73b";
 import { csv } from "../engine/csv.js?v=41569def0cba";
-import { orderStatus, sides } from "../engine/archive.js?v=6fbda32deee6";
+import { orderStatus, sides } from "../engine/archive.js?v=a32d05b9a7d0";
 import { orderFields } from "../engine/policy.js?v=019038348ccf";
 import { templateNames } from "../engine/templates.js?v=ec1916d2be66";
 

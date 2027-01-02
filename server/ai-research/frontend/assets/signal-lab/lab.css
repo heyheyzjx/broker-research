@@ -3263,3 +3263,6 @@
 .siglab .ms-references section small {color:var(--muted)}
 .siglab .ms-references section>.lab-flex {margin-top:auto;flex-wrap:wrap}
 .siglab .ms-references section li {overflow-wrap:anywhere}
+
+.siglab .rotation-curve {display:block;width:100%;max-height:200px;margin:14px 0;background:linear-gradient(180deg,#f3f6ff,transparent)}
+.siglab [data-market-file] {max-width:100%;min-width:0}

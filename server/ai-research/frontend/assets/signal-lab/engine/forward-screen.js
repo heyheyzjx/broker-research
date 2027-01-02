@@ -6,7 +6,7 @@ import { historyId } from "./data.js?v=8b84e139099c";
 import { tradeSummary } from "./analytics.js?v=87029b430ac4";
 import { accountWindow } from "./segments.js?v=a9f0998bc439";
 import { carryLedger } from "./carry.js?v=df35e6cc327f";
-import { activeScreen, limits, pairedAccounts } from "./screen.js?v=dd112aa12958";
+import { activeScreen, limits, pairedAccounts } from "./screen.js?v=642f111c4dce";
 
 const format = "lab-etf-checkpoint/1";
 

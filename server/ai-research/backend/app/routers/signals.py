@@ -278,3 +278,12 @@ def signals_backtest_combo(payload: dict = Body(...)):
         }
     finally:
         db.close()
+
+
+@router.get("/signals/etf-observations")
+def etf_observations():
+    """Admin only. A read never starts an upstream request or writes a table."""
+    from fastapi.responses import JSONResponse
+    from app.etf_observations import history
+    with SessionLocal() as db:
+        return JSONResponse(history(db), headers={"Cache-Control": "private, no-store"})

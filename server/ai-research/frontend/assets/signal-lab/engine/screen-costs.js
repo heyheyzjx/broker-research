@@ -1,5 +1,5 @@
-import { activeScreen, closeStatus, pairedAccounts } from "./screen.js?v=dd112aa12958";
-import { candidates } from "./research.js?v=73cf4d2f108e";
+import { activeScreen, closeStatus, pairedAccounts } from "./screen.js?v=642f111c4dce";
+import { candidates } from "./research.js?v=4d2b709920c0";
 import { performance } from "./analytics.js?v=87029b430ac4";
 import { pressureAccount, pressureDifference, pressureLimit, pressureTerms } from "./cost-pressure.js?v=0e2372b28194";
 
